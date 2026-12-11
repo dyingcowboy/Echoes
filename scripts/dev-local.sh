@@ -15,9 +15,11 @@ fi
 
 UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --project server --locked --no-install-project
 pnpm --dir web install --frozen-lockfile
-pnpm --dir web run build
 
 if [[ "$mode" == check ]]; then
+  check_build=$(mktemp -d)
+  trap 'rm -rf -- "$check_build"' EXIT
+  pnpm --dir web run build --outDir "$check_build/dist"
   .venv/bin/python -m compileall -q server/echoes
   if [[ -z "${DATABASE_URL:-}" && -f .env.echoes-db ]] && docker compose exec -T db pg_isready -U echoes >/dev/null 2>&1; then
     export DATABASE_URL=postgresql://echoes@127.0.0.1:55432/echoes
@@ -31,6 +33,7 @@ if [[ "$mode" == check ]]; then
   exit 0
 fi
 
+pnpm --dir web run build
 if ! docker info >/dev/null 2>&1; then
   echo "请先启动 Docker Desktop，再运行这条命令。" >&2
   exit 1
