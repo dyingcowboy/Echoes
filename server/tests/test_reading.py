@@ -1,11 +1,12 @@
 """Reading regressions; persistence cases use a new schema and roll back the transaction."""
+from contextlib import nullcontext
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from echoes import db
-from echoes.source import ArticleHTML, markdown_blocks, public_page, short_excerpt, text_blocks
+from echoes.source import ArticleHTML, RestrictedSource, decode_page, markdown_blocks, public_page, short_excerpt, text_blocks
 
 
 class SourceTests(unittest.TestCase):
@@ -23,6 +24,38 @@ class SourceTests(unittest.TestCase):
         page.feed("<title>Publication</title><nav><p>Menu</p></nav><h1>An essay</h1><main><p>Home</p>"
                   "<article><p>The <b>first</b> sentence.</p><p>Next &amp; last.</p></article></main>")
         self.assertEqual(page.article(), ("An essay", ["The first sentence.", "Next & last."]))
+
+    def test_preformatted_prose_keeps_headings_and_blank_line_order(self):
+        page = ArticleHTML()
+        page.feed('<main><div class="rfcmarkup"><pre><h1>A standard</h1>\n\n'
+                  'First paragraph.\n\nA second\n   wrapped line.<sup>1</sup></pre>'
+                  '<pre>Footnote 1. An original note.</pre></div><p>About this page</p></main>')
+        self.assertEqual(page.article(),("A standard",["A standard","First paragraph.",
+                                                      "A second\n   wrapped line.1","Footnote 1. An original note."]))
+
+    def test_verse_keeps_words_and_punctuation_without_sidebar_or_line_numbers(self):
+        page = ArticleHTML()
+        page.feed('<title>Odyssey, ed. Chapman</title><article><div class="tei-elements">'
+                  '<div class="tei-l"><div><span>THE</span> <span>man</span><span>,</span> O Muse</div>'
+                  '<span class="select-none no-morph-link">1</span></div>'
+                  '<div class="tei-l">Wound with his wisdom</div></div>'
+                  '<p>Editorial commentary on the opening.</p></article>')
+        self.assertEqual(page.article(),("Odyssey, ed. Chapman",["THE man, O Muse","Wound with his wisdom"]))
+
+    def test_declared_legacy_charset_preserves_publisher_punctuation(self):
+        html = b'<meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><p>A\x97B</p>'
+        self.assertIn("A—B",decode_page(html,"text/html",None))
+        with self.assertRaises(UnicodeDecodeError):
+            decode_page(html,"text/html","utf-8")
+
+    def test_gated_article_exposes_only_its_public_metadata(self):
+        page = ArticleHTML()
+        page.feed('<head><meta property="og:title" content="An interview"><meta name="description" content="Public introduction">'
+                  '<script type="application/ld+json">{"isAccessibleForFree":false}</script></head>'
+                  '<article><p>Text from the restricted body.</p></article>')
+        with self.assertRaises(RestrictedSource) as failure:
+            page.article()
+        self.assertEqual((failure.exception.title,failure.exception.synopsis),("An interview","Public introduction"))
 
     def test_non_public_dns_never_opens_a_connection(self):
         with patch("echoes.source.socket.getaddrinfo",return_value=[(None,None,None,None,("127.0.0.1",80))]), \
@@ -65,6 +98,53 @@ class PersistenceTests(unittest.TestCase):
         db.mark(self.conn,paragraph["id"],False)
         self.assertFalse(db.shelf(self.conn)[0]["marked"])
         self.assertEqual(db.read_article(self.conn,updated)["notes"],[])
+
+    def test_import_checks_the_publishers_edition_and_keeps_older_saved_notes(self):
+        from echoes import api
+        url = "https://example.org/odyssey/chapman"
+        wrong = "Sing of the man, Muse, in a different translation."
+        old = db.store_article(self.conn,url,"Archived edition",[wrong],"full")
+        old_paragraph = db.read_article(self.conn,old)["paragraphs"][0]["id"]
+        db.save_note(self.conn,str(uuid4()),old_paragraph,"This note belongs to the old version.")
+        publisher = ("Odyssey, ed. Chapman",["THE man, O Muse, inform, that many a way","Wound with his wisdom to his wished stay;"])
+        provider = Mock()
+        provider.fetch.return_value = {"title":"Odyssey","content":wrong}
+        with patch.object(api,"public_page",return_value=publisher), patch.object(db,"transaction",return_value=nullcontext(self.conn)), \
+             patch.object(api.app.state,"provider",provider,create=True):
+            imported = api.import_source(api.ImportBody(url=url,keep_full=True))
+        provider.fetch.assert_not_called()
+        article = db.read_article(self.conn,imported["revision"])
+        self.assertNotEqual(article["id"],old)
+        self.assertEqual(article["title"],publisher[0])
+        self.assertEqual([p["original"] for p in article["paragraphs"]],publisher[1])
+        self.assertEqual(db.read_article(self.conn,old)["notes"][0]["paragraph_id"],old_paragraph)
+
+    def test_uncorroborated_third_party_text_is_only_a_labelled_preview(self):
+        from echoes import api
+        provider = Mock()
+        provider.fetch.return_value = {"title":"Another edition","content":"Words found only in a different translation."}
+        with patch.object(api,"public_page",side_effect=db.Problem("原刊读取超时。")), \
+             patch.object(db,"transaction",return_value=nullcontext(self.conn)), \
+             patch.object(api.app.state,"provider",provider,create=True):
+            result = api.import_source(api.ImportBody(url="https://example.org/odyssey/chapman",keep_full=True))
+        article = db.read_article(self.conn,result["revision"])
+        self.assertEqual(article["coverage"],"link")
+        self.assertEqual(article["paragraphs"],[])
+        self.assertEqual(article["synopsis"],"Words found only in a different translation.")
+        self.assertIn("尚未核实",article["notice"])
+        self.assertEqual(db.shelf(self.conn),[])
+
+    def test_restricted_import_keeps_publisher_introduction_without_a_visit_or_fetch(self):
+        from echoes import api
+        provider = Mock()
+        gate = RestrictedSource("原刊限制正文访问。",title="An interview",synopsis="Public introduction")
+        with patch.object(api,"public_page",side_effect=gate), patch.object(db,"transaction",return_value=nullcontext(self.conn)), \
+             patch.object(api.app.state,"provider",provider,create=True):
+            result = api.import_source(api.ImportBody(url="https://example.org/interview",keep_full=True))
+        provider.fetch.assert_not_called()
+        article = db.read_article(self.conn,result["revision"])
+        self.assertEqual((article["title"],article["synopsis"],article["paragraphs"]),("An interview","Public introduction",[]))
+        self.assertEqual(db.shelf(self.conn),[])
 
     def test_unreadable_source_keeps_link_but_creates_no_paragraph_or_visit(self):
         revision = db.store_article(self.conn,"https://example.org/limited","Preview",[],"link")

@@ -12,8 +12,8 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import db, dialogue, editorial, onboarding
-from .provider import Provider, paragraphs, preview, settings
-from .source import public_page, short_excerpt, text_blocks
+from .provider import Provider, preview, settings
+from .source import RestrictedSource, public_page, short_excerpt, text_blocks
 
 
 @asynccontextmanager
@@ -137,27 +137,46 @@ def import_source(body:ImportBody):
     if body.issue:
         with db.transaction() as c:
             selected=db.one(c,"SELECT * FROM edition_sources WHERE edition_id=%s AND url=%s",(body.issue,url))
-            if selected.get("paragraph_id") and not body.keep_full:
-                saved=db.one(c,"SELECT revision_id FROM paragraphs WHERE id=%s",(selected["paragraph_id"],))
-                return {"revision":saved["revision_id"],"paragraph":selected["paragraph_id"]}
     title=selected.get("title")
-    notice=""
+    synopsis=selected.get("excerpt") or ""
+    allow_preview_fetch=True
+    publisher_preview=False
     try:
-        page=app.state.provider.fetch(url)
-        raw=page.get("content") or ""
-        blocks=paragraphs(raw)
-        heading=re.search(r"^# +(.+?)\s*$",raw,re.MULTILINE)
-        title=page.get("title") or title or (heading and heading[1].strip())
-        if not blocks:
-            raise db.Problem("抓取服务没有取得正文。")
-    except db.Problem as provider_error:
+        page_title,blocks=public_page(url)
+        title=page_title or title
+        notice="正文已对照公开原刊。" if blocks else "原刊没有提供可识别的正文段落。"
+    except db.Problem as error:
+        blocks=[]
+        notice=str(error)
+        allow_preview_fetch=not isinstance(error,RestrictedSource)
+        if isinstance(error,RestrictedSource):
+            title=error.title or title
+            if error.synopsis:
+                synopsis=error.synopsis[:1200]
+                publisher_preview=True
+                notice+=" 以下是原刊公开的导语。"
+
+    if blocks and not body.keep_full and selected.get("paragraph_id"):
+        # Older editions can contain text returned by a third party. Only reuse
+        # a saved citation for a new import when the publisher shows those words.
+        with db.transaction() as c:
+            saved=db.one(c,"SELECT original,revision_id FROM paragraphs WHERE id=%s",(selected["paragraph_id"],))
+        quote=" ".join(saved["original"].split())
+        if quote and any(quote in " ".join(block.split()) for block in blocks):
+            return {"revision":saved["revision_id"],"paragraph":selected["paragraph_id"]}
+
+    if not blocks and not synopsis and allow_preview_fetch:
         try:
-            page_title,blocks=public_page(url)
-            title=page_title or title
-            notice="正文由回响直接从公开原刊取得。" if blocks else "原刊没有提供可识别的段落。"
-        except db.Problem as direct_error:
-            blocks=[]
-            notice=f"{provider_error} {direct_error}"
+            page=app.state.provider.fetch(url)
+            snippet=preview(page.get("content") or "")
+            if snippet:
+                synopsis=snippet[0]
+                notice+=" 以下为抓取服务返回的预览，尚未核实版本与原句。"
+        except db.Problem as error:
+            notice+=" "+str(error)
+    elif not blocks and synopsis and not publisher_preview:
+        notice+=" 以下为检索服务提供的摘要。"
+
     content=blocks if body.keep_full else short_excerpt(blocks)
     coverage=("full" if body.keep_full else "preview") if content else "link"
     title=title or "原刊未提供题名 · "+urlsplit(url).hostname
@@ -165,7 +184,7 @@ def import_source(body:ImportBody):
         rev=db.store_article(c,url,title,content,coverage)
         c.execute("""INSERT INTO source_previews(revision_id,synopsis,notice) VALUES(%s,%s,%s)
                      ON CONFLICT(revision_id) DO UPDATE SET synopsis=EXCLUDED.synopsis,notice=EXCLUDED.notice""",
-                  (rev,selected.get("excerpt","") if not content else "",notice))
+                  (rev,synopsis if not content else "",notice))
         return {"revision":rev}
 
 

@@ -1,7 +1,9 @@
 """Read public source pages without cookies, credentials or browser scripts."""
+from dataclasses import dataclass
 from html.parser import HTMLParser
 from http.client import HTTPConnection, HTTPException
 from ipaddress import ip_address
+import codecs
 import re
 import socket
 import ssl
@@ -44,67 +46,160 @@ def short_excerpt(blocks):
     return [block[:end].rstrip()]
 
 
+@dataclass
+class Element:
+    tag: str
+    rank: int
+    hidden: bool
+    kind: str = ""
+    text: list | None = None
+
+
 class ArticleHTML(HTMLParser):
-    hidden = {"nav", "footer", "aside", "script", "style", "noscript", "form", "dialog", "template"}
+    hidden_tags = {"nav","footer","aside","script","style","noscript","form","dialog","template","button","svg"}
     void = {"area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.stack = []
-        self.active = None
-        self.lines = []
         self.titles = {}
         self.blocks = []
-        self.link = None
         self.links = []
+        self.meta = {}
+        self.restricted = False
+        self.verse = False
 
     def handle_starttag(self, tag, attrs):
-        if tag == "a":
-            self.link = (dict(attrs).get("href"), [])
-        if tag == "br" and self.active:
-            self.lines.append(" ")
+        if tag == "p" and any(e.tag == "p" for e in self.stack):
+            self.handle_endtag("p")
+        attrs = dict(attrs)
+        classes = set((attrs.get("class") or "").split())
+        parent = self.stack[-1] if self.stack else None
+        hidden = ((parent and parent.hidden) or tag in self.hidden_tags or "hidden" in attrs or
+                  attrs.get("aria-hidden") == "true" or "hidden" in classes or
+                  re.search(r"display\s*:\s*none|visibility\s*:\s*hidden", attrs.get("style") or "", re.I) or
+                  {"select-none","no-morph-link"}.issubset(classes))
+        if tag == "meta":
+            name = (attrs.get("property") or attrs.get("name") or attrs.get("itemprop") or "").lower()
+            content = (attrs.get("content") or "").strip()
+            if name in ("description","og:description","og:title") and content:
+                self.meta.setdefault(name,content)
+            if name == "isaccessibleforfree" and content.lower() == "false":
+                self.restricted = True
+        if tag == "br" and not hidden:
+            self.handle_data("\n")
         if tag in self.void:
             return
-        if tag in ("p","h1","title") and self.active:
-            self.finish()
-        self.stack.append(tag)
-        if tag in ("p","h1","title") and self.hidden.isdisjoint(self.stack):
-            self.active = tag
-            self.lines = []
+        rank = parent.rank if parent else 0
+        if tag == "main":
+            rank = max(rank,1)
+        if tag == "article":
+            rank = max(rank,2)
+        if "rfcmarkup" in classes or "tei-elements" in classes or attrs.get("id") == "draft-content":
+            rank = max(rank,3)
+        kind = ""
+        if not hidden:
+            if tag in ("title","h1","pre"):
+                kind = tag
+            elif tag == "a" and attrs.get("href"):
+                kind = "link"
+            elif "tei-l" in classes:
+                kind = "tei-verse"
+            elif ("verse" in classes and tag in ("p","div","span") and
+                  not any(e.kind in ("p","pre","verse") for e in self.stack)):
+                kind = "verse"
+            elif tag == "p" and not any(e.kind in ("pre","verse","tei-verse") for e in self.stack):
+                kind = "p"
+        if tag == "script" and (attrs.get("type") or "").lower() == "application/ld+json":
+            kind = "schema"
+        element = Element(tag, rank, bool(hidden), kind, [] if kind else None)
+        if kind == "link":
+            element.text.append(attrs["href"])
+        self.stack.append(element)
 
     def handle_data(self, value):
-        if self.link:
-            self.link[1].append(value)
-        if self.active and self.hidden.isdisjoint(self.stack):
-            self.lines.append(value)
-
-    def finish(self):
-        value = " ".join("".join(self.lines).split())
-        if value and self.active == "p":
-            rank = 2 if "article" in self.stack else 1 if "main" in self.stack else 0
-            self.blocks.append((rank, value))
-        elif value and self.active:
-            self.titles.setdefault(self.active, value)
-        self.active = None
-        self.lines = []
+        if not self.stack:
+            return
+        if self.stack[-1].kind == "schema":
+            self.stack[-1].text.append(value)
+            return
+        if self.stack[-1].hidden:
+            return
+        for element in self.stack:
+            if element.text is not None:
+                element.text.append(value)
 
     def handle_endtag(self, tag):
-        if tag == "a" and self.link:
-            href, label = self.link
-            if href:
-                self.links.append((" ".join("".join(label).split()), href))
-            self.link = None
-        if tag not in self.stack:
+        for index in range(len(self.stack)-1,-1,-1):
+            if self.stack[index].tag == tag:
+                while len(self.stack)>index:
+                    self.finish(self.stack.pop())
+                return
+
+    def finish(self, element):
+        if element.text is None:
             return
-        index = len(self.stack) - 1 - self.stack[::-1].index(tag)
-        if self.active in self.stack[index:]:
-            self.finish()
-        del self.stack[index:]
+        if element.kind == "link":
+            self.links.append((" ".join("".join(element.text[1:]).split()), element.text[0]))
+            return
+        raw = "".join(element.text)
+        if element.kind == "schema":
+            if re.search(r'"isAccessibleForFree"\s*:\s*"?false\b',raw,re.I):
+                self.restricted = True
+            return
+        value = " ".join(raw.split())
+        if not value:
+            return
+        if element.kind in ("title","h1"):
+            previous = self.titles.get(element.kind)
+            if not previous or previous[0] < element.rank:
+                self.titles[element.kind] = (element.rank,value)
+        elif element.kind == "pre":
+            self.blocks.extend((element.rank,block) for block in text_blocks(raw))
+        elif element.kind in ("verse","tei-verse"):
+            # TEI poetry marks each published line. Its siblings include editorial
+            # commentary and line numbers, which belong outside the quoted poem.
+            self.verse = True
+            self.blocks.append((element.rank + int(element.kind == "tei-verse"),value))
+        else:
+            self.blocks.append((element.rank,value))
 
     def article(self):
-        self.finish()
-        rank = max((item[0] for item in self.blocks), default=0)
-        return self.titles.get("h1") or self.titles.get("title"), [s for r,s in self.blocks if r == rank]
+        while self.stack:
+            self.finish(self.stack.pop())
+        rank = max((r for r,_ in self.blocks),default=0)
+        first = self.titles.get("title" if self.verse else "h1")
+        title = (first or self.titles.get("title") or self.titles.get("h1") or (0,None))[1]
+        gate = title and re.match(r"^(?:access denied|just a moment|403 forbidden|sign in|log in)(?:[.!…|: -]|$)",title,re.I)
+        if self.restricted or gate:
+            synopsis = self.meta.get("og:description") or self.meta.get("description") or ""
+            raise RestrictedSource("原刊限制正文访问。",422,title=self.meta.get("og:title") or title,synopsis=synopsis)
+        if title and re.match(r"^404(?:\b|$)", title):
+            return title,[]
+        return title,[value for r,value in self.blocks if r == rank]
+
+
+class RestrictedSource(db.Problem):
+    """A restricted article may still have a publicly displayed synopsis."""
+    def __init__(self, message, status=422, *, title=None, synopsis=""):
+        super().__init__(message,status)
+        self.title = title
+        self.synopsis = synopsis
+
+
+def decode_page(raw, mime, declared):
+    if raw.startswith(codecs.BOM_UTF8):
+        return raw.decode("utf-8-sig")
+    if raw.startswith((codecs.BOM_UTF16_BE,codecs.BOM_UTF16_LE)):
+        return raw.decode("utf-16")
+    charset = declared
+    if not charset and mime in ("text/html","application/xhtml+xml"):
+        for meta in re.findall(rb"<meta\b[^>]*>",raw[:16_384],re.I):
+            match = re.search(rb"""\bcharset\s*=\s*["']?([a-z0-9_.:-]+)""",meta,re.I)
+            if match:
+                charset = match[1].decode("ascii")
+                break
+    return raw.decode(charset or "utf-8")
 
 
 def public_page(raw_url, *, include_links=False):
@@ -134,6 +229,8 @@ def public_page(raw_url, *, include_links=False):
                     if response.status in (301,302,303,307,308) and response.getheader("Location"):
                         url = db.public_url(urljoin(url, response.getheader("Location")))
                         continue
+                    if response.status in (401,402,403,451):
+                        raise RestrictedSource(f"原刊限制访问（HTTP {response.status}）。", 422)
                     if response.status != 200:
                         raise db.Problem(f"原刊返回 HTTP {response.status}。", 422)
                     mime = response.headers.get_content_type()
@@ -142,7 +239,7 @@ def public_page(raw_url, *, include_links=False):
                     raw = response.read(2_000_001)
                     if len(raw) > 2_000_000:
                         raise db.Problem("原刊篇幅超出单次导入范围。", 422)
-                    content = raw.decode(response.headers.get_content_charset() or "utf-8-sig")
+                    content = decode_page(raw,mime,response.headers.get_content_charset())
             finally:
                 conn.close()
             if mime == "text/plain":

@@ -190,7 +190,7 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
     <PressArt url={article.url} imageUrl={article.image_url} caption={article.image_caption}/>
   </div>;
   if (!paragraph) return <article className="reader-page">{back}{lead}<div className="reader-empty"><h2>暂未取得原文</h2>
-    {article.synopsis && <><small>搜索摘要</small><p>{article.synopsis}</p></>}
+    {article.synopsis && <><small>来源预览</small><p>{article.synopsis}</p></>}
     {article.notice && <p>{article.notice}</p>}
     <p>可到原刊继续阅读。取得有权保存的文字后，也可在漫游导入。</p>
     <a href="#/roam">回到漫游</a></div></article>;
