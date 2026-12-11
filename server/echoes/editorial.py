@@ -362,9 +362,19 @@ def select_source(info, step, candidates, provider):
     return source
 
 
+def brief_quote(quote):
+    # Count unspaced East Asian text by characters and other scripts by words.
+    asian=r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]"
+    characters=len(re.findall(asian,quote))
+    words=len(re.findall(r"[^\W_]+(?:[-’'][^\W_]+)*",re.sub(asian," ",quote)))
+    return words<9 and characters+2*words<24
+
+
 def grounded_reason(source,provider):
     if not source["quote"]:
         return "这条来源与本次查找的题名相符。当前可核对检索预览与原刊链接。"
+    if brief_quote(source["quote"]):
+        return f"从《{source['title']}》这一处短句读起，打开原刊可以对照前后文。"
     evidence={k:source[k] for k in ("title","publisher","quote")}
     reason=provider.generate("你正在给这一处引文写一句中文编辑短按。仅依据这一个句子，"
         "说明它的哪一个具体细节值得读；原刊题名与出处只用于署名。不可补写句外的结论、"
@@ -376,6 +386,25 @@ def grounded_reason(source,provider):
     if numbers.difference(re.findall(r"\d+(?:\.\d+)*",facts)) or any(q.casefold() not in facts for q in quotes):
         return f"选自《{source['title']}》。可以对照原刊，细读这一句的具体措辞。"
     return clipped(reason,450)
+
+
+def issue_introduction(sources,gaps,provider):
+    readable=[source for source in sources if source["quote"]]
+    short=[source for source in readable if brief_quote(source["quote"])]
+    longer=[source for source in readable if not brief_quote(source["quote"])]
+    parts=[]
+    if longer:
+        parts.append(provider.generate("为这份文化专题写两三句中文导语。只能概述给出的材料和已核对的引文。"
+            "署名按原刊显示，导语不重述译者或编者姓名，不补写缺失材料和未经核实的事实。仅输出导语。",
+            json.dumps({"核过的材料":longer},ensure_ascii=False),max_tokens=450))
+    if short:
+        lines=[f"《{s['title']}》写道：“{s['quote']}”" for s in short]
+        parts.append("\n".join(lines)+" 从原刊链接可继续读前后文。")
+    if len(readable)<len(sources):
+        parts.append(f"{len(sources)-len(readable)} 条来源仅提供预览或原刊链接。")
+    if gaps:
+        parts.append("尚未找到可核对的材料："+"、".join(gaps)+"。")
+    return "\n\n".join(parts)
 
 
 def publish(conn, issue, source):
@@ -523,16 +552,7 @@ def compile_issue(issue, run, provider, transaction):
                 return
             sources = db.rows(conn,"SELECT title,publisher,url,quote,reason FROM edition_sources WHERE edition_id=%s ORDER BY ordinal",(issue,))
             gaps = db.one(conn,"SELECT gaps FROM jobs WHERE id=%s",(issue,))["gaps"]
-        intro = ""
-        readable=[source for source in sources if source["quote"]]
-        if readable:
-            intro = provider.generate("为这份文化专题写两三句中文导语。只能概述给出的材料和已核对的引文。"
-                "署名按原刊显示，导语不重述译者或编者姓名，不补写缺失材料和未经核实的事实。仅输出导语。",
-                json.dumps({"核过的材料":readable},ensure_ascii=False), max_tokens=450)
-        if len(readable)<len(sources):
-            intro += ("\n\n" if intro else "")+f"{len(sources)-len(readable)} 条来源仅提供预览或原刊链接。"
-        if gaps:
-            intro += ("\n\n" if intro else "")+"尚未找到可核对的材料："+"、".join(gaps)+"。"
+        intro=issue_introduction(sources,gaps,provider)
         with transaction() as conn:
             if active(conn,issue,run,lock=True):
                 conn.execute("UPDATE editions SET introduction=%s WHERE id=%s",(intro,issue))

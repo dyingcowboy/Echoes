@@ -233,6 +233,27 @@ class EditorialRecovery(unittest.TestCase):
         self.assertEqual(candidate["passages"],[])
         self.assertEqual(candidate["excerpt"],"Index preview")
 
+    def test_short_verse_keeps_its_writing_and_leaves_the_missing_subject_open(self):
+        verse={"title":"Homer, Odyssey, ed. A. T. Murray, 19.1","publisher":"Perseus",
+               "quote":"ἀλλὰ κατῄκισται, ὅσσον πυρὸς ἵκετʼ ἀϋτμή."}
+        reason=editorial.grounded_reason(verse,None)
+        intro=editorial.issue_introduction([verse,{"quote":""}],[],None)
+        self.assertIn(verse["quote"],intro)
+        self.assertIn(verse["title"],reason)
+        self.assertIn("前后文",reason)
+        self.assertNotRegex(reason+intro,"家园|焚毁")
+        self.assertTrue(editorial.brief_quote("风从远处来。"))
+        self.assertFalse(editorial.brief_quote("她从窗前望见老朋友穿过街角，手里捏着的那封信终于抵达了收件人的家。"))
+        longer={"title":"A journey","quote":"The travellers sat on the hill and watched the distant village as the sun came up."}
+        class Editor:
+            def generate(_,instruction,text,**kwargs):
+                self.assertNotIn(verse["quote"],text)
+                self.assertIn(longer["quote"],text)
+                return "旅人在山坡上看日出。"
+        mixed=editorial.issue_introduction([verse,longer],[],Editor())
+        self.assertIn(verse["quote"],mixed)
+        self.assertIn("日出",mixed)
+
     def test_reason_cannot_introduce_a_status_code_absent_from_the_quote(self):
         class Editor:
             def generate(_,instruction,payload,**kwargs):
