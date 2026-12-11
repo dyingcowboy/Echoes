@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS paragraphs (
   ordinal integer NOT NULL, original text NOT NULL, translation text,
   UNIQUE (revision_id, ordinal)
 );
+CREATE TABLE IF NOT EXISTS source_previews (
+  revision_id text PRIMARY KEY REFERENCES revisions(id),
+  synopsis text NOT NULL DEFAULT '', notice text NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS edition_sources (
   edition_id text NOT NULL REFERENCES editions(id), ordinal integer NOT NULL,
   url text NOT NULL, title text NOT NULL, excerpt text NOT NULL, reason text NOT NULL,
@@ -66,3 +70,27 @@ CREATE TABLE IF NOT EXISTS turn_notes (
 CREATE TABLE IF NOT EXISTS saved_turns (
   turn_id text PRIMARY KEY REFERENCES conversations(id), note_id text UNIQUE NOT NULL REFERENCES notes(id) ON DELETE CASCADE
 );
+
+ALTER TABLE editions ADD COLUMN IF NOT EXISTS title text NOT NULL DEFAULT '';
+ALTER TABLE editions ADD COLUMN IF NOT EXISTS origin text REFERENCES paragraphs(id);
+ALTER TABLE editions ADD COLUMN IF NOT EXISTS previous_question text NOT NULL DEFAULT '';
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS search_query text NOT NULL DEFAULT '';
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS candidates jsonb;
+ALTER TABLE edition_sources ADD COLUMN IF NOT EXISTS checked boolean NOT NULL DEFAULT true;
+ALTER TABLE edition_sources ADD COLUMN IF NOT EXISTS paragraph_id text REFERENCES paragraphs(id);
+ALTER TABLE edition_sources ADD COLUMN IF NOT EXISTS quote text NOT NULL DEFAULT '';
+ALTER TABLE edition_sources ADD COLUMN IF NOT EXISTS publisher text NOT NULL DEFAULT '';
+ALTER TABLE edition_sources ADD COLUMN IF NOT EXISTS source_date text NOT NULL DEFAULT '';
+ALTER TABLE edition_sources ADD COLUMN IF NOT EXISTS kind text NOT NULL DEFAULT '';
+
+ALTER TABLE profile ADD COLUMN IF NOT EXISTS portrait jsonb;
+ALTER TABLE edition_sources ADD COLUMN IF NOT EXISTS image_url text NOT NULL DEFAULT '';
+ALTER TABLE edition_sources ADD COLUMN IF NOT EXISTS image_caption text NOT NULL DEFAULT '';
+
+ALTER TABLE profile ADD COLUMN IF NOT EXISTS history jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS research_plan jsonb;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS search_step integer NOT NULL DEFAULT 0;
+ALTER TABLE jobs ADD COLUMN IF NOT EXISTS gaps text[] NOT NULL DEFAULT '{}';
+ALTER TABLE requests ADD COLUMN IF NOT EXISTS edition_id text REFERENCES editions(id);
+CREATE INDEX IF NOT EXISTS requests_by_edition ON requests(edition_id) WHERE edition_id IS NOT NULL;
+ALTER TABLE edition_sources ADD COLUMN IF NOT EXISTS byline text NOT NULL DEFAULT '';

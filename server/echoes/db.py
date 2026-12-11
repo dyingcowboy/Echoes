@@ -78,7 +78,7 @@ def rows(conn, sql, args=()):
 
 def store_article(conn, url, title, paragraphs, coverage):
     url = public_url(url)
-    if not paragraphs:
+    if not paragraphs and coverage != "link":
         raise Problem("未取得可核对的正文。", 422)
     article = stable_id(url)
     rev = stable_id(article, coverage, paragraphs)
@@ -93,9 +93,18 @@ def store_article(conn, url, title, paragraphs, coverage):
 
 
 def read_article(conn, revision):
-    article = one(conn, "SELECT r.*, a.url FROM revisions r JOIN articles a ON a.id=r.article_id WHERE r.id=%s",(revision,))
+    article = one(conn, """SELECT r.*,a.url,s.synopsis,s.notice FROM revisions r
+        JOIN articles a ON a.id=r.article_id LEFT JOIN source_previews s ON s.revision_id=r.id
+        WHERE r.id=%s""",(revision,))
     article["paragraphs"] = rows(conn, """SELECT p.*, (m.paragraph_id IS NOT NULL) AS marked
         FROM paragraphs p LEFT JOIN marks m ON m.paragraph_id=p.id WHERE p.revision_id=%s ORDER BY ordinal""",(revision,))
+    article["notes"] = rows(conn, """SELECT n.id,n.body,n.paragraph_id FROM notes n
+        JOIN paragraphs p ON p.id=n.paragraph_id WHERE p.revision_id=%s ORDER BY n.saved_at DESC""",(revision,))
+    illustration = conn.execute("""SELECT s.image_url,s.image_caption FROM edition_sources s
+        JOIN editions e ON e.id=s.edition_id WHERE s.url=%s AND s.image_url<>''
+        ORDER BY e.created_at DESC LIMIT 1""",(article["url"],)).fetchone()
+    if illustration:
+        article.update(illustration)
     return article
 
 

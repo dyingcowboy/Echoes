@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS thought_details (
+  note_id text PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
+  caption text NOT NULL DEFAULT '', personal text NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS dialogue_quotes (
+  turn_id text NOT NULL REFERENCES conversations(id),
+  note_id text NOT NULL, author text NOT NULL, quote text NOT NULL,
+  PRIMARY KEY(turn_id,note_id)
+);
+CREATE TABLE IF NOT EXISTS connections (
+  turn_id text PRIMARY KEY REFERENCES conversations(id), evidence_key text NOT NULL,
+  thought text NOT NULL, quotes jsonb NOT NULL
+);
+CREATE TABLE IF NOT EXISTS kept_connections (
+  evidence_key text PRIMARY KEY, note_id text UNIQUE NOT NULL REFERENCES notes(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS wiki_changes (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, article_id text NOT NULL REFERENCES articles(id),
+  summary text NOT NULL, withdrawn boolean NOT NULL, created_at text NOT NULL
+);

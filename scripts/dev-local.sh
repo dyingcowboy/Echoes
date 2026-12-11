@@ -8,12 +8,23 @@ case "$mode" in
   *) echo "用法：bash scripts/dev-local.sh [start|check]" >&2; exit 2 ;;
 esac
 
+if [[ "$mode" == start ]] && curl -fsS --max-time 1 http://127.0.0.1:8765/api/budget 2>/dev/null | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("limit_yuan") != 20)' 2>/dev/null; then
+  echo "回响已在本机运行：http://127.0.0.1:8765"
+  exit 0
+fi
+
 UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --project server --locked --no-install-project
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web run build
 
 if [[ "$mode" == check ]]; then
   .venv/bin/python -m compileall -q server/echoes
+  if [[ -z "${DATABASE_URL:-}" && -f .env.echoes-db ]] && docker compose exec -T db pg_isready -U echoes >/dev/null 2>&1; then
+    export DATABASE_URL=postgresql://echoes@127.0.0.1:55432/echoes
+    export PGPASSWORD
+    PGPASSWORD=$(cat .env.echoes-db)
+  fi
+  PYTHONPATH=server .venv/bin/python -m unittest discover -s server/tests -v
   for suite in room entry tags study thoughts shelf; do
     NODE_PATH="$PWD/web/node_modules" node "releases/0.24/tests/$suite.cjs"
   done
