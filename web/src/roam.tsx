@@ -137,10 +137,14 @@ export function Magazine({id, run}: {id: string; run: Run}) {
   }, [id, reload]);
   const labels: Record<string,string> = {running:'正在研究', empty:'未找到可核查的来源', paused:'已停止', failed:'研究中断', partial:'部分材料可读', ready:'本期专题'};
   if (!issue && !error) return <p>正在打开专题…</p>;
+  const readableCount = issue?.sources.filter(s => s.paragraph_id).length || 0;
+  const stateLabel = issue && (issue.state === 'partial' || issue.state === 'ready') && !readableCount
+    ? issue.sources.some(s => s.excerpt) ? '仅有来源预览' : '仅有原刊链接'
+    : issue && labels[issue.state];
   const subset = issue?.sources.filter(s => scope === '全部' || (scope === '已读' ? s.visited : !s.visited)) || [];
   return <div className="magazine"><a href="#/roam">← 漫游</a>
     {error && <p role="alert">{error} <button onClick={() => setReload(n => n + 1)}>重试连接</button></p>}
-    {issue && <><p className="eyeline">回响专题　/　{labels[issue.state]}</p>
+    {issue && <><p className="eyeline">回响专题　/　{stateLabel}</p>
       <h1>{issue.title || issue.question}</h1>
       {issue.title && <p className="issue-question">本期的问题 · {issue.question}</p>}
       {issue.origin && <p>沿段追问　<a href={'#/read/' + issue.origin_revision + '/' + issue.origin +
@@ -149,7 +153,7 @@ export function Magazine({id, run}: {id: string; run: Run}) {
       {issue.introduction && <p className="intro"><small>编者导语</small>{issue.introduction}</p>}
       <div className="issue-progress"><span role="status">{issue.state === 'running'
         ? issue.total_sources ? '正在核对原刊' : issue.search_query ? '正在查找与编排材料' : '正在整理检索词'
-        : labels[issue.state]}　·　{issue.sources.filter(s => s.paragraph_id).length} 篇可读</span>
+        : stateLabel}　·　{readableCount} 篇可读</span>
         {issue.state !== 'ready' && <button className="quiet" disabled={pending} onClick={() => {
           setPending(true);
           run(async () => {
