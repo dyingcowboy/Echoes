@@ -42,6 +42,26 @@ class SourceTests(unittest.TestCase):
                   '<p>Editorial commentary on the opening.</p></article>')
         self.assertEqual(page.article(),("Odyssey, ed. Chapman",["THE man, O Muse","Wound with his wisdom"]))
 
+    def test_tei_p_and_anonymous_prose_exclude_line_numbers_notes_and_bibliography(self):
+        page = ArticleHTML()
+        page.feed('<title>Homer, Odyssey, Samuel Butler (Translator), 10.487</title>'
+                  '<h1>Homer Odyssey 10.487</h1><article><div class="tei-elements">'
+                  '<div class="tei-p"><span class="tei-milestone">487</span>'
+                  '<span>And</span> <span>the goddess</span> answered, <sup class="tei-note">1</sup>‘Go.’</div>'
+                  '<div class="tei-ab">A<sup>2</sup> and H<sub>2</sub>O.</div>'
+                  '</div><p>Publication and translator bibliography</p></article>'
+                  '<aside><div class="tei-p">Other edition commentary</div></aside>')
+        self.assertEqual(page.article(),("Homer, Odyssey, Samuel Butler (Translator), 10.487",
+                                         ["And the goddess answered, ‘Go.’","A2 and H2O."]))
+
+    def test_two_parallel_tei_editions_are_not_merged_as_one_translation(self):
+        page = ArticleHTML()
+        page.feed('<title>Parallel readings</title><article><div class="tei-elements">'
+                  '<div class="tei-p">First translation.</div></div>'
+                  '<div class="tei-elements"><div class="tei-p">Other translation.</div></div>'
+                  '<p>Bibliography</p></article>')
+        self.assertEqual(page.article(),("Parallel readings",[]))
+
     def test_declared_legacy_charset_preserves_publisher_punctuation(self):
         html = b'<meta http-equiv="Content-Type" content="text/html; charset=windows-1252"><p>A\x97B</p>'
         self.assertIn("A—B",decode_page(html,"text/html",None))

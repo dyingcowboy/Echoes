@@ -53,6 +53,7 @@ class Element:
     hidden: bool
     kind: str = ""
     text: list | None = None
+    tei: bool = False
 
 
 class ArticleHTML(HTMLParser):
@@ -68,6 +69,8 @@ class ArticleHTML(HTMLParser):
         self.meta = {}
         self.restricted = False
         self.verse = False
+        self.tei_roots = 0
+        self.tei_editions = set()
 
     def handle_starttag(self, tag, attrs):
         if tag == "p" and any(e.tag == "p" for e in self.stack):
@@ -79,6 +82,8 @@ class ArticleHTML(HTMLParser):
                   attrs.get("aria-hidden") == "true" or "hidden" in classes or
                   re.search(r"display\s*:\s*none|visibility\s*:\s*hidden", attrs.get("style") or "", re.I) or
                   {"select-none","no-morph-link"}.issubset(classes))
+        if parent and parent.tei and classes & {"tei-milestone","tei-note","tei-note-trigger","tei-pb"}:
+            hidden = True
         if tag == "meta":
             name = (attrs.get("property") or attrs.get("name") or attrs.get("itemprop") or "").lower()
             content = (attrs.get("content") or "").strip()
@@ -97,22 +102,37 @@ class ArticleHTML(HTMLParser):
             rank = max(rank,2)
         if "rfcmarkup" in classes or "tei-elements" in classes or attrs.get("id") == "draft-content":
             rank = max(rank,3)
+        tei = bool(parent and parent.tei)
+        if "tei-elements" in classes and not hidden and any(e.tag == "article" for e in self.stack):
+            self.tei_roots += 1
+            tei = True
+        if tei and not hidden:
+            urn = attrs.get("data-token-urn") or attrs.get("data-urn") or ""
+            edition = re.match(r"(urn:cts:[^:]+:[^:]+):", urn, re.I)
+            if edition:
+                self.tei_editions.add(edition[1].casefold())
         kind = ""
         if not hidden:
             if tag in ("title","h1","pre"):
                 kind = tag
             elif tag == "a" and attrs.get("href"):
                 kind = "link"
-            elif "tei-l" in classes:
-                kind = "tei-verse"
+            elif tei and (classes & {"tei-p","tei-ab","tei-l"} or tag == "p"):
+                # When an anonymous text block contains explicitly marked lines
+                # or paragraphs, preserve these individual published boundaries.
+                for ancestor in self.stack:
+                    if ancestor.kind == "tei-container":
+                        ancestor.text = None
+                if not any(e.kind == "tei-text" for e in self.stack):
+                    kind = "tei-container" if "tei-ab" in classes else "tei-text"
             elif ("verse" in classes and tag in ("p","div","span") and
                   not any(e.kind in ("p","pre","verse") for e in self.stack)):
                 kind = "verse"
-            elif tag == "p" and not any(e.kind in ("pre","verse","tei-verse") for e in self.stack):
+            elif tag == "p" and not any(e.kind in ("pre","verse","tei-text","tei-container") for e in self.stack):
                 kind = "p"
         if tag == "script" and (attrs.get("type") or "").lower() == "application/ld+json":
             kind = "schema"
-        element = Element(tag, rank, bool(hidden), kind, [] if kind else None)
+        element = Element(tag, rank, bool(hidden), kind, [] if kind else None, tei)
         if kind == "link":
             element.text.append(attrs["href"])
         self.stack.append(element)
@@ -156,11 +176,11 @@ class ArticleHTML(HTMLParser):
                 self.titles[element.kind] = (element.rank,value)
         elif element.kind == "pre":
             self.blocks.extend((element.rank,block) for block in text_blocks(raw))
-        elif element.kind in ("verse","tei-verse"):
-            # TEI poetry marks each published line. Its siblings include editorial
-            # commentary and line numbers, which belong outside the quoted poem.
+        elif element.kind in ("tei-text","tei-container"):
+            self.blocks.append((4,value))
+        elif element.kind == "verse":
             self.verse = True
-            self.blocks.append((element.rank + int(element.kind == "tei-verse"),value))
+            self.blocks.append((element.rank,value))
         else:
             self.blocks.append((element.rank,value))
 
@@ -168,7 +188,7 @@ class ArticleHTML(HTMLParser):
         while self.stack:
             self.finish(self.stack.pop())
         rank = max((r for r,_ in self.blocks),default=0)
-        first = self.titles.get("title" if self.verse else "h1")
+        first = self.titles.get("title" if self.verse or self.tei_roots else "h1")
         title = (first or self.titles.get("title") or self.titles.get("h1") or (0,None))[1]
         gate = title and re.match(r"^(?:access denied|just a moment|403 forbidden|sign in|log in)(?:[.!…|: -]|$)",title,re.I)
         if self.restricted or gate:
@@ -176,6 +196,12 @@ class ArticleHTML(HTMLParser):
             raise RestrictedSource("原刊限制正文访问。",422,title=self.meta.get("og:title") or title,synopsis=synopsis)
         if title and re.match(r"^404(?:\b|$)", title):
             return title,[]
+        if self.tei_roots:
+            # A side-by-side edition needs an explicit edition choice before
+            # either column can be attributed to the displayed translator.
+            if self.tei_roots > 1 or len(self.tei_editions) > 1:
+                return title,[]
+            rank = 4
         return title,[value for r,value in self.blocks if r == rank]
 
 
