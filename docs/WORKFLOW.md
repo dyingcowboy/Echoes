@@ -44,6 +44,23 @@
 - 记录实际运行的构建、检查和测试结果，说明未运行项及模拟依赖。将稳定命令写入仓库文档，重复规则尽量交给工具检查。
 - 正式开发授权不自动包含公开发布、购买服务或对外发送内容，按后续明确范围执行。
 
+### 本地开发和版本管理
+
+在项目根目录运行下表命令。本机需安装 Git、Node.js、pnpm、uv 和 Docker Compose，并启动 Docker Desktop。
+
+| 目的 | 命令或操作 |
+| --- | --- |
+| 配置并启动个人试用版 | `bash scripts/dev-local.sh`，看到 Uvicorn 的启动地址后打开 `http://127.0.0.1:8765` |
+| 验证页面服务和书房数据库 | 服务运行时另开终端执行 `curl -fsS http://127.0.0.1:8765/api/library`，空书房也会返回 JSON |
+| 停止与续用 | 在服务终端按 Ctrl+C。需要停数据库时执行 `docker compose stop db`。下次用同一条启动命令继续 |
+| 开始一项改动 | 从最新的本地 `main` 执行 `git switch -c feat/reader-search`，分支名按任务替换 |
+| 提交前检查 | `bash scripts/dev-local.sh check` 同步锁定依赖，运行 TypeScript 检查、Web 构建、Python 语法编译和 0.24 的六套 DOM 交互回归 |
+| 保存和合并 | `git status --short` 查看文件，`git add -p` 分块暂存已跟踪改动，新文件按路径添加。用 `git diff --cached` 审阅后提交。验收通过后切回 `main`，用 `git merge --ff-only feat/reader-search` 合并 |
+
+前端依赖以 `web/pnpm-lock.yaml` 为准，Python 依赖以 `server/uv.lock` 为准。修改依赖时将清单和锁文件放在同一次提交。后端从现有的 `~/.config/echoes/server.env` 读取模型配置，启动和提交前检查均可在零模型调用下完成。
+
+本机数据库使用 PostgreSQL 17，绑定 `127.0.0.1:55432`，文章和摘录保存在 Docker 命名卷中。本机随机密码保存在项目的 `.env.echoes-db`，由现有 Git 忽略规则排除。保留该文件与数据卷以便下次连接。Git 记录源码、原型和 PRD，发布 ZIP 作为本地分发副本保留。
+
 ## 5. 本产品的设计检查
 
 - 原文、译文、AI 整理结果与用户笔记可区分，事实与人物观点有可回查来源。
