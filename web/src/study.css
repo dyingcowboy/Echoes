@@ -1,0 +1,38 @@
+.study-pages,.talk-sheet{color:#202e38}
+.study-pages h1,.talk-sheet h1{font-family:Georgia,"Songti SC","STSong",serif;letter-spacing:.04em;margin:.12em 0 .6em}
+.study-pages h2,.talk-sheet h2{font:600 1.38rem/1.4 Georgia,"Songti SC",serif;margin:.15rem 0 .65rem}
+.study-pages .eyeline,.talk-sheet .eyeline{font:600 .75rem/1.8 Georgia,"Songti SC",serif;letter-spacing:.16em;color:#804633;margin:1.5rem 0 .25rem}
+.study-pages article,.talk-sheet article{margin:1rem 0}
+.study-pages p,.talk-sheet p{margin:.5em 0 .8em}
+.study-spread,.room-columns{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(1.3rem,3vw,3rem);align-items:start}
+.study-pages .study-spread section,.room-columns section{margin:0 0 1.35rem}
+.study-spread aside section,.room-columns section,.archive-entry,.private-search article,.shelf-book,.memory-quote{border-top:1px solid #b0a798;padding-top:.85rem}
+.study-caption{display:flex;justify-content:space-between;gap:.5rem;align-items:center;padding:.8rem 0;border-bottom:1px solid #8e877a}
+.study-caption h2{margin:0}
+.room-menu{display:flex;gap:.4rem .8rem;flex-wrap:wrap;align-items:center}
+.room-menu a[aria-current=page],.study-button{background:#283745;color:#fff9e9;padding:.3rem .8rem;text-decoration:none;border-radius:2px}
+.room-scene{position:relative;overflow:hidden;background:#e9e3d4;border:1px solid #676259}
+.room-scene img,.room-preview{display:block;width:100%;height:auto}
+.room-cat{position:absolute;left:77%;top:61%;transform:translate(-50%,-50%);width:20%;height:34%;display:grid;align-items:end;justify-items:center;text-decoration:none}
+.room-cat span,.room-object{background:#fffbef;border:1px solid #534f43;border-radius:2px;color:#182a3b;box-shadow:1px 2px #46342b44}
+.room-cat span{white-space:nowrap;font-size:clamp(.71rem,1.2vw,.85rem);padding:.08rem .35rem}
+.room-object{position:absolute;transform:translate(-50%,-50%);max-width:29%;text-overflow:ellipsis;white-space:nowrap;overflow:hidden;padding:.15rem .4rem;text-decoration:none;font-size:.83rem}
+.room-object.shelf{left:16%;top:57%}.room-object.desk{left:61%;top:81%}
+.room-object span,.moment .eyeline{color:#96472e}.room-columns{margin-top:1.5rem}
+.study-pages label,.talk-sheet form label{display:grid;gap:.35rem}
+.study-pages input,.study-pages select,.talk-sheet textarea{max-width:100%;min-width:0;box-sizing:border-box}
+.study-pages select{font:inherit;width:100%;padding:.32rem .45rem}
+.study-pages button+button,.talk-sheet button+button{margin-left:.4em}
+.private-search form>div{display:flex;gap:.25rem}.private-search input{width:100%;min-width:0}.private-search button{white-space:nowrap;flex:none}
+.shelf-filters{display:flex;gap:.65rem;flex-wrap:wrap}.shelf-filters label{max-width:100%;min-width:5.5rem;flex:1}
+.shelf-book summary{cursor:pointer;padding:.4rem 0}.shelf-book summary>*{display:block}.shelf-book strong{font:600 1.35rem/1.35 Georgia,"Songti SC",serif;margin:.4rem 0}.shelf-book summary span{font-size:.9rem;color:#5a5246}.shelf-book article{border-left:1px solid #a79f8e;padding-left:1rem}
+.thought-prose,.conversation-evidence blockquote{white-space:pre-line}.talk-sheet form .talk-local{display:flex;gap:.45rem;align-items:center}.talk-sheet .moment{padding:1rem;border:1px solid #ab8870;background:#f1e8d7}.quiet{background:transparent;border:0;text-decoration:underline;color:#6d584a}
+.study-pages details summary,.talk-sheet details summary{cursor:pointer}.study-pages :focus-visible,.talk-sheet :focus-visible{outline:2px solid #9d462b;outline-offset:1px}
+@media(max-width:740px){.study-spread,.room-columns{grid-template-columns:1fr;gap:.5rem}.room-cat{min-width:44px;min-height:44px}.room-object{min-height:26px}.shelf-filters{gap:.3rem}.shelf-filters select{font-size:.9rem}}
+.study-pages{max-width:1120px;margin-inline:auto}
+.study-archive,.talk-sheet{max-width:780px;margin-inline:auto}
+.study-room>.room-scene,.study-room>.room-columns{max-width:900px;margin-inline:auto}
+.study-home>h1,.study-room>h1{border-bottom:1px solid currentColor;padding:0 0 .2em;font-size:clamp(2.3rem,6vw,4.8rem);margin:.04em 0 .3em}
+.study-pages form:not(.private-search form),.talk-sheet form{display:grid;gap:.65rem;margin:1rem 0}
+.talk-sheet form>button{justify-self:start}
+@media(min-width:741px){.study-spread{grid-template-columns:minmax(0,1.7fr) minmax(230px,.83fr)}}

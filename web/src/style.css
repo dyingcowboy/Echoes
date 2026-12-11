@@ -1,17 +1,44 @@
-:root { color: #292922; background: #f6f1e5; font: 17px/1.65 system-ui, sans-serif; }
-body { margin: 0 auto; max-width: 52rem; padding: 0 clamp(1rem, 4vw, 3rem) 4rem; }
-header, nav, .tools { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
-header { justify-content: space-between; padding: 1.25rem 0; border-bottom: 1px solid #c9bfa9; }
-main { margin: 2.75rem auto; max-width: 42rem; overflow-wrap: anywhere; }
-h1, h2, blockquote, .original { font-family: Georgia, 'Songti SC', serif; }
-h1 { line-height: 1.25; }
-a { color: #6a452b; text-underline-offset: .2em; }
-button, input, textarea { font: inherit; padding: .4rem .75rem; max-width: 100%; box-sizing: border-box; }
-button { cursor: pointer; }
-button:disabled { cursor: default; }
-button[aria-pressed=true] { background: #38392c; color: #fff; }
-form { display: grid; gap: .65rem; margin: 1rem 0; }
-textarea { min-height: 6rem; }
-article, section, .tools { margin: 1.5rem 0; }
-blockquote { border-left: 3px solid #ac9468; margin: 1rem 0; padding-left: 1rem; }
-.eyeline, small { color: #645e52; }
+:root {
+  --paper: #faf8f1; --ink: #102136; --soft: #655e54; --line: #d9cdb9;
+  --rust: #903719; --blue: #234e71;
+  --serif: Georgia, "Songti SC", "STSong", "Noto Serif CJK SC", serif;
+  color: var(--ink); background: var(--paper);
+  font: 16px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+a { color: var(--blue); text-underline-offset: .22em; }
+button, input, textarea, select { font: inherit; max-width: 100%; color: inherit; }
+button { cursor: pointer; padding: .42rem .83rem; border: 1px solid var(--line); background: transparent; border-radius: 3px; }
+button:hover, a:hover { color: var(--rust); }
+button:disabled { cursor: default; opacity: .55; }
+button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+input:not([type=radio]):not([type=checkbox]), textarea, select { padding: .48rem .65rem; border: 1px solid #bcb6a8; border-radius: 3px; background: #fffdf8; }
+textarea { min-height: 6em; resize: vertical; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+h1, h2, h3, blockquote, .original { font-family: var(--serif); }
+h1 { font-size: clamp(2.1rem, 5vw, 3.65rem); line-height: 1.17; margin: .4em 0; }
+h2 { line-height: 1.35; }
+blockquote { margin: 1rem 0; padding-left: 1rem; border-left: 3px solid var(--rust); }
+small, .eyeline { color: var(--soft); }
+[role=alert] { color: #862a17; padding: .65em .9em; border-left: 3px solid var(--rust); background: #f2e9df; }
+.masthead, main.page { width: min(calc(100% - 3.5rem), 1160px); margin-inline: auto; }
+.masthead { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 76px; border-bottom: 1.5px solid var(--ink); }
+.masthead .brand, .masthead nav a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; color: var(--ink); font-family: var(--serif); }
+.masthead .brand { gap: .28em; font-weight: 700; font-size: clamp(21px, 3vw, 33px); white-space: nowrap; }
+.brand img { width: 1.3em; mix-blend-mode: multiply; }
+.brand i { font-weight: 400; }
+.masthead nav { display: flex; align-items: center; gap: clamp(12px, 3vw, 38px); }
+.masthead nav a { font-weight: 650; }
+.masthead nav a[aria-current] { box-shadow: inset 0 -2px var(--rust); }
+main.page { margin-top: clamp(1.1rem, 3.5vw, 2.75rem); margin-bottom: 4rem; overflow-wrap: anywhere; }
+main.survey-page { width: 100%; margin: 0; }
+.survey { display: block; width: 100%; height: calc(100dvh - 77px); min-height: 440px; border: 0; }
+.tools { display: flex; flex-wrap: wrap; gap: .55em; align-items: center; }
+@media(max-width:620px) {
+  .masthead, main.page { width: calc(100% - 2rem); }
+  .masthead { min-height: 60px; }
+  .masthead nav { gap: .8rem; }
+  main.survey-page { width: 100%; }
+  .survey { height: calc(100dvh - 61px); }
+}

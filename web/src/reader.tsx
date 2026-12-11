@@ -1,56 +1,296 @@
-import React,{useEffect,useRef,useState} from 'react';
-import {api,Article,go,Run,sourceName} from './data';
+import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
+import {api,Article,go,Paragraph,Run,sourceName} from './data';
+import {PressArt} from './pressArt';
+import './reader.css';
 
-export function Reader({revision,anchor,question,run,refresh}:{revision:string;anchor:string;question:string;run:Run;refresh:()=>Promise<void>}){
-  const [article,setArticle]=useState<Article|null>(null);
-  const [current,setCurrent]=useState(''),[mode,setMode]=useState('双语'),[error,setError]=useState('');
-  const [writing,setWriting]=useState(false),[body,setBody]=useState('');
-  const [noteId,setNoteId]=useState('');
-  const [saving,setSaving]=useState(false);
-  const [loading,setLoading]=useState(false);
-  const request=useRef(0);
+type Mode = '原文' | '译文' | '双语对照';
+type SourceNote = {id:string;paragraph_id:string;body:string};
+type ReadableArticle = Article & {notes:SourceNote[];synopsis:string|null;notice:string|null;image_url?:string;image_caption?:string};
+type ReaderProps = {revision:string;anchor:string;question:string;issue?:string;run:Run;refresh:()=>Promise<void>};
+const modes:Mode[] = ['原文','译文','双语对照'];
+
+function preferredMode():Mode {
+  try {
+    const saved = localStorage.getItem('echoes.reader.mode') as Mode;
+    if (modes.includes(saved)) return saved;
+  } catch { /* The reading mode still works for this page if storage is unavailable. */ }
+  return '双语对照';
+}
+
+export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps) {
+  const [article,setArticle] = useState<ReadableArticle|null>(null);
+  const [mode,setMode] = useState<Mode>(preferredMode);
+  const [error,setError] = useState(''), [load,setLoad] = useState(0);
+  const [translationErrors,setTranslationErrors] = useState<Record<string,string>>({}), [retry,setRetry] = useState(0);
+  const [writing,setWriting] = useState(false), [body,setBody] = useState('');
+  const [noteId,setNoteId] = useState(''), [saving,setSaving] = useState(false);
+  const [marking,setMarking] = useState(false);
+  const [asking,setAsking] = useState(false), [followUp,setFollowUp] = useState(''), [submitting,setSubmitting] = useState(false);
+  const [message,setMessage] = useState('');
+  const [activeId,setActiveId] = useState(anchor);
+  const [translationTarget,setTranslationTarget] = useState(anchor);
+  const toolbar = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLElement>(null);
+  const jumped = useRef(false);
+  const modePosition = useRef<{id:string;fraction:number;offset:number}|null>(null);
+  const scrollRequested = useRef(false);
+  const query = new URLSearchParams(location.hash.split('?')[1]);
+  const from = query.get('from') || '';
+  const returnTo = issue ? 'issue/'+issue : /^(?:study|talk|roam)(?:$|[/?])/.test(from) ? from : 'roam';
+  const returnLabel = issue ? '返回专题' : returnTo.startsWith('study') ? '返回书房' : returnTo.startsWith('talk') ? '返回对谈' : '返回漫游';
+  const paragraph = article?.paragraphs.find(p=>p.id===activeId);
+
   useEffect(()=>{
-    const sequence=++request.current;setArticle(null);setError('');setWriting(false);
-    api<Article>('articles/'+revision).then(async result=>{
-      if(sequence!==request.current)return;
-      const id=anchor||result.paragraphs[0]?.id;
-      if(!result.paragraphs.some(p=>p.id===id))throw new Error('保存的段落在这个版本中无法定位。');
-      setArticle(result);setCurrent(id);
-      await api('visits/'+id,'PUT',{question});await refresh();
-      if(sequence===request.current&&anchor)document.getElementById('reading-copy')?.scrollIntoView({block:'nearest'});
-    }).catch(e=>{if(sequence===request.current)setError(e.message);});
-    return ()=>{request.current++;};
-  },[revision,anchor,question]);
-  if(error)return <p role="alert">{error}</p>;
-  if(!article)return <p>正在打开原段…</p>;
-  const p=article.paragraphs.find(x=>x.id===current);
-  if(!p)return <p>找不到已保存的段落。</p>;
-  function patch(id:string,values:Partial<typeof p>){setArticle(old=>old&&({...old,paragraphs:old.paragraphs.map(row=>row.id===id?{...row,...values}:row)}));}
-  function startNote() {
-    if (!writing) setNoteId(crypto.randomUUID());
-    setWriting(true);
+    let live = true;
+    setArticle(null); setError(''); setWriting(false); setBody(''); setMessage('');
+    async function open() {
+      const result = await api<ReadableArticle>('articles/'+revision);
+      if (!live) return;
+      let saved = '';
+      if (!anchor) {
+        try { saved = localStorage.getItem('echoes.reader.position.'+revision) || ''; } catch { /* Optional device position. */ }
+      }
+      const target = anchor ? result.paragraphs.find(p=>p.id===anchor) :
+        result.paragraphs.find(p=>p.id===saved) || result.paragraphs[0];
+      if (anchor && !target) throw new Error('保存的段落在这个版本中无法定位。');
+      jumped.current = Boolean(anchor || (target && saved===target.id));
+      setActiveId(target?.id || '');
+      setTranslationTarget(target?.id || '');
+      setArticle(result);
+      if (target) {
+        await api('visits/'+target.id,'PUT',{question});
+        if (live) await refresh();
+      }
+    }
+    void open().catch(e=>{ if(live) setError(e.message); });
+    return ()=>{ live=false; };
+  },[revision,anchor,question,load]);
+
+  const requestedParagraph = article?.paragraphs.find(p=>p.id===translationTarget);
+  const needsTranslation = Boolean(requestedParagraph && !requestedParagraph.translation && mode!=='原文');
+  useEffect(()=>{
+    if (!requestedParagraph || !needsTranslation) return;
+    const id = requestedParagraph.id;
+    let live = true;
+    setTranslationErrors(old=>({...old,[id]:''}));
+    api<{translation:string}>('translations/'+id,'POST').then(result=>{
+      // A late answer belongs to the requested row even after the reader scrolls on.
+      setArticle(old=>old?.id===revision ? {...old,paragraphs:old.paragraphs.map(p=>p.id===id?{...p,...result}:p)} : old);
+      if(live) void refresh().catch(()=>{});
+    }).catch(e=>{setTranslationErrors(old=>({...old,[id]:e.message}));});
+    return ()=>{ live=false; };
+  },[requestedParagraph?.id,needsTranslation,retry,revision]);
+
+  function lineElement(id:string) {
+    return document.getElementById('line-'+id);
   }
-  async function saveNote() {
+  function scrollToLine(id:string) {
+    const line=lineElement(id);
+    if(line) window.scrollBy(0,line.getBoundingClientRect().top-(toolbar.current?.offsetHeight || 0)-12);
+  }
+  useLayoutEffect(()=>{
+    if(jumped.current && paragraph) {
+      jumped.current=false;
+      scrollToLine(paragraph.id);
+    }
+  },[paragraph?.id,article?.id]);
+  useLayoutEffect(()=>{
+    const position = modePosition.current;
+    modePosition.current=null;
+    if(!position) return;
+    const line=lineElement(position.id);
+    if(line) window.scrollBy(0,line.getBoundingClientRect().top+line.offsetHeight*position.fraction-position.offset);
+  },[mode]);
+
+  function remember(p:Paragraph) {
+    setActiveId(p.id);
+    const search=query.toString();
+    history.replaceState(history.state,'','#/read/'+revision+'/'+p.id+(search?'?'+search:''));
+    try { localStorage.setItem('echoes.reader.position.'+revision,p.id); } catch { /* The URL still holds the paragraph. */ }
+  }
+  function visit(p:Paragraph) {
+    return api('visits/'+p.id,'PUT',{question}).then(refresh);
+  }
+  function focusLine(p:Paragraph, options:{jump?:boolean;translate?:boolean}={}) {
+    if(saving || submitting) return false;
+    if(p.id!==activeId) {
+      if(writing && body.trim() && !confirm('放弃尚未保存的手记？')) return false;
+      setWriting(false); setAsking(false); setBody(''); setMessage('');
+      remember(p);
+    }
+    scrollRequested.current=false;
+    if(options.translate) setTranslationTarget(p.id);
+    if(options.jump) requestAnimationFrame(()=>scrollToLine(p.id));
+    return true;
+  }
+  function navigate(p:Paragraph) {
+    if(focusLine(p,{jump:true,translate:true})) run(()=>visit(p));
+  }
+  function switchMode(next:Mode) {
+    if(mode===next || !paragraph) return;
+    const rect=lineElement(paragraph.id)?.getBoundingClientRect();
+    const belowBar=(toolbar.current?.getBoundingClientRect().bottom || 0)+12;
+    if(rect && rect.top<=belowBar && rect.bottom>belowBar) {
+      modePosition.current={id:paragraph.id,offset:belowBar,fraction:(belowBar-rect.top)/rect.height};
+    }
+    scrollRequested.current=false;
+    setTranslationTarget(paragraph.id);
+    setMode(next);
+    try { localStorage.setItem('echoes.reader.mode',next); } catch { /* Keep the in-page selection. */ }
+  }
+
+  // A scroll remembers where the eye stopped. Only deliberately opening or
+  // acting on a paragraph writes a reading visit or starts its translation.
+  useEffect(()=>{
+    if(!article || writing || asking) return;
+    let timer=0;
+    function intent() { scrollRequested.current=true; }
+    function key(event:KeyboardEvent) {
+      if(event.target instanceof HTMLElement && ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName)) return;
+      if(['ArrowDown','ArrowUp','PageDown','PageUp','Home','End',' '].includes(event.key)) intent();
+    }
+    function settle() {
+      if(!scrollRequested.current || !article) return;
+      scrollRequested.current=false;
+      const top=(toolbar.current?.getBoundingClientRect().bottom || 0)+24;
+      const lines=page.current?.querySelectorAll<HTMLElement>('[data-paragraph]');
+      if(!lines) return;
+      const visible=Array.from(lines).find(line=>{
+        const rect=line.getBoundingClientRect();
+        return rect.bottom>top && rect.top<innerHeight;
+      });
+      const p=article.paragraphs.find(item=>item.id===visible?.dataset.paragraph);
+      if(p && p.id!==activeId) { remember(p); setMessage(''); }
+    }
+    function scroll() {
+      if(!scrollRequested.current) return;
+      clearTimeout(timer); timer=window.setTimeout(settle,350);
+    }
+    window.addEventListener('wheel',intent,{passive:true});
+    window.addEventListener('touchmove',intent,{passive:true});
+    window.addEventListener('keydown',key);
+    window.addEventListener('scroll',scroll,{passive:true});
+    return ()=>{
+      clearTimeout(timer);
+      window.removeEventListener('wheel',intent);window.removeEventListener('touchmove',intent);
+      window.removeEventListener('keydown',key);window.removeEventListener('scroll',scroll);
+    };
+  },[article,activeId,writing,asking,revision,question]);
+  if (error) return <section role="alert"><p>{error}</p><button onClick={()=>setLoad(n=>n+1)}>重试</button> <a href={'#/'+returnTo}>{returnLabel}</a></section>;
+  if (!article) return <p role="status">正在打开原段…</p>;
+
+  const title = article.title===new URL(article.url).hostname ? '原刊未提供题名 · '+sourceName(article.url) : article.title;
+  const back = <a className="reader-back" href={'#/'+returnTo}>← {returnLabel}</a>;
+  const sourceLink = <a href={article.url} target="_blank" rel="noreferrer">打开原刊 ↗</a>;
+  const lead = <div className="reader-lead">
+    <p className="eyeline">{sourceName(article.url)}　／　{article.coverage==='link'?'来源预览':article.coverage==='preview'?'原刊短摘':'原刊阅读'}</p>
+    <h1>{title}</h1>
+    {question && <p className="reader-origin">从「{question}」读到这里</p>}
+    {sourceLink}
+    <PressArt url={article.url} imageUrl={article.image_url} caption={article.image_caption}/>
+  </div>;
+  if (!paragraph) return <article className="reader-page">{back}{lead}<div className="reader-empty"><h2>暂未取得原文</h2>
+    {article.synopsis && <><small>搜索摘要</small><p>{article.synopsis}</p></>}
+    {article.notice && <p>{article.notice}</p>}
+    <p>可到原刊继续阅读。取得有权保存的文字后，也可在漫游导入。</p>
+    <a href="#/roam">回到漫游</a></div></article>;
+
+  const list = article.paragraphs;
+  function startNote(p:Paragraph) {
+    if(!focusLine(p)) return;
+    if(!writing || activeId!==p.id) {
+      setNoteId(crypto.randomUUID());
+      setWriting(true);
+    }
+  }
+  async function saveNote(p:Paragraph) {
     if (saving || !body.trim()) return;
     setSaving(true);
     try {
-      await api('notes/'+noteId,'PUT',{body,paragraph:current});
-      setWriting(false);
-      setBody('');
-      await refresh();
-    } finally {
-      setSaving(false);
-    }
+      await api('notes/'+noteId,'PUT',{body,paragraph:p.id});
+      const note = {id:noteId,paragraph_id:p.id,body:body.trim()};
+      setArticle(old=>old && {...old,notes:[note,...old.notes.filter(n=>n.id!==note.id)]});
+      setWriting(false); setBody(''); setMessage('手记已收入重逢。');
+      if (question) await visit(p); else await refresh();
+    } finally { setSaving(false); }
   }
-  const navigate=(id:string)=>{if(writing&&body.trim()&&!confirm('放弃这次未保存的文字？'))return;go('read/'+revision+'/'+id+(question?'?q='+encodeURIComponent(question):''));};
-  return <article className="reading"><p className="eyeline">{sourceName(article.url)} · {article.coverage==='preview'?'来源预览':'阅读原文'}</p>
-  <h1>{article.title}</h1><a href={article.url} target="_blank" rel="noreferrer">打开原刊 ↗</a>
-  <div className="tools">{['原文','双语','译文'].map(m=><button key={m} aria-pressed={mode===m} onClick={()=>setMode(m)}>{m}</button>)}</div>
-  <section id="reading-copy"><small>第 {p.ordinal+1} / {article.paragraphs.length} 段</small>
-  {mode!=='译文'&&<p className="original">{p.original}</p>}
-  {mode!=='原文'&&(p.translation?<p className="translated">{p.translation}</p>:<button disabled={loading} onClick={()=>run(async()=>{setLoading(true);try{const out=await api<{translation:string}>('translations/'+p.id,'POST');patch(p.id,out);}finally{setLoading(false);}})}>{loading?'翻译中…':'翻译这一段'}</button>)}</section>
-  <div className="tools"><button aria-pressed={Boolean(p.marked)} onClick={()=>run(async()=>{const next=await api<{marked:boolean}>('marks/'+p.id,p.marked?'DELETE':'PUT');patch(p.id,next);await refresh();})}>{p.marked?'取消摘录':'摘录这段'}</button>
-  <button onClick={startNote}>写想法</button><button onClick={()=>go('talk/'+p.id)}>带去对谈</button></div>
-  {writing&&<form onSubmit={e=>{e.preventDefault();run(saveNote);}}><textarea disabled={saving} aria-label="我的想法" value={body} onChange={e=>setBody(e.target.value)} required/><button disabled={saving || !body.trim()}>{saving?'正在保存…':'保存手记'}</button></form>}
-  <div className="tools"><button disabled={p.ordinal===0} onClick={()=>navigate(article.paragraphs[p.ordinal-1].id)}>上一段</button><button disabled={p.ordinal===article.paragraphs.length-1} onClick={()=>navigate(article.paragraphs[p.ordinal+1].id)}>下一段</button></div></article>;
+  function ask(p:Paragraph,value:string) {
+    if(focusLine(p)){setAsking(true);setFollowUp(value);}
+  }
+  function mark(p:Paragraph) {
+    if(marking || !focusLine(p)) return;
+    setMarking(true);
+    run(async()=>{
+      try {
+        const result=await api<{marked:boolean}>('marks/'+p.id,p.marked?'DELETE':'PUT');
+        setArticle(old=>old && {...old,paragraphs:old.paragraphs.map(item=>item.id===p.id?{...item,...result}:item)});
+        if (question && result.marked) await visit(p); else await refresh();
+      } finally {setMarking(false);}
+    });
+  }
+  function talk(p:Paragraph) {
+    const here=new URLSearchParams(query);
+    const from='read/'+revision+'/'+p.id+(here.size?'?'+here:'');
+    return '#/talk/'+p.id+'?'+new URLSearchParams({q:question,from});
+  }
+  return <article className="reader-page" ref={page}>
+    {back}{lead}
+    <div className="reader-toolbar" ref={toolbar}>
+      <div className="reader-switch" role="group" aria-label="阅读模式">{modes.map(m=><button key={m} aria-pressed={mode===m} onClick={()=>switchMode(m)}>{m}</button>)}</div>
+      {list.length>1 && <label className="reader-jump">跳到
+        <select aria-label="选择段落" value={paragraph.id} onChange={e=>{const next=list.find(item=>item.id===e.target.value);if(next)navigate(next);}}>
+          {list.map(item=><option value={item.id} key={item.id}>第 {item.ordinal+1} 段 · {item.original.slice(0,36)}</option>)}
+        </select></label>}
+    </div>
+    <div className="reader-stream">{list.map(p=>{
+      const active=p.id===paragraph.id;
+      const n=p.ordinal+1;
+      const notes=article.notes.filter(note=>note.paragraph_id===p.id);
+      const translationError=translationErrors[p.id];
+      return <section id={'line-'+p.id} data-paragraph={p.id} key={p.id}
+        aria-label={'第 '+n+' 段'} aria-current={active?'location':undefined} className={'reader-copy'+(p.marked?' marked':'')}>
+        <div className="reader-folio"><span>第 {n} / {list.length} 段</span><span>{article.coverage==='supplied'?'读者提供原文':'原刊文字'}</span></div>
+        <div id={active?'reading-copy':undefined} className={'reader-columns'+(mode==='双语对照'?' pair':'')}>
+          {(mode!=='译文' || !p.translation) && <div><small>原文</small><p className={active?'original':'reader-original'}>{p.original}</p></div>}
+          {mode!=='原文' && <div><small>AI 译文</small>{p.translation ? <p className={active?'translated':'reader-translation'}>{p.translation}</p> :
+            active && translationError ? <div role="status"><p>本段译文暂不可用。{translationError}</p><button onClick={()=>{setTranslationTarget(p.id);setRetry(count=>count+1);}}>重试译文</button></div> :
+            active && translationTarget===p.id ? <p role="status" className="reader-muted">正在翻译这一段…</p> :
+            <button className="reader-translate" onClick={()=>{if(focusLine(p,{translate:true}))run(()=>visit(p));}}>翻译第 {n} 段</button>}</div>}
+        </div>
+        <div className="reader-actions">
+          <button disabled={marking} aria-pressed={p.marked} aria-label={active?undefined:(p.marked?'移除':'保存')+'第 '+n+' 段书签'} onClick={()=>mark(p)}>{p.marked?'取消摘录':'摘录这段'}</button>
+          <button aria-label={active?undefined:'为第 '+n+' 段写手记'} onClick={()=>startNote(p)}>写想法</button>
+          <a href={talk(p)} aria-label={active?undefined:'就第 '+n+' 段与尤利西斯对谈'} onClick={e=>{
+            if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+            e.preventDefault();
+            if(!focusLine(p)) return;
+            run(async()=>{await visit(p);location.hash=talk(p);});
+          }}>带这段去对谈 ↗</a>
+          <button aria-label={active?undefined:'从第 '+n+' 段发起追问'} onClick={()=>ask(p,'')}>沿这段追问</button>
+        </div>
+        {active && writing && <form className="reader-writing" onSubmit={e=>{e.preventDefault();run(()=>saveNote(p));}}>
+          <label htmlFor="source-note">我的想法</label>
+          <textarea id="source-note" disabled={saving} autoFocus value={body} maxLength={18000} onChange={e=>setBody(e.target.value)} required/>
+          <div><button disabled={saving||!body.trim()}>{saving?'正在保存…':'保存手记'}</button></div>
+        </form>}
+        {active && message && <p role="status">{message}</p>}
+        {notes.length>0 && <aside className="reader-notes"><h2>这段旁的手记</h2>{notes.map(note=><a key={note.id} href={'#/study/note/'+note.id}>{note.body.slice(0,150)} ↗</a>)}</aside>}
+        {active && asking && <form className="reader-writing" onSubmit={e=>{
+          e.preventDefault();
+          if (!followUp.trim() || submitting) return;
+          setSubmitting(true); run(async()=>{try {
+            const result=await api<{id:string}>('issues','POST',{question:followUp.trim(),origin:p.id,previous_question:question});
+            go('issue/'+result.id); await refresh();
+          } finally { setSubmitting(false); }});
+        }}><label htmlFor="follow-up">沿第 {n} 段追问</label><input id="follow-up" value={followUp} autoFocus required maxLength={500} onChange={e=>setFollowUp(e.target.value)}/>
+        <div><button disabled={submitting||!followUp.trim()}>从原段开始 AI 搜索</button></div></form>}
+        {active && list.length>1 && <div className="reader-pages"><button disabled={n===1} onClick={()=>navigate(list[p.ordinal-1])}>上一段</button>
+          <button disabled={n===list.length} onClick={()=>navigate(list[p.ordinal+1])}>下一段</button></div>}
+      </section>;
+    })}</div>
+    <section className="reader-more"><h2>接着往哪儿读？</h2>
+      {['作者还在哪里谈过这个问题？','这段话产生于怎样的时代？','有谁从不同角度回应过这个问题？'].map(direction=>
+        <button key={direction} onClick={()=>ask(list[list.length-1],'读完《'+title+'》，'+direction)}>{direction} <small>搜索原刊 ↗</small></button>)}</section>
+    {article.notice && <p className="reader-muted">{article.notice}</p>}
+  </article>;
 }

@@ -1,48 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { api, type Library, type Run, type Turn } from './data';
+import { api, type Library, type Run } from './data';
 import { Magazine, Roam } from './roam';
 import { Reader } from './reader';
 
-function Study({ library }: { library: Library }) {
-  const marks = library.visits.filter(visit => visit.marked);
-  return <>
-    <h1>书房</h1>
-    <h2>我的摘录</h2>
-    {marks.length === 0 && <p>阅读时点「摘录这段」，就能在这里回到原句。</p>}
-    {marks.map(mark => <article key={mark.id}>
-      <blockquote>{mark.original}</blockquote>
-      <a href={`#/read/${mark.revision}/${mark.id}`}>{mark.title} · 回到第 {mark.ordinal + 1} 段</a>
-    </article>)}
-  </>;
-}
-
-function Talk({ anchor, run }: { anchor: string; run: Run }) {
-  const [question, setQuestion] = useState('');
-  const [turn, setTurn] = useState<Turn | null>(null);
-  const [pending, setPending] = useState(false);
-  return <>
-    <h1>与尤利西斯对谈</h1>
-    {anchor && <p>这次对谈将带上刚读的原段。</p>}
-    <form onSubmit={event => {
-      event.preventDefault();
-      if (pending || !question.trim()) return;
-      setPending(true);
-      run(async () => {
-        try {
-          setTurn(await api<Turn>('dialogue', 'POST', { question, anchor: anchor || null }));
-          setQuestion('');
-        } finally { setPending(false); }
-      });
-    }}>
-      <textarea aria-label="想聊些什么" value={question} required maxLength={500} onChange={event => setQuestion(event.target.value)} />
-      <button disabled={pending}>{pending ? '等待回应…' : '发送'}</button>
-    </form>
-    {turn && <article><h2>{turn.question}</h2><p>{turn.answer}</p>
-      {turn.paragraphs.map(p => <p key={p.id}><a href={`#/read/${p.revision}/${p.id}`}>{p.title} · 回到原段</a></p>)}
-    </article>}
-  </>;
-}
+import { Study } from './study';
+import { Talk } from './talk';
+import { Portrait } from './portrait';
 
 function App() {
   const [hash, setHash] = useState(location.hash);
@@ -68,22 +32,40 @@ function App() {
 
   const [path, query] = hash.slice(1).split(/\?(.*)/s, 2);
   const [page = 'roam', id = '', anchor = ''] = path.split('/').filter(Boolean);
+  const firstVisit = Boolean(library) && (page === 'welcome' || (!path && library?.profile === null));
+  const survey = firstVisit || page === 'portrait';
+  const params = new URLSearchParams(query);
+  const props = { refresh, run };
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    const titles: Record<string, string> = {roam:'漫游', issue:'漫游专题', read:'阅读', study:'书房', talk:'对谈', portrait:'文化画像'};
+    document.title = (firstVisit ? '初次见面' : titles[page] || '漫游') + ' · 回响 Echoes';
+  }, [page, id, anchor, firstVisit]);
+
   function content() {
     if (!library) return error ? <button onClick={() => run(refresh)}>重新连接</button> : <p>正在打开回响…</p>;
+    if (survey) return <Portrait firstVisit={firstVisit} {...props} />;
     switch (page) {
-      case 'roam': return <Roam library={library} refresh={refresh} run={run} />;
+      case 'roam': return <Roam key={hash} library={library} {...props} />;
       case 'issue': return <Magazine id={id} run={run} />;
-      case 'read': return <Reader key={id + "/" + anchor} revision={id} anchor={anchor} question={new URLSearchParams(query).get('q') || ''} run={run} refresh={refresh} />;
-      case 'study': return <Study library={library} />;
-      case 'talk': return <Talk key={id} anchor={id} run={run} />;
+      case 'read': return <Reader key={id + '/' + anchor} revision={id} anchor={anchor}
+        question={params.get('q') || ''} issue={params.get('issue') || ''} {...props} />;
+      case 'study': return <Study key={id + '/' + anchor} library={library} section={id} record={anchor} params={params} {...props} />;
+      case 'talk': return <Talk key={hash} library={library} anchor={id} params={params} {...props} />;
       default: return <p>找不到这个页面。<a href="#/roam">返回漫游</a></p>;
     }
   }
+  const active = ['read','issue'].includes(page) ? 'roam' : page === 'portrait' ? 'study' : page;
   return <>
-    <header><strong>回响 Echoes</strong><nav aria-label="主导航">
-      <a href="#/roam">漫游</a><a href="#/talk">对谈</a><a href="#/study">书房</a>
-    </nav></header>
-    <main>{error && <p role="alert">{error}</p>}{content()}</main>
+    <header className="masthead"><a className="brand" href="#/roam" aria-label="回响 · 漫游">
+      <img src="/ulysses.png" alt="" />回响 <i lang="en">Echoes</i></a>
+      {!firstVisit && <nav aria-label="一级导航">
+        {([['roam','漫游'],['talk','对谈'],['study','书房']]).map(([route,label]) =>
+          <a href={'#/' + route} aria-current={active === route ? 'page' : undefined} key={route}>{label}</a>)}
+      </nav>}
+    </header>
+    <main className={survey ? 'page survey-page' : 'page'}>{error && <p role="alert">{error}</p>}{content()}</main>
   </>;
 }
 
