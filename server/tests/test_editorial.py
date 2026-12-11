@@ -54,9 +54,12 @@ class EditorialRecovery(unittest.TestCase):
                         {"title":slug,"url":"https://example.org/"+slug,"snippet":"Search engine description."}]
 
             def fetch(_, url):
+                raise AssertionError("Search already supplies this preview")
+
+            def publication(_, url, **kwargs):
                 calls.append(url)
                 if url.endswith("/first"):
-                    return {"content": "# The interview\n\n" + original}
+                    return "The interview",[original],[]
                 row = db.one(conn, "SELECT paragraph_id,quote FROM edition_sources WHERE checked")
                 self.assertEqual(row["quote"], original)
                 first_id.append(row["paragraph_id"])
@@ -64,14 +67,15 @@ class EditorialRecovery(unittest.TestCase):
                 # cannot publish it. The following attempt fails, then recovers.
                 if len(first_id) == 1:
                     conn.execute("UPDATE jobs SET state='paused' WHERE id=%s", (issue,))
-                    return {"content": "This late response must never be published as another reading paragraph."}
+                    return "Late page",["This late response must never be published as another reading paragraph."],[]
                 if len(first_id) == 2:
-                    raise db.Problem("暂时断线", 502)
+                    raise TimeoutError("previous connection was interrupted")
                 raise SourceUnavailable("正文受限", 422)
 
         provider = Provider()
         def process(token):
-            editorial.run_issue(issue, token, provider, transaction=lambda: nullcontext(conn))
+            with patch.object(editorial,"public_page",side_effect=provider.publication):
+                editorial.run_issue(issue, token, provider, transaction=lambda: nullcontext(conn))
             return db.one(conn, "SELECT state FROM jobs WHERE id=%s", (issue,))["state"]
 
         self.assertEqual(process(run), "paused")
@@ -130,7 +134,11 @@ class EditorialRecovery(unittest.TestCase):
                         if kwargs.get("json_output"):
                             return '{"ref":1,"kind":"Essay","primary":true}'
                         return "这句话写下了清晨渡船的细节。"
-                editorial.run_issue(issue,run,Feed(),transaction=lambda:nullcontext(conn))
+                def live_page(url,**kwargs):
+                    calls.append(url)
+                    return dict((url,title) for title,url in editions)[url],["The ferry carried four passengers across the silent bay before dawn."],[]
+                with patch.object(editorial,"public_page",side_effect=live_page):
+                    editorial.run_issue(issue,run,Feed(),transaction=lambda:nullcontext(conn))
                 cards=db.rows(conn,"SELECT title,url,quote,reason FROM edition_sources WHERE edition_id=%s ORDER BY ordinal",(issue,))
                 self.assertEqual([row["url"] for row in cards],[url for _,url in editions[:2]])
                 self.assertEqual(calls,["search",editions[0][1],"search",editions[1][1]])
@@ -140,7 +148,38 @@ class EditorialRecovery(unittest.TestCase):
             finally:
                 conn.rollback()
 
-    def test_reading_link_revealed_by_fetch_replaces_the_catalogue(self):
+    @unittest.skipUnless(os.getenv("DATABASE_URL"), "requires PostgreSQL DATABASE_URL")
+    def test_preview_can_gain_verified_text_without_replacing_another_anchor(self):
+        with db.transaction() as conn:
+            try:
+                schema="preview_"+uuid4().hex
+                conn.execute("CREATE SCHEMA "+schema)
+                conn.execute("SET LOCAL search_path TO "+schema)
+                db.migrate(conn)
+                issue,_=editorial.create(conn,"Read the book")
+                page={"url":"https://press.example.org/first","title":"First","publisher":"Press",
+                    "date":"","image":"","caption":"","kind":"Essay","quote":"The first sentence stays here.",
+                    "reason":"First reason","excerpt":""}
+                second=dict(page,url="https://press.example.org/second",title="Second",quote="",excerpt="Index preview")
+                editorial.publish(conn,issue,page)
+                editorial.publish(conn,issue,second)
+                def anchors():
+                    return db.rows(conn,"SELECT ordinal,paragraph_id,quote FROM edition_sources WHERE edition_id=%s ORDER BY ordinal",(issue,))
+                initial=anchors()
+                self.assertIsNone(initial[1]["paragraph_id"])
+                second["quote"]="The gates opened and the book is available again."
+                editorial.publish(conn,issue,second)
+                editorial.publish(conn,issue,second)
+                final=anchors()
+                self.assertEqual(len(final),2)
+                self.assertEqual(final[0],initial[0])
+                self.assertEqual(final[1]["ordinal"],initial[1]["ordinal"])
+                self.assertTrue(final[1]["paragraph_id"])
+                self.assertEqual(final[1]["quote"],second["quote"])
+            finally:
+                conn.rollback()
+
+    def test_publisher_reading_link_replaces_the_catalogue(self):
         landing="https://example.org/catalogue"
         reading="https://example.org/text"
         original="Only when I walked among the trees could I hear the silence."
@@ -150,11 +189,49 @@ class EditorialRecovery(unittest.TestCase):
                     return {"title":"A walk", "content":"Read online in your browser. This catalogue tells the story of a writer."}
                 return {"title":"A walk", "content":"# A walk\n\nAuthor: Jo Lee\n\n"+original}
         candidate={"url":landing,"title":"A walk"}
-        with patch("echoes.editorial.public_page",return_value=("A walk",[],[("Read online now",reading)])):
+        with patch("echoes.editorial.public_page",side_effect=[("Library record",[],[("Read online now",reading)]),
+                                                            ("A walk",["Author: Jo Lee",original],[])]):
             editorial.hydrate(candidate,{"query":"walk trees","goal":"A walk"},Published())
         self.assertEqual(candidate["url"],reading)
         self.assertEqual(candidate["passages"],[original])
         self.assertEqual(candidate["byline"],"Jo Lee")
+
+    def test_another_edition_in_extraction_and_old_checkpoint_cannot_be_quoted(self):
+        step={"query":"island wind","goal":"read the island poem","primary":True}
+        wrong="The old wind sang a melody that no distant islander could hear."
+        right="The salt wind blows its tune across the island."
+        url="https://press.example.org/edition-a"
+        class Extraction:
+            def search(_,query):
+                return [{"url":url,"title":"Island (ed. Jo) — "+wrong,"content":wrong,"author":"Wrong translator"}]
+            def fetch(_,url):
+                return {"title":"Island (ed. Jo)","content":wrong}
+        provider=Extraction()
+        source=editorial.search_candidates(dict(step,sites=[]),provider,set())[0]
+        self.assertEqual(source["passages"],[])
+        source.update(fetched=True,passages=[wrong],names=["Wrong edition"])
+        with patch.object(editorial,"public_page",return_value=("Island, rendered by Kay",[right],[])):
+            editorial.hydrate(source,step,provider)
+        self.assertEqual(source["passages"],[right])
+        self.assertEqual(source["names"],["Island, rendered by Kay"])
+        self.assertEqual(source["byline"],"")
+        with patch.object(editorial,"public_page",side_effect=db.Problem("restricted",422)):
+            editorial.hydrate(source,step,provider)
+        self.assertEqual(source["passages"],[])
+        self.assertEqual(source["excerpt"],wrong)
+
+    def test_multilingual_catalogue_can_confirm_an_explicit_title_alias(self):
+        step={"work":"島の歌","aliases":["Island Songs"],"goal":"Read in Japanese","query":"島の歌"}
+        self.assertTrue(editorial.work_match(step,["Island Songs, ed. Yu"],"https://press.example.org/book/7",strict=False))
+        self.assertFalse(editorial.work_match(step,["Offshore music"],"https://press.example.org/book/8",strict=False))
+
+    def test_login_page_cannot_supply_a_reading_paragraph(self):
+        candidate={"url":"https://press.example.org/poem","title":"Two letters","excerpt":"Index preview"}
+        login=("Sign in - Publisher",["A personal account gives access to award-winning publications and more."],[])
+        with patch.object(editorial,"public_page",return_value=login):
+            editorial.hydrate(candidate,{"query":"letters","goal":"read"},None)
+        self.assertEqual(candidate["passages"],[])
+        self.assertEqual(candidate["excerpt"],"Index preview")
 
     def test_reason_cannot_introduce_a_status_code_absent_from_the_quote(self):
         class Editor:

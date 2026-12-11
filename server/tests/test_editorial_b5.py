@@ -75,7 +75,10 @@ class SurveyEditorialPriority(unittest.TestCase):
                         jobs.append((issue,run,question,profile["taste"]))
                 # Run all the jobs after the second profile write to check that jobs
                 # keep their own survey snapshot even when the reader changes it.
-                with patch.object(editorial,"public_page",return_value=(None,[],[])):
+                def public_page(url,**kwargs):
+                    page=next(r for r in results if r["url"]==url)
+                    return page["title"],[page["content"]],[]
+                with patch.object(editorial,"public_page",side_effect=public_page):
                     for issue,run,question,taste in jobs:
                         editorial.run_issue(issue,run,FixedEditor(),transaction=lambda:nullcontext(conn))
                         card=db.one(conn,"SELECT title,quote,reason FROM edition_sources WHERE edition_id=%s",(issue,))
