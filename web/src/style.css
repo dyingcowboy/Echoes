@@ -1,0 +1,17 @@
+:root { color: #292922; background: #f6f1e5; font: 17px/1.65 system-ui, sans-serif; }
+body { margin: 0 auto; max-width: 52rem; padding: 0 clamp(1rem, 4vw, 3rem) 4rem; }
+header, nav, .tools { display: flex; align-items: center; flex-wrap: wrap; gap: 1rem; }
+header { justify-content: space-between; padding: 1.25rem 0; border-bottom: 1px solid #c9bfa9; }
+main { margin: 2.75rem auto; max-width: 42rem; overflow-wrap: anywhere; }
+h1, h2, blockquote, .original { font-family: Georgia, 'Songti SC', serif; }
+h1 { line-height: 1.25; }
+a { color: #6a452b; text-underline-offset: .2em; }
+button, input, textarea { font: inherit; padding: .4rem .75rem; max-width: 100%; box-sizing: border-box; }
+button { cursor: pointer; }
+button:disabled { cursor: default; }
+button[aria-pressed=true] { background: #38392c; color: #fff; }
+form { display: grid; gap: .65rem; margin: 1rem 0; }
+textarea { min-height: 6rem; }
+article, section, .tools { margin: 1.5rem 0; }
+blockquote { border-left: 3px solid #ac9468; margin: 1rem 0; padding-left: 1rem; }
+.eyeline, small { color: #645e52; }

@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+.pnpm-store/
+.DS_Store
+releases/*.zip

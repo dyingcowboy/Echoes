@@ -1,0 +1,24 @@
+.pressFrame{display:flex!important;flex-direction:column;min-width:0;overflow:hidden;margin:0;text-align:left;background:transparent!important;border-radius:0!important;box-shadow:none!important}
+.pressFrame .pressVisual{display:block;width:100%;min-height:0;overflow:hidden;aspect-ratio:16/10;background:#e9e2d4}
+.pressVisual img,.pressVisual .pressFallback{width:100%;height:100%;display:block;object-fit:cover}
+.pressVisual .pressFallback{position:static!important;transform:none!important;background-size:201% 201%}
+.pressFrame[data-book="v"] img{object-fit:contain;background:#e8e5dc}
+.pressFrame small{display:block;padding-top:6px;color:#52606a;font:11px/1.45 system-ui,sans-serif;overflow-wrap:anywhere}
+.issue .daily>.cover{aspect-ratio:auto;background:transparent}
+.issue .daily .pressFrame,.item .pressFrame,.study .item .pressFrame{height:auto;min-height:0;aspect-ratio:auto}
+.issue .cover .pressVisual{aspect-ratio:1.65}
+.issue .daily .pressFrame{width:100%}
+.pressCompanion{display:grid;grid-template-columns:clamp(92px,14vw,150px) minmax(0,1fr) auto;grid-template-rows:auto auto;column-gap:16px;align-items:center;width:100%;padding:18px 0 0;text-align:left}
+.pressCompanion .pressFrame{display:contents!important}
+.pressCompanion .pressVisual{grid-column:1;grid-row:1/3;aspect-ratio:1.65}
+.pressCompanion .grow{grid-column:2;grid-row:1;align-self:end}
+.pressCompanion .pressFrame small{grid-column:2;grid-row:2;align-self:start;font-size:11px}
+.pressCompanion>svg{grid-column:3;grid-row:1/3}
+.pressCompanion .meta,.pressCompanion strong{display:block}
+.pressCompanion strong{font:600 17px/1.5 var(--serif)}
+.lead .pressFrame{width:min(100%,780px);margin:20px 0}
+.lead .pressVisual{aspect-ratio:2.2}
+.lead .pressVisual img{object-fit:contain;background:#e9e6df}
+.lead .pressFrame[data-book="v"]{max-width:370px}
+.lead .pressFrame[data-book="v"] .pressVisual{aspect-ratio:1.05}
+@media(max-width:800px){.issue .cover .pressVisual{aspect-ratio:1.8}.lead .pressVisual{aspect-ratio:1.65}.item .pressFrame small{font-size:10px}}

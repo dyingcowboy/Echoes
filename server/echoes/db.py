@@ -1,0 +1,156 @@
+"""Transactions for the single-reader service. Rows expose column names."""
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from hashlib import sha256
+from pathlib import Path
+import os
+import re
+from uuid import uuid4
+from urllib.parse import urlsplit, urlunsplit
+import ipaddress
+
+
+class Problem(Exception):
+    def __init__(self, message, status=400):
+        super().__init__(message)
+        self.status = status
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+def stable_id(*parts):
+    import json
+    return sha256(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()
+
+
+def public_url(raw):
+    try:
+        url = urlsplit(raw.strip())
+        host = (url.hostname or "").lower().rstrip(".")
+        port = url.port
+    except ValueError:
+        raise Problem("网址格式不正确。") from None
+    if (url.scheme not in {"http", "https"} or not host or "." not in host or
+        host.endswith((".local", ".localhost", ".internal")) or url.username is not None or
+        url.password is not None or port not in (None, 80, 443) or
+        not re.fullmatch(r"[a-z0-9.-]+", host)):
+        raise Problem("请提供公开原刊的 HTTP 或 HTTPS 网址。")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        raise Problem("请使用原刊域名。")
+    netloc = host if port is None or (url.scheme, port) in {("http",80),("https",443)} else f"{host}:{port}"
+    return urlunsplit((url.scheme, netloc, url.path or "/", url.query, ""))
+
+
+@contextmanager
+def transaction():
+    import psycopg
+    from psycopg.rows import dict_row
+    dsn = os.getenv("DATABASE_URL")
+    if not dsn:
+        raise Problem("后台尚未配置 PostgreSQL 连接。", 503)
+    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=5) as connection:
+        yield connection
+
+
+def migrate(connection):
+    sql = Path(__file__).with_name("schema.sql").read_text()
+    for statement in sql.split(";"):
+        if statement.strip():
+            connection.execute(statement)
+
+
+def one(conn, sql, args=()):
+    row = conn.execute(sql, args).fetchone()
+    if row is None:
+        raise Problem("这条记录不存在。", 404)
+    return dict(row)
+
+
+def rows(conn, sql, args=()):
+    return [dict(r) for r in conn.execute(sql, args).fetchall()]
+
+
+def store_article(conn, url, title, paragraphs, coverage):
+    url = public_url(url)
+    if not paragraphs:
+        raise Problem("未取得可核对的正文。", 422)
+    article = stable_id(url)
+    rev = stable_id(article, coverage, paragraphs)
+    conn.execute("INSERT INTO articles VALUES(%s,%s) ON CONFLICT DO NOTHING", (article,url))
+    inserted = conn.execute("INSERT INTO revisions VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id",
+                            (rev,article,title,coverage,now())).fetchone()
+    if inserted:
+        for i,p in enumerate(paragraphs):
+            conn.execute("INSERT INTO paragraphs(id,revision_id,ordinal,original) VALUES(%s,%s,%s,%s)",
+                         (stable_id(rev,i),rev,i,p))
+    return rev
+
+
+def read_article(conn, revision):
+    article = one(conn, "SELECT r.*, a.url FROM revisions r JOIN articles a ON a.id=r.article_id WHERE r.id=%s",(revision,))
+    article["paragraphs"] = rows(conn, """SELECT p.*, (m.paragraph_id IS NOT NULL) AS marked
+        FROM paragraphs p LEFT JOIN marks m ON m.paragraph_id=p.id WHERE p.revision_id=%s ORDER BY ordinal""",(revision,))
+    return article
+
+
+def visit(conn, paragraph, question=""):
+    one(conn, "SELECT id FROM paragraphs WHERE id=%s",(paragraph,))
+    conn.execute("""INSERT INTO visits VALUES(%s,%s) ON CONFLICT(paragraph_id)
+                    DO UPDATE SET visited_at=EXCLUDED.visited_at""",(paragraph,now()))
+    if question.strip():
+        conn.execute("INSERT INTO questions VALUES(%s,%s) ON CONFLICT DO NOTHING",(paragraph,question.strip()))
+
+
+def mark(conn, paragraph, enabled):
+    if enabled:
+        visit(conn,paragraph)
+        conn.execute("INSERT INTO marks VALUES(%s,%s) ON CONFLICT DO NOTHING",(paragraph,now()))
+    else:
+        conn.execute("DELETE FROM marks WHERE paragraph_id=%s",(paragraph,))
+
+
+def shelf(conn):
+    hits=rows(conn,"""SELECT v.visited_at,p.id,p.ordinal,p.original,p.translation,r.id AS revision,
+        a.id AS article_id,r.title,a.url,(m.paragraph_id IS NOT NULL) AS marked
+        FROM visits v JOIN paragraphs p ON p.id=v.paragraph_id JOIN revisions r ON r.id=p.revision_id
+        JOIN articles a ON a.id=r.article_id LEFT JOIN marks m ON m.paragraph_id=p.id ORDER BY v.visited_at DESC""")
+    by_id={hit["id"]:hit for hit in hits}
+    for hit in hits:
+        hit["questions"]=[]
+    for q in rows(conn,"SELECT paragraph_id,question FROM questions ORDER BY question"):
+        if q["paragraph_id"] in by_id:
+            by_id[q["paragraph_id"]]["questions"].append(q["question"])
+    return hits
+
+
+def save_note(conn, note, paragraph, body):
+    if not body.strip():
+        raise Problem("请写下想保留的文字。")
+    if paragraph is not None:
+        visit(conn,paragraph)
+    conn.execute("""INSERT INTO notes VALUES(%s,%s,%s,%s) ON CONFLICT(id)
+                    DO UPDATE SET body=EXCLUDED.body,saved_at=EXCLUDED.saved_at""",
+                 (note,paragraph,body.strip(),now()))
+
+
+def reserve(conn, operation, amount, limit):
+    updated=conn.execute("""UPDATE budget SET committed=committed+%s
+        WHERE id=1 AND committed+%s<=%s RETURNING committed""",(amount,amount,limit)).fetchone()
+    if not updated:
+        raise Problem("剩余额度不足，本次请求未发出。", 409)
+    key=uuid4().hex
+    conn.execute("INSERT INTO requests VALUES(%s,%s,%s,%s,%s,%s)",(key,operation,amount,amount,"reserved",now()))
+    return key
+
+
+def settle(conn, key, amount, status):
+    item=conn.execute("""UPDATE requests SET accounted=%s,status=%s WHERE id=%s AND status='reserved'
+                        RETURNING reserved""",(amount,status,key)).fetchone()
+    if item:
+        conn.execute("UPDATE budget SET committed=committed+%s WHERE id=1",(amount-item["reserved"],))

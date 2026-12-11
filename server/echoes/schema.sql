@@ -1,0 +1,68 @@
+CREATE TABLE IF NOT EXISTS editions (
+  id text PRIMARY KEY, question text NOT NULL, introduction text NOT NULL,
+  created_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS articles (
+  id text PRIMARY KEY, url text NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS revisions (
+  id text PRIMARY KEY, article_id text NOT NULL REFERENCES articles(id),
+  title text NOT NULL, coverage text NOT NULL, created_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS paragraphs (
+  id text PRIMARY KEY, revision_id text NOT NULL REFERENCES revisions(id),
+  ordinal integer NOT NULL, original text NOT NULL, translation text,
+  UNIQUE (revision_id, ordinal)
+);
+CREATE TABLE IF NOT EXISTS edition_sources (
+  edition_id text NOT NULL REFERENCES editions(id), ordinal integer NOT NULL,
+  url text NOT NULL, title text NOT NULL, excerpt text NOT NULL, reason text NOT NULL,
+  PRIMARY KEY (edition_id, ordinal), UNIQUE (edition_id, url)
+);
+CREATE TABLE IF NOT EXISTS visits (
+  paragraph_id text PRIMARY KEY REFERENCES paragraphs(id), visited_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS questions (
+  paragraph_id text NOT NULL REFERENCES paragraphs(id), question text NOT NULL,
+  PRIMARY KEY (paragraph_id, question)
+);
+CREATE TABLE IF NOT EXISTS marks (
+  paragraph_id text PRIMARY KEY REFERENCES paragraphs(id), saved_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notes (
+  id text PRIMARY KEY, paragraph_id text REFERENCES paragraphs(id),
+  body text NOT NULL, saved_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS placements (
+  spot text PRIMARY KEY CHECK(spot IN ('desk','shelf')),
+  paragraph_id text UNIQUE NOT NULL REFERENCES paragraphs(id)
+);
+CREATE TABLE IF NOT EXISTS profile (
+  id integer PRIMARY KEY CHECK(id=1), taste text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS budget (
+  id integer PRIMARY KEY CHECK(id=1), committed integer NOT NULL CHECK(committed >= 0)
+);
+INSERT INTO budget(id,committed) VALUES(1,0) ON CONFLICT(id) DO NOTHING;
+CREATE TABLE IF NOT EXISTS requests (
+  id text PRIMARY KEY, operation text NOT NULL, reserved integer NOT NULL,
+  accounted integer NOT NULL, status text NOT NULL, created_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS jobs (
+  id text PRIMARY KEY REFERENCES editions(id), state text NOT NULL,
+  run text NOT NULL, taste text NOT NULL, error text NOT NULL, first_ready text
+);
+CREATE TABLE IF NOT EXISTS conversations (
+  id text PRIMARY KEY, question text NOT NULL, answer text NOT NULL, created_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS turn_paragraphs (
+  turn_id text NOT NULL REFERENCES conversations(id), paragraph_id text NOT NULL REFERENCES paragraphs(id),
+  PRIMARY KEY(turn_id,paragraph_id)
+);
+CREATE TABLE IF NOT EXISTS turn_notes (
+  turn_id text NOT NULL REFERENCES conversations(id), note_id text NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+  PRIMARY KEY(turn_id,note_id)
+);
+CREATE TABLE IF NOT EXISTS saved_turns (
+  turn_id text PRIMARY KEY REFERENCES conversations(id), note_id text UNIQUE NOT NULL REFERENCES notes(id) ON DELETE CASCADE
+);
