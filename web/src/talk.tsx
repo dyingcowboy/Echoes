@@ -1,5 +1,6 @@
-import React,{useEffect,useState} from 'react';
+import React,{useEffect,useRef,useState} from 'react';
 import {api,go,sourceName,type Library,type Run} from './data';
+import {SocialPreview} from './socialPreview';
 
 type Source = {id:string;revision:string;original:string;title:string;url:string;ordinal:number};
 type Memory = {id:string;body:string;author:string;available?:boolean};
@@ -23,20 +24,33 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
   const [pending,setPending]=useState(false),[local,setLocal]=useState(false),[skipped,setSkipped]=useState(false);
   const [turn,setTurn]=useState<Conversation|null>(null);
   const [matches,setMatches]=useState<{paragraphs:Source[];notes:Memory[]}|null>(null);
+  const momentSection=useRef<HTMLElement>(null);
   const previous=params.get('turn'),from=params.get('from');
   const origin=library.visits.find(v=>v.id===anchor);
+  const canCompare=new Set(library.visits.map(v=>v.article_id)).size>=2;
+  const lastMoment=library.turns.find(t=>t.has_moment && t.id!==previous);
+  const openMoment=params.get('moment')==='1';
+  function turnLink(id:string, moment=false) {
+    const target=new URLSearchParams({turn:id});
+    if(from)target.set('from',from);
+    if(moment)target.set('moment','1');
+    return '#/talk?'+target;
+  }
   useEffect(()=>{let active=true;setTurn(null);setMatches(null);setSkipped(false);if(previous)run(async()=>{const data=await api<Conversation>('dialogue/'+previous);if(active)setTurn(data);});return()=>{active=false;};},[previous]);
-  function send(){
-    if(pending || !question.trim())return;
+  useEffect(()=>{if(openMoment && turn?.candidate)momentSection.current?.focus();},[openMoment,turn?.id]);
+  function send(seekConnection=false){
+    const prompt=question.trim() || (seekConnection ? '从我读过的两篇文章里，各挑一句值得放在一起读的原话。它们之间有什么意外的联系？' : '');
+    if(pending || !prompt || (seekConnection && (local || !canCompare)))return;
     setPending(true);
     run(async()=>{try{
-      const payload={question,anchor:anchor || null,previous:turn?.id || null};
+      const payload={question:prompt,anchor:anchor || null,previous:turn?.id || null,seek_connection:seekConnection};
       if(local){
         setMatches(await api('dialogue/recall','POST',payload));
       }else{
         const next=await api<Conversation>('dialogue','POST',payload);
         await refresh();setTurn(next);setQuestion('');setSkipped(false);setMatches(null);
         const nextParams=new URLSearchParams(params);nextParams.delete('q');nextParams.set('turn',next.id);
+        if(seekConnection && next.candidate)nextParams.set('moment','1');else nextParams.delete('moment');
         go('talk'+(anchor?'/'+anchor:'')+'?'+nextParams);
       }
     }finally{setPending(false);}});
@@ -44,14 +58,26 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
   return <div className="talk-sheet">
     {from==='room' && <a href="#/study/room">← 回到我的房间</a>}{from==='study' && <a href="#/study">← 回到书房</a>}
     <p className="eyeline">DIALOGUE　/　思想伙伴</p><h1>与尤利西斯对谈</h1>
-    <p>想把哪两段话放在一起读？我们可以回到原句，也听听当时的你怎么说。</p>
-    <p><a href="#/study/wiki">查阅知识条目 ↗</a></p>
+    <SocialPreview title="和好友的 AI 对谈" description="以后可以拜访好友的 AI，从好友愿意分享的作品聊起，听听另一个书房里的想法。"/>
     {origin && <section><small>从这段话出发 · {origin.title}</small><blockquote>{origin.original}</blockquote>
       <a href={'#/read/'+origin.revision+'/'+origin.id+'?q='+encodeURIComponent(params.get('q') || origin.questions[0] || '')+'&from='+encodeURIComponent(location.hash.slice(2))}>回到原段 ↗</a></section>}
+    {(!previous || turn) && !turn?.candidate && <section className="moment-door" aria-labelledby="moment-heading">
+      <h2 id="moment-heading">尤里卡时刻 <i lang="en">Aha Moment</i></h2>
+      <p>{turn ? '这次对谈还没有找到能用两处原句核对的联系。' :
+        '有时，两篇看似无关的文章会在某一句话上相遇。让尤利西斯把两处原文并排放给你看。'}</p>
+      <div className="tools">{canCompare ?
+        <button disabled={pending || local} onClick={()=>send(true)}>{pending?'正在翻阅…':question.trim()?'用我的问题找联系':'请尤利西斯找个联系'}</button> :
+        <a href="#/roam">去漫游读文章 ↗</a>}
+        {lastMoment && <a href={turnLink(lastMoment.id,true)}>回看上次联想 ↗</a>}
+      </div>
+      {!canCompare && <small>读过两篇不同的文章后，就可以从原文里找联系。</small>}
+      {canCompare && local && <small>关闭「只查我的书房」即可邀请尤利西斯找联系。</small>}
+    </section>}
+    {turn?.candidate && !skipped && <button className="quiet" onClick={()=>momentSection.current?.focus()}>查看这次的尤里卡时刻 ↓</button>}
     {turn && <article className="dialogue-turn"><small>我 · 提问</small><h2>{turn.question}</h2><small>尤利西斯 · 回应</small><p className="thought-prose">{turn.answer}</p>
       <Citations notes={turn.notes}/>
       {!turn.paragraphs.length && <p>本次没有匹配到已读原段。 <a href={'#/roam?q='+encodeURIComponent(turn.question)}>带着问题去漫游 →</a></p>}
-      {turn.candidate && !skipped && <section className="moment"><p className="eyeline">EUREKA MOMENT</p><h2>尤里卡时刻</h2>
+      {turn.candidate && !skipped && <section className="moment" aria-label="本次尤里卡时刻" tabIndex={-1} ref={momentSection}><h2>尤里卡时刻 <i lang="en">Aha Moment</i></h2>
         <p>{turn.candidate.thought}</p><TalkSources turn={turn}/>
         {turn.saved_note ? <p><a href={'#/study/note/'+turn.saved_note}>已记下 · 去思想看看 ↗</a>　<button disabled={pending} onClick={()=>{
           if(!confirm('从思想中移除这次联想及读者补记？'))return;
@@ -68,6 +94,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
       <button disabled={pending || !question.trim()}>{pending?'正在翻阅…':local?'在书房查找':'提问尤利西斯'}</button>
     </form>
     {matches && <section><h2>从书房找到</h2><Citations notes={matches.notes}/><TalkSources turn={{paragraphs:matches.paragraphs,candidate:null}}/>{!matches.notes.length && !matches.paragraphs.length && <p>还没有找到相关的私人记录。<a href={'#/roam?q='+encodeURIComponent(question)}>带着问题去漫游 →</a></p>}</section>}
-    {library.turns.length>0 && <details><summary>过去的对谈</summary>{library.turns.map(t=><p key={t.id}><a href={'#/talk?turn='+t.id+(from==='room'?'&from=room':'')}>{t.question}</a></p>)}</details>}
+    <p><a href="#/study/wiki">查阅知识条目 ↗</a></p>
+    {library.turns.length>0 && <details><summary>过去的对谈</summary>{library.turns.map(t=><p key={t.id}><a href={turnLink(t.id,t.has_moment)}>{t.question}</a>{t.has_moment && <small>　尤里卡时刻</small>}</p>)}</details>}
   </div>;
 }

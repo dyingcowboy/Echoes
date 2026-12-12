@@ -35,4 +35,9 @@
 .study-home>h1,.study-room>h1{border-bottom:1px solid currentColor;padding:0 0 .2em;font-size:clamp(2.3rem,6vw,4.8rem);margin:.04em 0 .3em}
 .study-pages form:not(.private-search form),.talk-sheet form{display:grid;gap:.65rem;margin:1rem 0}
 .talk-sheet form>button{justify-self:start}
+.moment-door{border-left:3px solid #987137;background:#f2ebd9;padding:1rem 1.2rem;margin:1rem 0}
+.talk-sheet :is(.moment-door,.moment) h2 i{display:inline-block;color:#735b3f;font:italic 1rem Georgia,serif;margin-left:.25rem}
+.moment-door .tools{gap:.7rem 1.2rem}.moment-door small{display:block;margin-top:.5rem}
+.moment-door button{background:#343e32;color:#fffaf0;border-color:#343e32}
+.talk-sheet .moment{scroll-margin:1rem}
 @media(min-width:741px){.study-spread{grid-template-columns:minmax(0,1.7fr) minmax(230px,.83fr)}}

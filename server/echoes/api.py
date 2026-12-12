@@ -84,7 +84,9 @@ def library():
         return {"visits":db.shelf(c),"notes":dialogue.thoughts(c),"placements":db.rows(c,"""SELECT l.spot,l.paragraph_id,p.revision_id AS revision,p.original
           FROM placements l JOIN paragraphs p ON p.id=l.paragraph_id"""),
           "issues":db.rows(c,"SELECT e.id,e.question,j.state FROM editions e JOIN jobs j ON j.id=e.id ORDER BY e.created_at DESC"),
-          "turns":db.rows(c,"SELECT id,question FROM conversations ORDER BY created_at DESC"),
+          "turns":db.rows(c,"""SELECT t.id,t.question,EXISTS(
+            SELECT 1 FROM connections m WHERE m.turn_id=t.id) AS has_moment
+            FROM conversations t ORDER BY t.created_at DESC"""),
           "profile":c.execute("SELECT taste,onboarding_complete FROM profile WHERE id=1").fetchone()}
 
 

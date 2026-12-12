@@ -35,6 +35,11 @@ main.page { margin-top: clamp(1.1rem, 3.5vw, 2.75rem); margin-bottom: 4rem; over
 main.survey-page { width: 100%; margin: 0; }
 .survey { display: block; width: 100%; height: calc(100dvh - 77px); min-height: 440px; border: 0; }
 .tools { display: flex; flex-wrap: wrap; gap: .55em; align-items: center; }
+.social-preview { padding:.15rem .9rem; margin:0 0 1.15rem; border-block:1px solid var(--line); background:#f4f1e7; }
+.social-preview summary { min-height:44px; align-content:center; cursor:pointer; font-family:var(--serif); }
+.social-preview summary::marker { color:var(--rust); }
+.social-preview small { margin-left:.55em; white-space:nowrap; }
+.social-preview p { margin:.1rem 0 .7rem; }
 @media(max-width:620px) {
   .masthead, main.page { width: calc(100% - 2rem); }
   .masthead { min-height: 60px; }

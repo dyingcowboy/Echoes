@@ -15,6 +15,14 @@
 
 [登录页选填 MBTI](trial/login-mbti-mobile.jpg) · [初访问答方式](trial/first-visit-style-mobile.jpg) · [桌面作品入口](trial/first-visit-desktop.jpg) · [手机作品入口](trial/first-visit-mobile.jpg) · [引导问答](trial/first-conversation-mobile.jpg) · [手机卡面](trial/culture-card-mobile.jpg) · [豆瓣用户 @mui 原动态](https://www.douban.com/people/14188082/status/2532037238/) · [参考站图片出处](https://rmd2.aeriszhu.com/)
 
+## 漫游做客、好友 AI 与尤里卡时刻
+
+「漫游」的「去别人的书房做客」和「对谈」的「和好友的 AI 对谈」可点开查看即将开放的功能。当前为私人书房试用版，两个入口只展示「敬请期待」，展开或收起可保留草稿。
+
+进入「对谈」即可看到「尤里卡时刻」。读过两篇不同文章后可点「请尤利西斯找个联系」，已写下问题时可点「用我的问题找联系」。旧对谈里的联想可从「回看上次联想」或「过去的对谈」回到当时的两处原句。读者可跳过候选，或主动记下并到「思想」中补记。[手机对谈页](trial/talk-eureka-mobile.jpg)
+
+隔离书房用两篇样本文字和固定模型回复，实际验证了零篇、一篇、两篇已读时的入口变化，开启「只查我的书房」时的行为、两处原句、跳过、记下、回看和缺少候选时的提示。Chrome 在 320、390 和 1280 像素宽度下通过布局检查。
+
 ## 五分钟亲自走一次
 
 1. 打开一级「书房」，在「查书房」输入 `scroll paper`。找到 IETF 的 RFC 1149 第 7 段，点篇名回原句。这一段说的是把纸卷绑在信鸽腿上。[书房](http://127.0.0.1:8765/#/study)

@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {api, go, Issue, Library, Link, Run, sourceName} from './data';
 import {PressArt, pressSources} from './pressArt';
+import {SocialPreview} from './socialPreview';
 import './roam.css';
 
 export function ImportForm({url, issue, question, run}: {url: string; issue?: string; question?: string; run: Run}) {
@@ -94,6 +95,7 @@ export function Roam({library, run, refresh}: {library: Library; run: Run; refre
       <button aria-label="提交问题、关键词或链接" disabled={pending}>{pending ? '…' : '→'}</button>
     </form>
     {url && <ImportForm key={url} url={url} run={run}/>}
+    <SocialPreview title="去别人的书房做客" description="以后可以顺着一部共同喜欢的作品，去逛主人开放的书房，翻翻对方特意陈列的书影音。"/>
     {last && <a className="read-again" href={'#/read/' + last.revision + '/' + last.id}><small>接着读</small>
       <b>{last.title}</b><span>第 {last.ordinal + 1} 段 →</span></a>}
     <Today taste={library.profile?.taste || ''} run={run}/>

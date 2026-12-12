@@ -43,7 +43,7 @@ def thoughts(conn):
     return notes
 
 
-def evidence(conn, question, anchor=None):
+def evidence(conn, question, anchor=None, seek_connection=False):
     query = terms(question)
     visits = db.shelf(conn)
     notes = thoughts(conn)
@@ -52,7 +52,7 @@ def evidence(conn, question, anchor=None):
         if note["paragraph_id"]:
             annotations.setdefault(note["paragraph_id"], []).append(note["body"])
     ranked = []
-    compare = re.search(r"这两|两篇|两段|刚读|最近读|compare (the |these )?two", question, re.I)
+    compare = seek_connection or re.search(r"这两|两篇|两段|刚读|最近读|compare (the |these )?two", question, re.I)
     for visit in visits:
         direct = terms(visit["original"] + " " + (visit["translation"] or ""))
         title = terms(visit["title"])
@@ -119,6 +119,7 @@ class Chat(BaseModel):
     question: str = Field(min_length=1, max_length=500)
     anchor: str | None = None
     previous: str | None = None
+    seek_connection: bool = False
 
 
 @router.post("/dialogue/recall")
@@ -210,7 +211,7 @@ def chat(body: Chat, request: Request):
                          portrait->'conversation'->>'work' AS "想聊的作品",
                          portrait->'conversation'->'replies' AS "初访问答"
                          FROM profile WHERE id=1""").fetchone()
-        hits, notes = evidence(conn, question, body.anchor)
+        hits, notes = evidence(conn, question, body.anchor, body.seek_connection)
         edits = wiki_edits(conn, [hit["article_id"] for hit in hits])
         previous = db.one(conn, "SELECT question,answer FROM conversations WHERE id=%s", (body.previous,)) if body.previous else None
     context = {
@@ -220,6 +221,8 @@ def chat(body: Chat, request: Request):
         "已保存记忆": [{"署名": n["author"], "摘句": n["body"]} for n in notes],
         "读者修订的条目": [e["summary"] for e in edits if not e["withdrawn"]]
     }
+    if body.seek_connection:
+        context["读者的请求"] = "围绕本次问题，看看两处已读原句之间是否存在值得讨论的联系。"
     instruction = (
         '你是尤利西斯，一位读者的文化思想伙伴。简洁、诚实，用中文回答本次问题。'
         '初访问答和自报 MBTI 是读者自述，只在相关时提起，不据此推断性格，不作为已读原文或尤里卡的出处。'

@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from echoes import db, dialogue
+from echoes import api, db, dialogue
 
 
 class ReplyChecks(unittest.TestCase):
@@ -102,6 +102,13 @@ class StudyChecks(unittest.TestCase):
             self.assertEqual(turn["notes"][0]["author"],"我")
             self.assertIsNotNone(turn["candidate"])
             self.assertIsNone(turn["saved_note"])
+            self.assertTrue(api.library()["turns"][0]["has_moment"])
+            unrelated = dialogue.chat(dialogue.Chat(question="月球海洋"),request)
+            self.assertFalse(unrelated["candidate"])
+            history = {t["id"]: t["has_moment"] for t in api.library()["turns"]}
+            self.assertFalse(history[unrelated["id"]])
+            explicit = dialogue.chat(dialogue.Chat(question="月球海洋",seek_connection=True),request)
+            self.assertEqual(len(explicit["candidate"]["quotes"]),2)
             ticket = dialogue.keep(turn["id"])["note_id"]
             self.assertEqual(dialogue.keep(turn["id"])["note_id"],ticket)
             dialogue.write(UUID(ticket),dialogue.Writing(body="光线移动像潮汐。"))
