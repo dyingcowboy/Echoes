@@ -35,9 +35,24 @@
 .study-home>h1,.study-room>h1{border-bottom:1px solid currentColor;padding:0 0 .2em;font-size:clamp(2.3rem,6vw,4.8rem);margin:.04em 0 .3em}
 .study-pages form:not(.private-search form),.talk-sheet form{display:grid;gap:.65rem;margin:1rem 0}
 .talk-sheet form>button{justify-self:start}
-.moment-door{border-left:3px solid #987137;background:#f2ebd9;padding:1rem 1.2rem;margin:1rem 0}
-.talk-sheet :is(.moment-door,.moment) h2 i{display:inline-block;color:#735b3f;font:italic 1rem Georgia,serif;margin-left:.25rem}
-.moment-door .tools{gap:.7rem 1.2rem}.moment-door small{display:block;margin-top:.5rem}
-.moment-door button{background:#343e32;color:#fffaf0;border-color:#343e32}
-.talk-sheet .moment{scroll-margin:1rem}
+.eureka-slot{position:relative;margin:1.2rem 0 .85rem}
+.talk-sheet .eureka-button{position:relative;display:inline-flex;align-items:center;gap:.65rem;min-height:46px;padding:.32rem 1.1rem .32rem .45rem;border-radius:3rem;border:1px solid #a98143;background:linear-gradient(115deg,#1e3a34,#293935 65%,#414035);color:#fff0c6;box-shadow:inset 0 0 0 2px #2b3a33,0 2px 7px #3a322620;font:600 .96rem/1.35 Georgia,"Songti SC",serif;letter-spacing:.09em}
+.talk-sheet .eureka-button:disabled{background:#eeeae1;color:#6b6960;border-color:#c9c3b6;box-shadow:none;opacity:1}
+.eureka-star{position:relative;display:grid;place-items:center;width:1.85rem;height:1.85rem;border:1px solid currentColor;border-radius:50%;font:1.45rem/1 Georgia,serif;color:#efce85;background:radial-gradient(circle,#ceaa602b,transparent 70%)}
+.eureka-button:disabled .eureka-star{color:#888477;background:transparent}
+.eureka-star::after{content:"";position:absolute;inset:3px;border-block:1px solid currentColor;transform:rotate(-35deg);border-radius:50%;opacity:.45}
+.eureka-button:enabled:hover .eureka-star{color:#fff3be}
+.eureka-arrival::after{content:"";position:absolute;inset:-1px;border:1px solid #b58a44;border-radius:inherit;opacity:0;pointer-events:none;animation:eureka-ring 1s ease-out}
+.eureka-arrival .eureka-star{animation:eureka-light .9s ease-out}
+.eureka-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.talk-sheet .moment{scroll-margin:1rem;border-radius:3px;border:1px solid #c8b48c;border-left:3px solid #a88242;background:#f5efe2;animation:eureka-reveal .35s ease-out}
+.moment>p:first-child{font:500 1.14rem/1.7 Georgia,"Songti SC",serif}
+.eureka-feedback{display:flex;gap:.45rem;flex-wrap:wrap;border-top:1px solid #d6cbb5;padding:.8rem 0;margin-top:.8rem}
+.eureka-feedback button{border-radius:2rem;font-size:.88rem;min-height:36px;background:transparent}
+.talk-sheet .eureka-feedback button+button{margin-left:0}
+.eureka-feedback button[aria-pressed=true]{background:#2e4941;color:#fff5dc;border-color:#2e4941}
+@keyframes eureka-ring{from{opacity:.85;transform:scale(.99)}to{opacity:0;transform:scale(1.15,1.45)}}
+@keyframes eureka-light{0%{transform:rotate(-40deg)}45%{color:#fff7cc;box-shadow:0 0 12px #f6dc88}100%{transform:rotate(0)}}
+@keyframes eureka-reveal{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.eureka-arrival::after,.eureka-arrival .eureka-star,.talk-sheet .moment{animation:none}}
 @media(min-width:741px){.study-spread{grid-template-columns:minmax(0,1.7fr) minmax(230px,.83fr)}}

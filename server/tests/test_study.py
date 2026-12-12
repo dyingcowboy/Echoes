@@ -18,7 +18,7 @@ class ReplyChecks(unittest.TestCase):
     def test_both_originals_must_contain_the_exact_quote(self):
         hits = [{"id":"a","original":"Two shadows cross the room."},
                 {"id":"b","original":"A shadow falls in the street."}]
-        candidate = {"thought":"The shadows mark a change of scene.",
+        candidate = {"score":2,"thought":"The shadows mark a change of scene.",
                      "quotes":["shadows cross","shadow falls"]}
         payload = {"answer":"比较这些段落。","connection":candidate}
         self.assertIsNotNone(dialogue.generated_reply(json.dumps(payload), hits)[1])
@@ -30,10 +30,22 @@ class ReplyChecks(unittest.TestCase):
         hits = [{"id":"left","original":"First line. Second line."},{"id":"right","original":"A real sentence."}]
         def parse(ids):
             return dialogue.generated_reply(json.dumps({"answer":"两篇比较。","connection":{
-                "thought":"可核对的联系。","sentences":ids}}),hits)[1]
+                "score":2,"thought":"可核对的联系。","sentences":ids}}),hits)[1]
         self.assertEqual(parse(["B1","A2"])["quotes"], {"left":"Second line.","right":"A real sentence."})
         for ids in (["A1","A2"],["A1","B2"],["A1","A1"]):
             self.assertIsNone(parse(ids))
+
+    def test_only_strong_grounded_dialogue_insights_light_up(self):
+        lines = [("first","我注意到镜头一直没有移动。"), ("second","我一直在等画面外的人回来。")]
+        offer = {"score":2,"thought":"你先注意到固定的镜头，后来意识到自己也在镜头里等待。",
+                 "reader_quotes":["镜头一直没有移动","在等画面外的人回来"]}
+        def parse(candidate, turns=lines):
+            return dialogue.generated_reply(json.dumps({"answer":"继续说。","connection":candidate}), [], turns)
+        self.assertEqual(parse(offer)[1]["quotes"]["turn:first"],"镜头一直没有移动")
+        for score in (None, 0, 1, 3, True, "2", 2.0):
+            self.assertEqual(parse(dict(offer,score=score)), ("继续说。",None))
+        self.assertEqual(parse(offer, []), ("继续说。",None))
+        self.assertEqual(parse(dict(offer,reader_quotes=["镜头一直没有移动","这是助手说的"])), ("继续说。",None))
 
     def test_typeset_quote_returns_the_actual_source_text(self):
         text = 'The kettle returns "I am a\n    teapot" when asked for coffee.'
@@ -89,12 +101,14 @@ class StudyChecks(unittest.TestCase):
             answers = [{"question": "想聊什么？", "choice": "", "text": "我想看分镜。"}]
             conn.execute("INSERT INTO profile(id,taste,self_reported_mbti,portrait) VALUES(1,'','INFP',%s::jsonb)",
                          (json.dumps({"conversation": {"work": "一本书", "replies": answers}}),))
+            prompts = []
             def reply(_instruction, context, **kwargs):
                 message = json.loads(context)
+                prompts.append(message)
                 self.assertEqual(message["初次见面"]["自报 MBTI"], "INFP")
                 self.assertEqual(message["初次见面"]["初访问答"], answers)
                 sentences = [next(iter(c["原句"])) for c in message["已读材料"]]
-                return json.dumps({"answer":"两处光影在移动。","connection":{"thought":"两处影子的移动显出时间。","sentences":sentences}})
+                return json.dumps({"answer":"两处光影在移动。","connection":{"score":2,"thought":"两处影子的移动显出时间。","sentences":sentences}})
             request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(provider=SimpleNamespace(generate=reply))))
             question = dialogue.Chat(question="对比这两篇，影子的方向",anchor=passages[0])
             turn = dialogue.chat(question, request)
@@ -103,12 +117,24 @@ class StudyChecks(unittest.TestCase):
             self.assertIsNotNone(turn["candidate"])
             self.assertIsNone(turn["saved_note"])
             self.assertTrue(api.library()["turns"][0]["has_moment"])
+            self.assertEqual(prompts[-1]["近期尤里卡反馈"], [])
+            for _ in range(2):
+                dialogue.rate_moment(turn["id"],dialogue.EurekaFeedback(rating="missed"))
             unrelated = dialogue.chat(dialogue.Chat(question="月球海洋"),request)
             self.assertFalse(unrelated["candidate"])
+            self.assertEqual(prompts[-1]["近期尤里卡反馈"], [
+                {"当时的问题":question.question,"联想":turn["candidate"]["thought"],"读者反馈":"没感觉"}])
+            with self.assertRaises(db.Problem):
+                dialogue.rate_moment(unrelated["id"],dialogue.EurekaFeedback(rating="inspired"))
+            self.assertEqual(dialogue.get_turn(turn["id"])["candidate"]["reader_rating"],"missed")
+            self.assertIsNone(dialogue.get_turn(turn["id"])["saved_note"])
+            dialogue.rate_moment(turn["id"],dialogue.EurekaFeedback(rating="inspired"))
             history = {t["id"]: t["has_moment"] for t in api.library()["turns"]}
             self.assertFalse(history[unrelated["id"]])
             explicit = dialogue.chat(dialogue.Chat(question="月球海洋",seek_connection=True),request)
             self.assertEqual(len(explicit["candidate"]["quotes"]),2)
+            self.assertEqual([r["读者反馈"] for r in prompts[-1]["近期尤里卡反馈"]],["有启发"])
+            dialogue.rate_moment(turn["id"],dialogue.EurekaFeedback(rating=None))
             ticket = dialogue.keep(turn["id"])["note_id"]
             self.assertEqual(dialogue.keep(turn["id"])["note_id"],ticket)
             dialogue.write(UUID(ticket),dialogue.Writing(body="光线移动像潮汐。"))
@@ -118,6 +144,7 @@ class StudyChecks(unittest.TestCase):
             self.assertEqual(dialogue.get_turn(turn["id"])["notes"][0]["body"],"我想看看影子的方向。")
             self.assertEqual(next(n for n in dialogue.thoughts(conn) if n["id"] == note_id)["paragraph_id"],passages[0])
             again = dialogue.chat(question,request)
+            self.assertEqual(prompts[-1]["近期尤里卡反馈"], [])
             self.assertEqual(dialogue.keep(again["id"])["note_id"],ticket)
             article_id = db.shelf(conn)[0]["article_id"]
             dialogue.edit_wiki(article_id,dialogue.WikiEdit(summary="我观察到光线移动。"))
