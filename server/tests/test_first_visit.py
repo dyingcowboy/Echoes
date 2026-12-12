@@ -2,9 +2,11 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import bcrypt
+
+from pydantic import ValidationError
 
 from echoes import auth, db, douban
 
@@ -39,12 +41,12 @@ class DoubanFirstVisit(unittest.TestCase):
             </div></div><a href="https://movie.douban.com/subject/321/"><img alt="广告"></a>""")
         entries = parser.shelves()
         self.assertEqual([(i["title"], i["status"]) for i in entries], [("一册书", "想读"), ("一部片", "看过")])
-        provider = Mock()
-        provider.generate.return_value = '{"title":"余韵收藏家","reason":"从这两份作品聊起。","evidence":[1,2]}'
-        card = douban.portrait(entries, provider)
-        self.assertEqual(card["title"], "余韵收藏家")
-        self.assertEqual(card["evidence"], [1, 2])
-        provider.generate.return_value = '{"title":"形式玩家","reason":"想读","evidence":[1,42]}'
-        self.assertEqual(douban.portrait(entries, provider)["evidence"], [])
-        provider.generate.side_effect = db.Problem("额度不足。")
-        self.assertEqual(douban.portrait(entries, provider)["entries"], entries)
+        with patch.object(douban, "public_marks", return_value=entries):
+            self.assertEqual(douban.from_douban(douban.Account(account="reader")), {"entries": entries})
+
+    def test_login_mbti_is_optional_and_validated(self):
+        credentials = {"username": "reader", "password": os.urandom(12).hex()}
+        self.assertIsNone(auth.Login(**credentials).mbti)
+        self.assertEqual(auth.Login(**credentials, mbti="INFP").mbti, "INFP")
+        with self.assertRaises(ValidationError):
+            auth.Login(**credentials, mbti="AAAA")

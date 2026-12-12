@@ -24,6 +24,7 @@ attempt_lock = Lock()
 class Login(BaseModel):
     username: str = Field(min_length=1, max_length=100)
     password: str = Field(min_length=1, max_length=128)
+    mbti: str | None = Field(default=None, pattern=r"^[EI][SN][TF][JP]$")
 
 
 def verifies(username, password):
@@ -63,6 +64,10 @@ def login(body: Login, request: Request):
         raise db.Problem("账号或密码不正确。", 401)
     token = secrets.token_urlsafe(32)
     with db.transaction() as conn:
+        if body.mbti:
+            conn.execute("""INSERT INTO profile(id,taste,self_reported_mbti) VALUES(1,'',%s)
+                         ON CONFLICT(id) DO UPDATE SET self_reported_mbti=EXCLUDED.self_reported_mbti""",
+                         (body.mbti,))
         conn.execute("DELETE FROM reader_sessions WHERE expires_at <= now()")
         conn.execute("INSERT INTO reader_sessions(digest,expires_at) VALUES(%s,now()+interval '30 days')",
                      (session_digest(token),))

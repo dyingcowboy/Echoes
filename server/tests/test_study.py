@@ -86,8 +86,14 @@ class StudyChecks(unittest.TestCase):
             db.save_note(conn,note_id,passages[0],"我想看看影子的方向。")
             self.assertFalse(dialogue.evidence(conn,"火箭发动机")[1])
             self.assertEqual(dialogue.evidence(conn,"影子的方向")[1][0]["id"], note_id)
+            answers = [{"question": "想聊什么？", "choice": "", "text": "我想看分镜。"}]
+            conn.execute("INSERT INTO profile(id,taste,self_reported_mbti,portrait) VALUES(1,'','INFP',%s::jsonb)",
+                         (json.dumps({"conversation": {"work": "一本书", "replies": answers}}),))
             def reply(_instruction, context, **kwargs):
-                sentences = [next(iter(c["原句"])) for c in json.loads(context)["已读材料"]]
+                message = json.loads(context)
+                self.assertEqual(message["初次见面"]["自报 MBTI"], "INFP")
+                self.assertEqual(message["初次见面"]["初访问答"], answers)
+                sentences = [next(iter(c["原句"])) for c in message["已读材料"]]
                 return json.dumps({"answer":"两处光影在移动。","connection":{"thought":"两处影子的移动显出时间。","sentences":sentences}})
             request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(provider=SimpleNamespace(generate=reply))))
             question = dialogue.Chat(question="对比这两篇，影子的方向",anchor=passages[0])

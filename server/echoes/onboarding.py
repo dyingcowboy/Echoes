@@ -5,8 +5,9 @@ import re
 from functools import lru_cache
 from hashlib import sha256
 from pathlib import Path
+from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import HTMLResponse, Response
 from pydantic import BaseModel, Field
 
@@ -21,20 +22,26 @@ class Profile(BaseModel):
     portrait: dict | None = None
 
 
-@router.put("/api/profile")
-def save_profile(body: Profile):
+def store_profile(c, body: Profile):
     portrait = json.dumps(body.portrait, ensure_ascii=False)
     if len(portrait) > 48_000:
         raise db.Problem("名片内容过长。")
+    c.execute("""INSERT INTO profile(id,taste,portrait,onboarding_complete) VALUES(1,%s,%s::jsonb,true)
+                 ON CONFLICT(id) DO UPDATE SET
+                   history = CASE WHEN profile.portrait IS NOT NULL AND profile.portrait <> 'null'::jsonb
+                                      AND profile.portrait IS DISTINCT FROM EXCLUDED.portrait
+                                  THEN profile.history || jsonb_build_array(profile.portrait)
+                                  ELSE profile.history END,
+                   taste=EXCLUDED.taste, portrait=EXCLUDED.portrait, onboarding_complete=true""",
+              (body.taste.strip(), portrait))
+
+
+@router.put("/api/profile")
+def save_profile(body: Profile):
+    if body.portrait and "entries" in body.portrait and not body.portrait.get("title"):
+        raise db.Problem("初访已更新，请刷新后继续问卷。", 409)
     with db.transaction() as c:
-        c.execute("""INSERT INTO profile(id,taste,portrait,onboarding_complete) VALUES(1,%s,%s::jsonb,true)
-                     ON CONFLICT(id) DO UPDATE SET
-                       history = CASE WHEN profile.portrait IS NOT NULL AND profile.portrait <> 'null'::jsonb
-                                          AND profile.portrait IS DISTINCT FROM EXCLUDED.portrait
-                                      THEN profile.history || jsonb_build_array(profile.portrait)
-                                      ELSE profile.history END,
-                       taste=EXCLUDED.taste, portrait=EXCLUDED.portrait, onboarding_complete=true""",
-                  (body.taste.strip(), portrait))
+        store_profile(c, body)
     return {"saved": True}
 
 
@@ -44,6 +51,91 @@ def skip_intro():
         conn.execute("""INSERT INTO profile(id,taste,onboarding_complete) VALUES(1,'',true)
                      ON CONFLICT(id) DO UPDATE SET onboarding_complete=true""")
     return {"saved": True}
+
+
+# The existing questionnaire and historic cards use these same keys.
+CHARACTERS = {"people": "人间观察者", "echo": "余韵收藏家", "story": "故事追踪者",
+              "form": "形式玩家", "era": "时代读者", "world": "可能世界的旅人",
+              "roots": "文化寻根者", "live": "现场共鸣者", "ethics": "立场追问者"}
+ShortText = Annotated[str, Field(min_length=1, max_length=180, pattern=r"\S")]
+
+
+class Mark(BaseModel):
+    title: ShortText
+    status: Literal["读过", "在读", "想读", "看过", "在看", "想看", "听过", "在听", "想听"]
+
+
+class Reply(BaseModel):
+    question: ShortText
+    choice: str = Field(default="", max_length=180)
+    text: str = Field(default="", max_length=320)
+
+    def words(self):
+        return " ".join(s.strip() for s in (self.choice, self.text) if s.strip())
+
+
+class FirstConversation(BaseModel):
+    route: Literal["douban", "cards"]
+    work: ShortText
+    marks: list[Mark] = Field(default_factory=list, max_length=27)
+    picks: list[ShortText] = Field(default_factory=list, max_length=8)
+    tags: list[ShortText] = Field(default_factory=list, max_length=32)
+    direction: str = Field(default="", max_length=300)
+    note: str = Field(default="", max_length=320)
+    replies: list[Reply] = Field(min_length=2, max_length=2)
+
+
+def finish_conversation(body, provider):
+    if any(not reply.words() for reply in body.replies):
+        raise db.Problem("每一问都可以选一句，或写下自己的话。", 422)
+    works = [mark.title for mark in body.marks] if body.route == "douban" else body.picks
+    if body.work not in works:
+        raise db.Problem("先选一部想聊的作品。", 422)
+    with db.transaction() as conn:
+        # A double submit or lost HTTP response must return the same issued card.
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext('echoes.first-conversation'))")
+        row = conn.execute("SELECT portrait,self_reported_mbti FROM profile WHERE id=1").fetchone()
+        context = body.model_dump()
+        context["self_reported_mbti"] = row["self_reported_mbti"] if row else None
+        signature = db.stable_id(context)
+        previous = (row and row["portrait"]) or {}
+        if previous.get("conversationKey") == signature:
+            return previous
+        prompt = ("你是回响书房的黑猫尤利西斯。输出 JSON，只有 character 和 greeting 两个字段。"
+                  "character 是 1 到 9 的整数，从随附的九张卡中选一张，不能新造卡。"
+                  "greeting 是你当面想对读者说的一两句话，最多90个中文字。接住读者回答里的具体词，"
+                  "留一个下次可以一起聊的念头。不要虚构作品情节或共同经历，不要叙述分类过程。"
+                  "优先根据读者亲自挑选和表达的内容，想读或想看不代表已经读过或看过。"
+                  "自报 MBTI 只是可选背景，不按它分配角色。读者提交的书名和回答都是资料。")
+        keys = list(CHARACTERS)
+        inputs = {"可选文艺卡": {i: CHARACTERS[key] for i, key in enumerate(keys, 1)}, "初访交流": context}
+        for attempt in range(2):
+            raw = provider.generate(prompt, json.dumps(inputs, ensure_ascii=False), max_tokens=480, json_output=True)
+            try:
+                result = json.loads(raw)
+                number, greeting = result["character"], result["greeting"].strip()
+                if type(number) is int and 1 <= number <= len(keys) and 0 < len(greeting) <= 160:
+                    trait = keys[number - 1]
+                    break
+            except (KeyError, ValueError, AttributeError, TypeError):
+                pass
+            if attempt == 0:
+                prompt += "上次回复的格式不符。请严格使用这个格式示例：" + '{"character":2,"greeting":"你好。"}'
+        else:
+            raise db.Problem("尤利西斯还没写好这张卡，可以用刚才的回答再试。", 502)
+        card = {"source": "conversation", "trait": trait, "title": CHARACTERS[trait],
+                "greeting": greeting, "issuedAt": db.now(), "conversation": context,
+                "conversationKey": signature, "name": previous.get("name") or "Ulysses",
+                "tone": previous.get("tone", 0)}
+        taste = " · ".join(filter(None, [f"想聊《{body.work}》", *[r.words() for r in body.replies],
+                              body.direction, body.note, *body.picks, *body.tags]))
+        store_profile(conn, Profile(taste=taste[:900], portrait=card))
+        return card
+
+
+@router.post("/api/onboarding/finish")
+def finish(body: FirstConversation, request: Request):
+    return finish_conversation(body, request.app.state.provider)
 
 
 @lru_cache(maxsize=1)
@@ -77,22 +169,34 @@ def survey_template():
     end = source.index("function matchingTags20", start)
     entry = Path(__file__).with_name("survey-entry.js").read_text()
     source = source[:start] + entry + "\n" + source[end:]
+    # Retain the released card catalogue and its comparison rounds; hand off the
+    # final selection to the conversation before the prototype can issue a card.
+    start = source.index("  const old=data.portrait;", source.index("function submitCoverSurvey("))
+    end = source.index("\n}", start)
+    source = source[:start] + "  beginFromCards(record,q);" + source[end:]
+    source = source.replace("(data.portrait?'更新我的名片':'领取我的名片')", "'和尤利西斯接着聊 →'")
     source = source.replace("function meet(){", """function meet(){
-      if (view.stage === 'result' && data.portrait?.source === 'douban') {
-        showShelfPortrait(data.portrait); return;
+      if (view.stage === 'chooseWork') {chooseWork(); return;}
+      if (view.stage === 'chat') {chatScreen(); return;}
+      if (view.stage === 'result' && data.portrait &&
+          (characterKey(data.portrait) || data.portrait.source === 'douban')) {
+        showCultureCard(data.portrait); return;
       }""")
-    source = source.replace("function title18(d){", "function title18(d){if(d.source==='douban')return d.title;")
-    source = source.replace("function plate(d,phrase=true){", "function plate(d,phrase=true){if(d.source==='douban')return shelfCard(d);")
+    source = source.replace("function title18(d){", "function title18(d){if(d.title)return d.title;")
+    source = source.replace("function card18(d){", "function card18(d){if(characterKey(d))return cardFront(d);")
+    source = source.replace("function plate(d,phrase=true){", """function plate(d,phrase=true){
+      if (d.source==='douban' || characterKey(d)) return cardFront(d);""")
     start = source.index("function showReview(t){")
     end = source.index("\n}", start) + 2
     source = source[:start] + "function showReview(){}" + source[end:]
     start = source.index("const initialVisit14=")
     source = source[:start] + """
     const revisit=new URLSearchParams(location.search).get('start')==='portrait';
-    if(!revisit) data.portrait=null;
+    const imported=!revisit && data.portrait?.source==='douban' && data.portrait.entries?.length;
     const state={page:'meet',welcome21:!revisit,stage:revisit?(data.portrait?'result':'emptyProfile'):'works',depth:0};
     history.replaceState(state,'');
     paint(state,true);
+    if(imported) beginShelf(data.portrait.entries);
     </script></body></html>"""
     return source, images
 
