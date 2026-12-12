@@ -4,16 +4,16 @@
 
 ## 登录与新的初次见面
 
-登录页可以选填自己的 MBTI，也可以直接进入。填过的类型会保存在私人书房，下次留空会沿用原值。初访有两条路，都在读者选过作品、和尤利西斯聊过以后才揭卡。
+登录页可以选填自己的 MBTI，也可以直接进入。填过的类型会保存在私人书房，下次留空会沿用原值。初访先问「今天，想怎么聊？」。选「挑几个答案」可全程点选，选「多聊两句」可用自己写的话回答。两种方式都能揭开完整的文艺卡。
 
 - 有豆瓣 ID 的读者可以从公开书影音中挑一部想聊的作品，每类最多读九条，保留想看、看过等状态。上版已经导入的标记可以接着用。主页没有展示作品时可重试或改选兴趣卡。
-- 手选从兴趣卡、三轮作品选择和比较方向开始。接下来的两问都允许点一句、写自己的话，或在选项上补充。第二问接着第一问聊。模型参考作品与读者的原话选出一张文艺角色卡，这些回答也会用于以后的私人对谈。
+- 手选从兴趣卡、三轮作品选择和比较方向开始。接下来的两问随时可以点「给我几个选项」或「我想自己说」，留在当前题继续，已经写的文字和选过的回答可以一起提交。模型参考作品、选项与读者写下的话选出文艺角色，这些回答也供以后的私人对谈参考。
 
 点开封好的卡片，正面是原创角色插画，再翻一次是尤利西斯的私人问候。分享预览只取正面。重做时中途离开，原卡仍可回看。
 
-隔离书房的浏览器验收走通了两条路径、旧豆瓣名片接续、回改答案和分享预览。用公开样本 `ahbei` 和自写回答，经真实模型揭出「现场共鸣者」。其余交互回归使用固定模型回复。检查了 320 和 390 像素移动视口，iPhone Safari 真机待验。后端 38 项检查与 6 套旧原型回归通过。
+隔离书房的浏览器验收走通了两条路径、旧豆瓣名片接续、回改答案和分享预览。用公开样本 `ahbei` 和自写回答，经真实模型揭出「现场共鸣者」。其余交互回归使用固定模型回复。检查了 320 和 390 像素移动视口，iPhone Safari 真机待验。用固定模型在隔离书房验证了全程点选、未提交草稿来回切换、混合回答揭卡与回看。后端 38 项检查、新的初访交互回归和 6 套旧原型回归通过。
 
-[登录页选填 MBTI](trial/login-mbti-mobile.jpg) · [桌面初访](trial/first-visit-desktop.jpg) · [手机初访](trial/first-visit-mobile.jpg) · [引导问答](trial/first-conversation-mobile.jpg) · [手机卡面](trial/culture-card-mobile.jpg) · [豆瓣用户 @mui 原动态](https://www.douban.com/people/14188082/status/2532037238/) · [参考站图片出处](https://rmd2.aeriszhu.com/)
+[登录页选填 MBTI](trial/login-mbti-mobile.jpg) · [初访问答方式](trial/first-visit-style-mobile.jpg) · [桌面作品入口](trial/first-visit-desktop.jpg) · [手机作品入口](trial/first-visit-mobile.jpg) · [引导问答](trial/first-conversation-mobile.jpg) · [手机卡面](trial/culture-card-mobile.jpg) · [豆瓣用户 @mui 原动态](https://www.douban.com/people/14188082/status/2532037238/) · [参考站图片出处](https://rmd2.aeriszhu.com/)
 
 ## 五分钟亲自走一次
 
@@ -87,4 +87,4 @@
 - 前端页面在 `web/src/main.tsx`、`portrait.tsx`、`roam.tsx`、`reader.tsx`、`study.tsx`、`talk.tsx`，共用数据类型、原刊配图组件和各页 CSS。房间直接复用 0.24 的场景图。
 - 后端入口为 `server/echoes/api.py`。初访、原刊提取、专题、供应商调用和对谈分别在 `onboarding.py`、`source.py`、`editorial.py`、`provider.py`、`dialogue.py`。原句定位与费用预留使用 PostgreSQL，结构见 `schema.sql` 和 `study.sql`。
 - 本机服务地址为 [http://127.0.0.1:8765/](http://127.0.0.1:8765/)。关机后先打开 Docker Desktop，在仓库目录运行 `bash scripts/dev-local.sh`，同一数据卷会保留试读进度。
-- 交付前运行 `bash scripts/dev-local.sh check`，通过 TypeScript 类型检查、正式构建、38 项后端回归、6 套 0.24 原型 DOM 回归。检查构建使用临时目录。涉及数据的回归使用本机 PostgreSQL 的独立 schema，结束后回滚。正式桌面和移动视口的交付路径另经 Chrome 实际操作。
+- 交付前运行 `bash scripts/dev-local.sh check`，通过 TypeScript 类型检查、正式构建、38 项后端回归、初访问答方式回归、6 套 0.24 原型 DOM 回归。检查构建使用临时目录。涉及数据的回归使用本机 PostgreSQL 的独立 schema，结束后回滚。正式桌面和移动视口的交付路径另经 Chrome 实际操作。

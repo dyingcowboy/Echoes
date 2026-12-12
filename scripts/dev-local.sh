@@ -27,6 +27,7 @@ if [[ "$mode" == check ]]; then
     PGPASSWORD=$(cat .env.echoes-db)
   fi
   PYTHONPATH=server .venv/bin/python -m unittest discover -s server/tests -v
+  NODE_PATH="$PWD/web/node_modules" node server/tests/survey-modes.cjs
   for suite in room entry tags study thoughts shelf; do
     NODE_PATH="$PWD/web/node_modules" node "releases/0.24/tests/$suite.cjs"
   done

@@ -1,3 +1,22 @@
+function firstVisitPrint() {
+  return `<figure class="visit-print"><img src="/douban-collage.webp" alt="张爱玲、男子与橘猫组成的豆瓣书影音拼贴海报" width="900" height="1190">
+    <figcaption>谢谢做这张图的豆瓣用户 <a href="https://www.douban.com/people/14188082/status/2532037238/" target="_blank" rel="noopener noreferrer">@mui</a> ·
+    <a href="https://rmd2.aeriszhu.com/" target="_blank" rel="noopener noreferrer">参考站</a><br>如有侵权，请联系删除。</figcaption></figure>`;
+}
+
+function chooseReplyMode() {
+  shell(`<div class="visit-edition"><section class="visit-intro mode-intro">${firstVisitPrint()}
+    <div class="visit-letter"><p class="visit-kicker">尤利西斯 · 初次见面</p>
+      <h1 tabindex="-1">今天，想怎么聊？</h1><p>从一部作品开始，两种方式都能翻开你的文艺卡。</p>
+      <div class="reply-modes">
+        <button type="button" data-visit="choices"><strong>挑几个答案</strong><span>点最合心意的那句就好。</span></button>
+        <button type="button" data-visit="words"><strong>多聊两句</strong><span>用自己的话说，也可以随时换成点选。</span></button>
+      </div>${visitButton('leave',view.welcome21?'先去漫游':'回到文化地图')}
+    </div></section></div>`, 'narrow');
+  document.querySelector('.mode-intro h1').focus({preventScroll:true});
+  window.scrollTo(0,0);
+}
+
 // The released catalogue supplies the artwork, labels and the rounds following this page.
 function tagsScreen20(q, cancel) {
   const featured = ['auteur', 'women', 'score', 'city', 'doc', 'rock'];
@@ -12,9 +31,7 @@ function tagsScreen20(q, cancel) {
   const domains = Object.entries(areas18).map(([id, [label]]) =>
     `<label><input type="checkbox" name="area" value="${id}" ${q.areas.includes(id) ? 'checked' : ''}> ${esc(label)}</label>`).join('');
   return `<div class="visit-edition"><section class="visit-intro">
-    <figure class="visit-print"><img src="/douban-collage.webp" alt="张爱玲、男子与橘猫组成的豆瓣书影音拼贴海报" width="900" height="1190">
-      <figcaption>谢谢做这张图的豆瓣用户 <a href="https://www.douban.com/people/14188082/status/2532037238/" target="_blank" rel="noopener noreferrer">@mui</a> ·
-      <a href="https://rmd2.aeriszhu.com/" target="_blank" rel="noopener noreferrer">参考站</a><br>如有侵权，请联系删除。</figcaption></figure>
+    ${firstVisitPrint()}
     <div class="visit-letter"><p class="visit-kicker">初次见面</p><h2>从你的书影音，<br><em>认识你。</em></h2>
       <p>留个豆瓣 ID 吧。从你标记的书影音里挑一部，和尤利西斯聊两句。</p>
       <form class="shelf-import"><label for="shelf-account">豆瓣 ID</label>
@@ -76,11 +93,20 @@ function chooseWork() {
 }
 
 function chatQuestion(chat) {
+  const mark = chat.entries.find(item => item.title === chat.work);
+  if (chat.step === 0 && mark?.status.startsWith('想')) return {
+    question:`当时是什么让你把《${chat.work}》放进了「${mark.status}」？`,
+    choices:['被名字或封面吸引','有人推荐，我想知道它好在哪','它和我最近关心的事有关','偶然遇到，先记下来']
+  };
   if (chat.step === 0) return {
-    question:`说起《${chat.work}》，你最想和我聊什么？`,
+    question:`说起《${chat.work}》，你想先跟我聊哪一点？`,
     choices:['一个让我惦记的人','它讲故事的方式','它让我想到自己的生活','我还有个没想明白的问题']
   };
   const first = chat.replies[0];
+  if (first.text) return {
+    question:'刚才说的这件事，哪一点最让你放在心上？',
+    choices:['它让我想起自己的经历','它改变了我原来的看法','有个细节我还想弄明白','就是喜欢那一刻的感觉']
+  };
   const next = {
     '一个让我惦记的人':'要是能再见到这个人，你想和我一起问些什么？',
     '它讲故事的方式':'要是能坐在创作者身旁，你最想看哪一步？',
@@ -98,16 +124,32 @@ function chatQuestion(chat) {
 function chatScreen() {
   const chat = view.chat, {question, choices} = chatQuestion(chat);
   const reply = chat.replies[chat.step] || {};
+  const picking = view.replyMode === 'choices';
   const options = choices.map(choice => `<label class="reply-option"><input type="radio" name="choice" value="${esc(choice)}" ${reply.choice===choice?'checked':''}><span>${esc(choice)}</span></label>`).join('');
   const previous = chat.step && (chat.replies[0].text || chat.replies[0].choice);
+  const kept = picking ? reply.text : reply.choice;
   shell(`<section class="intro-chat"><div class="cat-line"><img src="/ulysses.png" alt="">尤利西斯 <small>${chat.step+1} / 2</small></div>
     ${previous ? `<blockquote class="previous-words">“${esc(previous)}”</blockquote>` : ''}
-    <h1 tabindex="-1">${esc(question)}</h1><form class="chat-reply"><fieldset aria-label="选一个回答">${options}</fieldset>
-    <label class="own-words">也可以自己说<textarea name="words" rows="2" maxlength="320" placeholder="我想到的是……">${esc(reply.text||'')}</textarea></label>
+    <h1 tabindex="-1">${esc(question)}</h1><form class="chat-reply">
+    ${kept ? `<p class="kept-reply">${picking?'刚才写下':'刚才选了'}的这句会一起留下：${esc(kept)}</p>` : ''}
+    ${picking ? `<fieldset aria-label="选一个回答">${options}</fieldset>` :
+      `<label class="own-words">我想说<textarea name="words" rows="3" maxlength="320" placeholder="我想到的是……">${esc(reply.text||'')}</textarea></label>`}
+    ${visitButton(picking?'words':'choices',picking?'我想自己说':'给我几个选项')}
     <p class="shelf-status" role="status"></p><div class="visit-actions"><button type="submit" class="visit-primary">${chat.step ? '收下我的文艺卡 →' : '接着聊 →'}</button>
     ${visitButton('back','上一步')}${visitButton('leave','稍后再聊')}</div></form></section>`, 'narrow');
   document.querySelector('.intro-chat h1').focus({preventScroll:true});
   window.scrollTo(0,0);
+}
+
+function rememberReply(form) {
+  const chat = view.chat;
+  const saved = chat.replies[chat.step] || {};
+  const choice = form.elements.choice?.value ?? saved.choice ?? '';
+  const text = form.elements.words?.value.trim() ?? saved.text ?? '';
+  if (!chat.step && (choice !== saved.choice || text !== saved.text)) chat.replies.splice(1);
+  const reply = {question:chatQuestion(chat).question, choice, text};
+  chat.replies[chat.step] = reply;
+  return reply;
 }
 
 const characterOrder = ['people','echo','story','form','era','world','roots','live','ethics'];
@@ -166,22 +208,29 @@ document.addEventListener('click', event => {
   if (!button || button.disabled) return;
   const chat=view.chat;
   switch (button.dataset.visit) {
+    case 'choices':
+    case 'words':
+      if (button.form) rememberReply(button.form);
+      view.replyMode = button.dataset.visit;
+      meet();
+      break;
     case 'moreWorks': chat.page=(chat.page+1)%Math.ceil(chat.entries.length/3); chooseWork(); break;
-    case 'continueShelf': beginShelf(data.portrait.entries); break;
+    case 'continueShelf': delete view.replyMode; beginShelf(data.portrait.entries); break;
     case 'flip': flipCard(button); break;
     case 'share':
       shell(`<section class="card-table"><h1 class="card-heading">分享卡面</h1><div class="static-print">${cardFront(data.portrait)}</div>
         ${visitButton('returnCard','回到我的文艺卡')}</section>`, 'narrow'); break;
     case 'returnCard': view.cardFace='front'; showCultureCard(data.portrait); break;
     case 'back':
+      rememberReply(button.form);
       if (chat.step) {
-        const form=button.form;
-        chat.replies[1]={choice:form.elements.choice.value, text:form.elements.words.value.trim()};
         chat.step=0; chatScreen();
       } else if (chat.route==='douban') { view.stage='chooseWork'; chooseWork(); }
       else { view.stage='works'; meet(); }
       break;
-    case 'startOver': delete view.chat; delete view.survey18; view.stage='works'; meet(); break;
+    case 'startOver':
+      if (view.stage==='result') delete view.replyMode;
+      delete view.chat; delete view.survey18; view.stage='works'; meet(); break;
     case 'leave': go(view.welcome21?'home':'wiki'); break;
   }
 });
@@ -201,11 +250,11 @@ document.addEventListener('submit', async event => {
   if (submit.disabled) return;
   const chat=view.chat;
   if (form.matches('.chat-reply')) {
-    const {question}=chatQuestion(chat);
-    const answer={question,choice:form.elements.choice.value,text:form.elements.words.value.trim()};
-    if (!answer.choice && !answer.text) {status.textContent='选一句，或写下你自己的想法。';form.elements.words.focus();return;}
-    if (!chat.step && chat.replies[0]?.choice!==answer.choice) chat.replies.splice(1);
-    chat.replies[chat.step]=answer;
+    const answer=rememberReply(form);
+    if (!answer.choice && !answer.text) {
+      status.textContent=view.replyMode==='choices'?'挑一句合心意的回答。':'写下一点想法，或点「给我几个选项」。';
+      form.querySelector('textarea,input').focus(); return;
+    }
     if (!chat.step) {chat.step=1; chatScreen(); return;}
   }
   const controls=[...form.elements];

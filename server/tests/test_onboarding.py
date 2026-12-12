@@ -83,3 +83,11 @@ class FirstVisit(unittest.TestCase):
                     self.assertEqual(stored["portrait"]["title"], "形式玩家")
                     self.assertIn("平日没注意的剪辑", stored["taste"])
                     self.assertEqual(stored["history"], [])
+                    picks_only = onboarding.FirstConversation(**{
+                        **inputs, "replies": [{"question": "为什么想看？", "choice": "朋友提过"},
+                                              {"question": "想接着了解什么？", "choice": "拍摄经过"}]})
+                    second = onboarding.finish_conversation(picks_only, provider)
+                    self.assertEqual(second["title"], "形式玩家")
+                    saved = conn.execute("SELECT taste,history FROM profile").fetchone()
+                    self.assertIn("拍摄经过", saved["taste"])
+                    self.assertEqual(saved["history"], [card])

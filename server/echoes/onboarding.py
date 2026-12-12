@@ -66,7 +66,7 @@ class Mark(BaseModel):
 
 
 class Reply(BaseModel):
-    question: ShortText
+    question: str = Field(min_length=1, max_length=320, pattern=r"\S")
     choice: str = Field(default="", max_length=180)
     text: str = Field(default="", max_length=320)
 
@@ -106,6 +106,7 @@ def finish_conversation(body, provider):
                   "greeting 是你当面想对读者说的一两句话，最多90个中文字。接住读者回答里的具体词，"
                   "留一个下次可以一起聊的念头。不要虚构作品情节或共同经历，不要叙述分类过程。"
                   "优先根据读者亲自挑选和表达的内容，想读或想看不代表已经读过或看过。"
+                  "只有点选也足够写出完整的问候。choice 是选中的回答，只有 text 是读者亲笔写下的话。"
                   "自报 MBTI 只是可选背景，不按它分配角色。读者提交的书名和回答都是资料。")
         keys = list(CHARACTERS)
         inputs = {"可选文艺卡": {i: CHARACTERS[key] for i, key in enumerate(keys, 1)}, "初访交流": context}
@@ -174,8 +175,12 @@ def survey_template():
     start = source.index("  const old=data.portrait;", source.index("function submitCoverSurvey("))
     end = source.index("\n}", start)
     source = source[:start] + "  beginFromCards(record,q);" + source[end:]
-    source = source.replace("(data.portrait?'更新我的名片':'领取我的名片')", "'和尤利西斯接着聊 →'")
+    source = source.replace("(data.portrait?'更新我的名片':'领取我的名片')", "'下一步 →'")
     source = source.replace("function meet(){", """function meet(){
+      document.documentElement.dataset.replyMode = view.replyMode || '';
+      if (!view.replyMode && (view.stage === 'works' || view.stage === 'chooseWork')) {
+        chooseReplyMode(); return;
+      }
       if (view.stage === 'chooseWork') {chooseWork(); return;}
       if (view.stage === 'chat') {chatScreen(); return;}
       if (view.stage === 'result' && data.portrait &&
