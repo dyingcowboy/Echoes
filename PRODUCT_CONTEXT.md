@@ -1,9 +1,10 @@
 # 回响（Echoes）产品上下文
 
-版本：0.76 · 日期：2026-12-12 · 发起人：轩石
+版本：0.77 · 日期：2026-12-12 · 发起人：轩石
 
 ## 1. 当前状态
 
+- **手机访问与云托管**　已从临时公网 HTTPS 入口用 390 像素移动视口登录并查回书房原句，iPhone 真机待验。此入口依赖 Mac 在线及境外免费隧道。用户要求正式服务部署在中国大陆，已同意上海单机的主机与域名首年合计最多 ¥140，域名由用户取名。Web 与 PostgreSQL 17 拟部署在同机，沿用现有阅读数据和累计模型额度。符合活动资格时，阿里云 ECS 每年 ¥99，普通英文 .cn 域名首年预算 ¥30–38，基础合计 ¥129–137。已在本机验证 Linux amd64 镜像、隔离 HTTPS 登录和 PostgreSQL 17 的 24 张表恢复。域名选定、本人实名、个人网站 ICP 备案及正式部署待办，尚未购买云资源。[部署与回退手册](deploy/README.md)[服务器活动](https://www.aliyun.com/activity/ecs/99program) · [域名价格](https://wanwang.aliyun.com/help/price.html) · [个人网站备案](https://help.aliyun.com/zh/icp-filing/basic-icp-service/getting-started/quick-start-for-icp-filing-for-personal-websites)
 - **阶段**　轩石已确认以 Web 0.24 的 PRD 与可点击原型为基线，进入个人试用版正式开发。[PRD](releases/0.24/Echoes-PRD-0.24.md)　[原型](releases/0.24/Echoes-Web-0.24.html)
 - **个人试用版**　本机 Web 已接入正式的 FastAPI、PostgreSQL 和 DeepSeek 服务。首次可跳过问卷，阅读与查书房共享文章版本和段落 ID。实际导入 IETF 的 RFC 1149 后，在非首段写手记，关闭页面、重启服务，仍可用两个词回到原句和同一条手记。[打开试用版](http://127.0.0.1:8765/)　[操作与验收记录](releases/0.24/Echoes-Personal-Trial.md)
 - **工程与费用**　React、TypeScript、Vite、Python、FastAPI 和 PostgreSQL。真实 Search、Fetch、翻译、专题和对谈均已发起。服务端从已有配置读取模型，每次调用先预留费用，累计上限 ¥20。专题有独立费用归属。[架构](docs/ARCHITECTURE.md)　[本机启动与检查](docs/WORKFLOW.md#本地开发和版本管理)

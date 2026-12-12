@@ -1,0 +1,22 @@
+{$ECHOES_DOMAIN} {
+	header {
+		Cache-Control "private, no-store"
+		Referrer-Policy "no-referrer"
+		Strict-Transport-Security "max-age=86400"
+	}
+
+	@foreign_write {
+		not method GET HEAD OPTIONS
+		not header Origin https://{$ECHOES_DOMAIN}
+	}
+
+	route {
+		basic_auth {
+			import /run/secrets/reader_auth
+		}
+		respond @foreign_write 403
+		reverse_proxy app:8765 {
+			header_up -Authorization
+		}
+	}
+}
