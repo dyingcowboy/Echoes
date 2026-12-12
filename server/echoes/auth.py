@@ -1,0 +1,81 @@
+"""Authenticate the personal reader using the existing private bookroom account."""
+import hashlib
+import hmac
+import os
+import secrets
+from collections import deque
+from pathlib import Path
+from threading import Lock
+from time import monotonic
+
+import bcrypt
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
+
+from . import db
+
+router = APIRouter()
+COOKIE = "echoes_reader"
+attempts = deque()
+attempt_lock = Lock()
+
+
+class Login(BaseModel):
+    username: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=1, max_length=128)
+
+
+def verifies(username, password):
+    path = Path(os.getenv("ECHOES_READER_AUTH", Path.home() / ".config/echoes/mobile/reader.htpasswd"))
+    try:
+        # The Mac uses htpasswd; the cloud secret contains Caddy's space-separated entry.
+        name, digest = path.read_bytes().strip().replace(b":", b" ", 1).split()
+        value = password.encode()
+        return (len(value) <= 72 and bcrypt.checkpw(value, digest)
+                and hmac.compare_digest(username.encode(), name))
+    except (OSError, ValueError):
+        raise db.Problem("私人书房的登录配置暂不可用。", 503) from None
+
+
+def session_digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def authenticated(token):
+    if not token or len(token) != 43:
+        return False
+    with db.transaction() as conn:
+        return bool(conn.execute("SELECT 1 FROM reader_sessions WHERE digest=%s AND expires_at>now()",
+                                 (session_digest(token),)).fetchone())
+
+
+@router.post("/api/session")
+def login(body: Login, request: Request):
+    with attempt_lock:
+        now = monotonic()
+        while attempts and attempts[0] < now - 60:
+            attempts.popleft()
+        if len(attempts) >= 10:
+            raise db.Problem("登录尝试较多，请一分钟后再试。", 429)
+        attempts.append(now)
+    if not verifies(body.username.strip(), body.password):
+        raise db.Problem("账号或密码不正确。", 401)
+    token = secrets.token_urlsafe(32)
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM reader_sessions WHERE expires_at <= now()")
+        conn.execute("INSERT INTO reader_sessions(digest,expires_at) VALUES(%s,now()+interval '30 days')",
+                     (session_digest(token),))
+    response = JSONResponse({"signed_in": True}, headers={"Cache-Control": "no-store"})
+    response.set_cookie(COOKIE, token, max_age=30*86400, httponly=True, samesite="lax",
+                        secure=request.url.scheme == "https" or request.url.hostname not in ("localhost","127.0.0.1","::1","testserver"))
+    return response
+
+
+@router.delete("/api/session")
+def logout(request: Request):
+    with db.transaction() as conn:
+        conn.execute("DELETE FROM reader_sessions WHERE digest=%s", (session_digest(request.cookies.get(COOKIE, "")),))
+    result = JSONResponse({"signed_in": False}, headers={"Cache-Control": "no-store"})
+    result.delete_cookie(COOKIE)
+    return result

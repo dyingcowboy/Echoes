@@ -51,7 +51,7 @@
 | 目的 | 命令或操作 |
 | --- | --- |
 | 配置并启动个人试用版 | `bash scripts/dev-local.sh`，看到 Uvicorn 的启动地址后打开 `http://127.0.0.1:8765` |
-| 验证页面服务和书房数据库 | 服务运行时另开终端执行 `curl -fsS http://127.0.0.1:8765/api/library`，空书房也会返回 JSON |
+| 验证服务和书房登录 | `curl -fsS http://127.0.0.1:8765/health` 检查进程。未登录的 `/api/library` 返回 401，登录后在书房验证数据库 |
 | 停止与续用 | 在服务终端按 Ctrl+C。需要停数据库时执行 `docker compose stop db`。下次用同一条启动命令继续 |
 | 开始一项改动 | 从最新的本地 `main` 执行 `git switch -c feat/reader-search`，分支名按任务替换 |
 | 提交前检查 | `bash scripts/dev-local.sh check` 同步锁定依赖，运行 TypeScript 检查、Web 构建、Python 编译、正式后端回归和 0.24 的六套 DOM 交互回归。检查构建写入临时目录，运行中的网页继续使用现有资产。本机数据库已启动时，后端回归使用独立 schema 并回滚；未配置数据库时 unittest 显示跳过的项目 |

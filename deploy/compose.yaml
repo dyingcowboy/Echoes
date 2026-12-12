@@ -28,10 +28,12 @@ services:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql://echoes@db:5432/echoes
+      ECHOES_READER_AUTH: /run/secrets/reader_auth
       PGPASSWORD_FILE: /run/secrets/db_password
       ECHOES_HOSTS: "${ECHOES_DOMAIN:?请设置 ECHOES_DOMAIN},127.0.0.1,localhost"
     secrets:
       - db_password
+      - reader_auth
       - source: provider
         target: /home/echoes/.config/echoes/server.env
     networks:

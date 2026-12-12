@@ -27,14 +27,22 @@ def save_profile(body: Profile):
     if len(portrait) > 48_000:
         raise db.Problem("名片内容过长。")
     with db.transaction() as c:
-        c.execute("""INSERT INTO profile(id,taste,portrait) VALUES(1,%s,%s::jsonb)
+        c.execute("""INSERT INTO profile(id,taste,portrait,onboarding_complete) VALUES(1,%s,%s::jsonb,true)
                      ON CONFLICT(id) DO UPDATE SET
                        history = CASE WHEN profile.portrait IS NOT NULL AND profile.portrait <> 'null'::jsonb
                                           AND profile.portrait IS DISTINCT FROM EXCLUDED.portrait
                                       THEN profile.history || jsonb_build_array(profile.portrait)
                                       ELSE profile.history END,
-                       taste=EXCLUDED.taste, portrait=EXCLUDED.portrait""",
+                       taste=EXCLUDED.taste, portrait=EXCLUDED.portrait, onboarding_complete=true""",
                   (body.taste.strip(), portrait))
+    return {"saved": True}
+
+
+@router.post("/api/profile/skip")
+def skip_intro():
+    with db.transaction() as conn:
+        conn.execute("""INSERT INTO profile(id,taste,onboarding_complete) VALUES(1,'',true)
+                     ON CONFLICT(id) DO UPDATE SET onboarding_complete=true""")
     return {"saved": True}
 
 
@@ -56,11 +64,25 @@ def survey_template():
     source = source.replace("</head>", """<style>
       #app>header,#app>footer,#dock10,button[data-act="intro/name"]{display:none!important}
       main.wrap{margin-top:20px}
-      </style></head>""", 1)
+      </style><link rel="stylesheet" href="/first-visit.css"></head>""", 1)
     start = source.index("function go(a,replace=false){")
     end = source.index("addEventListener('popstate'", start)
     bridge = Path(__file__).with_name("survey-bridge.js").read_text()
     source = source[:start] + bridge + "\n" + source[end:]
+    # Replace the prototype's clipboard import with the live first-visit screen.
+    start = source.index("function doubanEntry19(){")
+    end = source.index("function selectedFilters20", start)
+    source = source[:start] + source[end:]
+    start = source.index("function tagsScreen20(")
+    end = source.index("function matchingTags20", start)
+    entry = Path(__file__).with_name("survey-entry.js").read_text()
+    source = source[:start] + entry + "\n" + source[end:]
+    source = source.replace("function meet(){", """function meet(){
+      if (view.stage === 'result' && data.portrait?.source === 'douban') {
+        showShelfPortrait(data.portrait); return;
+      }""")
+    source = source.replace("function title18(d){", "function title18(d){if(d.source==='douban')return d.title;")
+    source = source.replace("function plate(d,phrase=true){", "function plate(d,phrase=true){if(d.source==='douban')return shelfCard(d);")
     start = source.index("function showReview(t){")
     end = source.index("\n}", start) + 2
     source = source[:start] + "function showReview(){}" + source[end:]

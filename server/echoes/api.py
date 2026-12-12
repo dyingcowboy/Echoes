@@ -9,9 +9,10 @@ from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import db, dialogue, editorial, onboarding
+from . import auth, db, douban, dialogue, editorial, onboarding
 from .provider import Provider, preview, settings
 from .source import RestrictedSource, public_page, short_excerpt, text_blocks
 
@@ -35,7 +36,21 @@ async def same_origin(request:Request, call_next):
     origin=request.headers.get("origin")
     if request.method not in ("GET","HEAD","OPTIONS") and origin and urlsplit(origin).netloc!=request.headers.get("host"):
         return JSONResponse({"detail":"请求来源不匹配。"},status_code=403)
-    return await call_next(request)
+    path = request.url.path
+    private = path.startswith("/api/") or path == "/initial-visit.html"
+    if private and not (path == "/api/session" and request.method == "POST"):
+        if not await run_in_threadpool(auth.authenticated, request.cookies.get(auth.COOKIE)):
+            return JSONResponse({"detail": "请先登录私人书房。"}, status_code=401,
+                                headers={"Cache-Control": "no-store"})
+    response = await call_next(request)
+    if private:
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.get("/health")
+def health():
+    return {"service": "echoes"}
 
 
 @app.exception_handler(db.Problem)
@@ -70,7 +85,7 @@ def library():
           FROM placements l JOIN paragraphs p ON p.id=l.paragraph_id"""),
           "issues":db.rows(c,"SELECT e.id,e.question,j.state FROM editions e JOIN jobs j ON j.id=e.id ORDER BY e.created_at DESC"),
           "turns":db.rows(c,"SELECT id,question FROM conversations ORDER BY created_at DESC"),
-          "profile":c.execute("SELECT taste FROM profile WHERE id=1").fetchone()}
+          "profile":c.execute("SELECT taste,onboarding_complete FROM profile WHERE id=1").fetchone()}
 
 
 class IssueQuestion(Question):
@@ -294,6 +309,8 @@ def supplied(body:SuppliedArticle):
 app.include_router(dialogue.router)
 
 
+app.include_router(auth.router)
+app.include_router(douban.router)
 app.include_router(onboarding.router)
 
 dist=Path(__file__).resolve().parents[2]/"web"/"dist"

@@ -42,6 +42,6 @@ COPY releases/0.24/Echoes-Web-0.24.html releases/0.24/
 USER echoes:echoes
 EXPOSE 8765
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
-    CMD ["python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8765/api/budget', timeout=3).close()"]
+    CMD ["python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8765/health', timeout=3).close()"]
 ENTRYPOINT ["/usr/local/bin/echoes-start"]
 CMD ["python", "-m", "uvicorn", "echoes.api:app", "--app-dir", "server", "--host", "0.0.0.0", "--port", "8765"]

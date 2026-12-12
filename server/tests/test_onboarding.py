@@ -32,6 +32,8 @@ class FirstVisit(unittest.TestCase):
                     second = {"trait": "people", "starterId": "radio"}
                     for card in (first, first, second):
                         onboarding.save_profile(onboarding.Profile(taste=card["starterId"], portrait=card))
+                    onboarding.skip_intro()
+                    self.assertTrue(conn.execute("SELECT onboarding_complete FROM profile").fetchone()["onboarding_complete"])
                     stored = conn.execute("SELECT portrait,history,taste FROM profile").fetchone()
                     self.assertEqual(stored, {"portrait": second, "history": [first], "taste": "radio"})
                     document = onboarding.questionnaire().body.decode()

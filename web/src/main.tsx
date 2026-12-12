@@ -6,18 +6,20 @@ import { Reader } from './reader';
 
 import { Study } from './study';
 import { Talk } from './talk';
+import { Login } from './login';
 import { Portrait } from './portrait';
 
 function App() {
   const [hash, setHash] = useState(location.hash);
   const [library, setLibrary] = useState<Library | null>(null);
   const [error, setError] = useState('');
+  const [signedOut, setSignedOut] = useState(false);
   const latest = useRef(0);
 
   async function refresh() {
     const request = ++latest.current;
     const result = await api<Library>('library');
-    if (request === latest.current) setLibrary(result);
+    if (request === latest.current) { setLibrary(result); setSignedOut(false); }
   }
   const run: Run = action => {
     setError('');
@@ -26,13 +28,18 @@ function App() {
   useEffect(() => {
     const navigate = () => { setHash(location.hash); setError(''); };
     window.addEventListener('hashchange', navigate);
+    const signOut = () => { latest.current++; setSignedOut(true); setLibrary(null); setError(''); };
+    window.addEventListener('echoes-sign-out', signOut);
     run(refresh);
-    return () => window.removeEventListener('hashchange', navigate);
+    return () => {
+      window.removeEventListener('hashchange', navigate);
+      window.removeEventListener('echoes-sign-out', signOut);
+    };
   }, []);
 
   const [path, query] = hash.slice(1).split(/\?(.*)/s, 2);
   const [page = 'roam', id = '', anchor = ''] = path.split('/').filter(Boolean);
-  const firstVisit = Boolean(library) && (page === 'welcome' || (!path && library?.profile === null));
+  const firstVisit = Boolean(library) && (page === 'welcome' || !library?.profile?.onboarding_complete);
   const survey = firstVisit || page === 'portrait';
   const params = new URLSearchParams(query);
   const props = { refresh, run };
@@ -40,10 +47,11 @@ function App() {
   useEffect(() => {
     window.scrollTo(0, 0);
     const titles: Record<string, string> = {roam:'漫游', issue:'漫游专题', read:'阅读', study:'书房', talk:'对谈', portrait:'文化画像'};
-    document.title = (firstVisit ? '初次见面' : titles[page] || '漫游') + ' · 回响 Echoes';
-  }, [page, id, anchor, firstVisit]);
+    document.title = (signedOut ? '登录' : firstVisit ? '初次见面' : titles[page] || '漫游') + ' · 回响 Echoes';
+  }, [page, id, anchor, firstVisit, signedOut]);
 
   function content() {
+    if (signedOut) return <Login onLogin={async () => { setError(''); await refresh(); }} />;
     if (!library) return error ? <button onClick={() => run(refresh)}>重新连接</button> : <p>正在打开回响…</p>;
     if (survey) return <Portrait firstVisit={firstVisit} {...props} />;
     switch (page) {
@@ -60,12 +68,16 @@ function App() {
   return <>
     <header className="masthead"><a className="brand" href="#/roam" aria-label="回响 · 漫游">
       <img src="/ulysses.png" alt="" />回响 <i lang="en">Echoes</i></a>
-      {!firstVisit && <nav aria-label="一级导航">
+      {library && !firstVisit && <nav aria-label="一级导航">
         {([['roam','漫游'],['talk','对谈'],['study','书房']]).map(([route,label]) =>
           <a href={'#/' + route} aria-current={active === route ? 'page' : undefined} key={route}>{label}</a>)}
       </nav>}
+      {library && !firstVisit && page === 'study' && <button className="logout" onClick={() => run(async () => {
+        await api('session', 'DELETE');
+        window.dispatchEvent(new Event('echoes-sign-out'));
+      })}>退出登录</button>}
     </header>
-    <main className={survey ? 'page survey-page' : 'page'}>{error && <p role="alert">{error}</p>}{content()}</main>
+    <main className={survey ? 'page survey-page' : 'page'}>{error && !signedOut && <p role="alert">{error}</p>}{content()}</main>
   </>;
 }
 

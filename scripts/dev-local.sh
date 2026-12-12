@@ -8,7 +8,7 @@ case "$mode" in
   *) echo "用法：bash scripts/dev-local.sh [start|check]" >&2; exit 2 ;;
 esac
 
-if [[ "$mode" == start ]] && curl -fsS --max-time 1 http://127.0.0.1:8765/api/budget 2>/dev/null | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("limit_yuan") != 20)' 2>/dev/null; then
+if [[ "$mode" == start ]] && curl -fsS --max-time 1 http://127.0.0.1:8765/health 2>/dev/null | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("service") != "echoes")' 2>/dev/null; then
   echo "回响已在本机运行：http://127.0.0.1:8765"
   exit 0
 fi

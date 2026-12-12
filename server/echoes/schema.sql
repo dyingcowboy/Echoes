@@ -94,3 +94,9 @@ ALTER TABLE jobs ADD COLUMN IF NOT EXISTS gaps text[] NOT NULL DEFAULT '{}';
 ALTER TABLE requests ADD COLUMN IF NOT EXISTS edition_id text REFERENCES editions(id);
 CREATE INDEX IF NOT EXISTS requests_by_edition ON requests(edition_id) WHERE edition_id IS NOT NULL;
 ALTER TABLE edition_sources ADD COLUMN IF NOT EXISTS byline text NOT NULL DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS reader_sessions (
+    digest text PRIMARY KEY,
+    expires_at timestamptz NOT NULL
+);
+ALTER TABLE profile ADD COLUMN IF NOT EXISTS onboarding_complete boolean NOT NULL DEFAULT false;

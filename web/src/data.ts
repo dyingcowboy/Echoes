@@ -7,10 +7,11 @@ export type Link = {url:string; title:string; excerpt:string; reason:string; quo
 export type Issue = {id:string; title:string; question:string; introduction:string; state:string; error:string; sources:Link[];
   origin:string|null; origin_revision:string|null; previous_question:string; total_sources:number; search_query:string};
 export type Turn = {id:string; question:string; answer:string; paragraphs:{id:string; revision:string; original:string; title:string}[]; notes:{id:string; body:string}[]; saved_note:string|null};
-export type Library = {profile:{taste:string}|null; visits:Visit[]; notes:Note[]; issues:{id:string;question:string; state:string}[]; turns:{id:string;question:string}[]; placements:{spot:string;paragraph_id:string;revision:string;original:string}[]};
+export type Library = {profile:{taste:string;onboarding_complete:boolean}|null; visits:Visit[]; notes:Note[]; issues:{id:string;question:string; state:string}[]; turns:{id:string;question:string}[]; placements:{spot:string;paragraph_id:string;revision:string;original:string}[]};
 export async function api<T>(path:string,method='GET',data?:unknown):Promise<T>{
   const response=await fetch('/api/'+path,{method,headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
   if(!response.ok){
+    if(response.status===401 && path!=='session') window.dispatchEvent(new Event('echoes-sign-out'));
     const payload=await response.json().catch(()=>null);
     throw new Error(typeof payload?.detail==='string'?payload.detail:'服务暂不可用，请稍后重试。');
   }
