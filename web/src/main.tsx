@@ -60,7 +60,7 @@ function App() {
       case 'read': return <Reader key={id + '/' + anchor} revision={id} anchor={anchor}
         question={params.get('q') || ''} issue={params.get('issue') || ''} {...props} />;
       case 'study': return <Study key={id + '/' + anchor} library={library} section={id} record={anchor} params={params} {...props} />;
-      case 'talk': return <Talk key={hash} library={library} anchor={id} params={params} {...props} />;
+      case 'talk': return <Talk library={library} anchor={id} params={params} {...props} />;
       default: return <p>找不到这个页面。<a href="#/roam">返回漫游</a></p>;
     }
   }
@@ -72,10 +72,6 @@ function App() {
         {([['roam','漫游'],['talk','对谈'],['study','书房']]).map(([route,label]) =>
           <a href={'#/' + route} aria-current={active === route ? 'page' : undefined} key={route}>{label}</a>)}
       </nav>}
-      {library && !firstVisit && page === 'study' && <button className="logout" onClick={() => run(async () => {
-        await api('session', 'DELETE');
-        window.dispatchEvent(new Event('echoes-sign-out'));
-      })}>退出登录</button>}
     </header>
     <main className={survey ? 'page survey-page' : 'page'}>{error && !signedOut && <p role="alert">{error}</p>}{content()}</main>
   </>;

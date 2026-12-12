@@ -1,3 +1,10 @@
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS previous_id text REFERENCES conversations(id);
+ALTER TABLE profile ADD COLUMN IF NOT EXISTS room_light text NOT NULL DEFAULT 'sun'
+  CHECK (room_light IN ('sun','rain','dusk'));
+ALTER TABLE profile ADD COLUMN IF NOT EXISTS room_print text NOT NULL DEFAULT 'none'
+  CHECK (room_print IN ('none','cat','window'));
+ALTER TABLE profile ADD COLUMN IF NOT EXISTS print_spot text NOT NULL DEFAULT 'desk'
+  CHECK (print_spot IN ('desk','shelf'));
 CREATE TABLE IF NOT EXISTS thought_details (
   note_id text PRIMARY KEY REFERENCES notes(id) ON DELETE CASCADE,
   caption text NOT NULL DEFAULT '', personal text NOT NULL DEFAULT ''

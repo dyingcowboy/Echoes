@@ -15,6 +15,12 @@ from echoes import api, db, dialogue
 
 
 class ReplyChecks(unittest.TestCase):
+    def test_recall_only_relevant_distinct_questions_outside_current_context(self):
+        rows = [{"id":str(i),"question":q} for i,q in enumerate(
+            ["为什么总是空镜头？","门外的脚步","怎么拍空镜头？","怎么拍空镜头？","茶叶怎么泡"])]
+        self.assertEqual(dialogue.related_questions(rows,"空镜头",{"0"}), ["怎么拍空镜头？"])
+        self.assertEqual(dialogue.related_questions(rows,"木刻版画"), [])
+
     def test_both_originals_must_contain_the_exact_quote(self):
         hits = [{"id":"a","original":"Two shadows cross the room."},
                 {"id":"b","original":"A shadow falls in the street."}]
@@ -101,6 +107,12 @@ class StudyChecks(unittest.TestCase):
             answers = [{"question": "想聊什么？", "choice": "", "text": "我想看分镜。"}]
             conn.execute("INSERT INTO profile(id,taste,self_reported_mbti,portrait) VALUES(1,'','INFP',%s::jsonb)",
                          (json.dumps({"conversation": {"work": "一本书", "replies": answers}}),))
+            self.assertEqual(api.library()["profile"]["room_light"], "sun")
+            decor=api.RoomDecor(light="rain", print="cat", spot="desk")
+            for _ in range(2):
+                api.decorate_room(decor)
+            stored=api.library()["profile"]
+            self.assertEqual((stored["room_light"],stored["room_print"],stored["print_spot"]),("rain","cat","desk"))
             prompts = []
             def reply(_instruction, context, **kwargs):
                 message = json.loads(context)
@@ -118,6 +130,11 @@ class StudyChecks(unittest.TestCase):
             self.assertIsNone(turn["saved_note"])
             self.assertTrue(api.library()["turns"][0]["has_moment"])
             self.assertEqual(prompts[-1]["近期尤里卡反馈"], [])
+            follow = dialogue.chat(dialogue.Chat(question="再说说", previous=turn["id"]), request)
+            back = dialogue.chat(dialogue.Chat(question="那声音呢", previous=follow["id"]), request)
+            self.assertEqual([r["id"] for r in dialogue.get_turn(back["id"])["earlier"]],[turn["id"],follow["id"]])
+            self.assertEqual(prompts[-1]["这次对谈再往前"][0]["读者"], question.question)
+            self.assertEqual(prompts[-1]["以前对谈时读者说过"], [])
             for _ in range(2):
                 dialogue.rate_moment(turn["id"],dialogue.EurekaFeedback(rating="missed"))
             unrelated = dialogue.chat(dialogue.Chat(question="月球海洋"),request)

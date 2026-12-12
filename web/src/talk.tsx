@@ -1,14 +1,16 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {api,go,sourceName,type Library,type Run} from './data';
 import {SocialPreview} from './socialPreview';
+import {useTalkVoice} from './talkVoice';
+import './talk.css';
 
 type Source = {id:string;revision:string;original:string;title:string;url:string;ordinal:number};
 type Memory = {id:string;body:string;author:string;available?:boolean};
 type Rating = 'inspired'|'missed'|null;
-export type Conversation = {id:string;question:string;answer:string;paragraphs:Source[];notes:Memory[];
+type Exchange = {id:string;question:string;answer:string};
+export type Conversation = Exchange & {earlier:Exchange[];paragraphs:Source[];notes:Memory[];
   saved_note:string|null;candidate:{thought:string;quotes:Record<string,string>;reader_rating:Rating}|null};
 
-let arrivingTurn:Conversation|null=null;
 
 export function TalkSources({turn}:{turn: Pick<Conversation,'paragraphs'|'candidate'> & {id?:string}}){
   const lines=Object.entries(turn.candidate?.quotes || {}).filter(([key])=>key.startsWith('turn:'));
@@ -30,12 +32,30 @@ function Citations({notes}:{notes:Memory[]}){
     <blockquote>{n.body}</blockquote>{n.available===false?<small>原记录已移除</small>:<a href={'#/study/note/'+n.id}>回到同一条思想记录 ↗</a>}</article>)}</>;
 }
 
+function Icon({name}:{name:'phone'|'mic'|'send'|'more'|'stop'}){
+  const paths={
+    phone:'M6 3l3 4-2 3a14 14 0 0 0 7 7l3-2 4 3c-1 3-3 4-6 3C8 18 3 12 2.8 6.2 2.8 4.3 4 3 6 3Z',
+    mic:'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6',
+    send:'M12 19V5m-6 6 6-6 6 6',more:'M4 12h1m6.5 0h1m6.5 0h1',stop:'M7 7h10v10H7Z'
+  };
+  return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+    strokeWidth={name==='more'?3:1.7} strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
+}
+
+function Messages({item}:{item:Exchange}){
+  return <><p className="reader-line" aria-label="我">{item.question}</p>
+    <div className="partner-line"><img src="/ulysses.png" alt="尤利西斯"/><p>{item.answer}</p></div></>;
+}
+
 export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Run;refresh:()=>Promise<void>;anchor:string;params:URLSearchParams}){
   const [question,setQuestion]=useState(params.get('q') || '');
   const [pending,setPending]=useState(false),[local,setLocal]=useState(false);
   const [revealed,setRevealed]=useState(params.get('moment')==='1'),[justArrived,setJustArrived]=useState(false);
   const [turn,setTurn]=useState<Conversation|null>(null);
   const [matches,setMatches]=useState<{paragraphs:Source[];notes:Memory[]}|null>(null);
+  const [pendingLine,setPendingLine]=useState(''),[loading,setLoading]=useState(Boolean(params.get('turn')));
+  const options=useRef<HTMLDetailsElement>(null),editor=useRef<HTMLTextAreaElement>(null);
+  const internalTurn=useRef(''), currentMessage=useRef<HTMLElement>(null);
   const momentSection=useRef<HTMLElement>(null);
   const momentButton=useRef<HTMLButtonElement>(null);
   const previous=params.get('turn'),from=params.get('from');
@@ -46,35 +66,45 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
     if(moment)target.set('moment','1');
     return '#/talk?'+target;
   }
+  const voice=useTalkVoice(text=>{setQuestion(draft=>draft+(draft?' ':'')+text);editor.current?.focus();},
+    text=>sendMessage(text,true));
+  const draft=params.get('q') || '',openMoment=params.get('moment')==='1';
   useEffect(()=>{
-    if(!previous)return;
-    if(arrivingTurn?.id===previous){
-      setTurn(arrivingTurn);setJustArrived(Boolean(arrivingTurn.candidate));arrivingTurn=null;return;
-    }
+    if(previous && internalTurn.current===previous){internalTurn.current='';return;}
     let active=true;
-    run(async()=>{const data=await api<Conversation>('dialogue/'+previous);if(active)setTurn(data);});
+    voice.end();voice.clearNotice();setLocal(false);setMatches(null);setPendingLine('');
+    setQuestion(draft);setTurn(null);setRevealed(openMoment);setJustArrived(false);
+    setLoading(Boolean(previous));if(options.current)options.current.open=false;
+    if(previous)run(async()=>{try{
+      const data=await api<Conversation>('dialogue/'+previous);if(active)setTurn(data);
+    }finally{if(active)setLoading(false);}});
     return ()=>{active=false;};
-  },[previous]);
-  useEffect(()=>{if(revealed && turn?.candidate)momentSection.current?.focus();},[revealed,turn?.id]);
-  function send(){
-    const prompt=question.trim();
-    if(pending || !prompt)return;
+  },[previous,anchor,draft,openMoment,from]);
+  useEffect(()=>{
+    if(revealed && turn?.candidate)momentSection.current?.focus();
+    else if(turn?.earlier.length)currentMessage.current?.scrollIntoView({block:'start'});
+  },[revealed,turn?.id]);
+  async function sendMessage(prompt:string, spoken=false){
+    if(pending || loading || !prompt || prompt.length>500)return null;
     const sentFrom=location.hash;
+    setPending(true);setPendingLine(prompt);
+    try{
+      const next=await api<Conversation>('dialogue','POST',{question:prompt,anchor:anchor || null,previous:turn?.id || null});
+      if(location.hash!==sentFrom)return null;
+      setTurn(next);internalTurn.current=next.id;setJustArrived(Boolean(next.candidate));setRevealed(false);
+      setMatches(null);if(!spoken)setQuestion('');
+      const target=new URLSearchParams(params);target.delete('q');target.delete('moment');target.set('turn',next.id);
+      go('talk'+(anchor?'/'+anchor:'')+'?'+target);
+      run(refresh);
+      return next.answer;
+    }finally{setPending(false);setPendingLine('');}
+  }
+  function submit(){
+    const prompt=question.trim();
+    if(!prompt || pending || loading || voice.phase!=='idle' || prompt.length>500)return;
+    if(!local){run(async()=>{await sendMessage(prompt);});return;}
     setPending(true);
-    run(async()=>{try{
-      const payload={question:prompt,anchor:anchor || null,previous:turn?.id || null};
-      if(local){
-        setMatches(await api('dialogue/recall','POST',payload));
-      }else{
-        const next=await api<Conversation>('dialogue','POST',payload);
-        await refresh();
-        if(location.hash!==sentFrom)return;
-        arrivingTurn=next;
-        const nextParams=new URLSearchParams(params);nextParams.delete('q');nextParams.set('turn',next.id);
-        nextParams.delete('moment');
-        go('talk'+(anchor?'/'+anchor:'')+'?'+nextParams);
-      }
-    }finally{setPending(false);}});
+    run(async()=>{try{setMatches(await api('dialogue/recall','POST',{question:prompt,anchor:anchor || null}));}finally{setPending(false);}});
   }
   function rate(rating:Rating){
     if(pending || !turn?.candidate)return;
@@ -85,16 +115,48 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
     }finally{setPending(false);}});
   }
   return <div className="talk-sheet">
-    {from==='room' && <a href="#/study/room">← 回到我的房间</a>}{from==='study' && <a href="#/study">← 回到书房</a>}
-    <p className="eyeline">DIALOGUE　/　思想伙伴</p><h1>与尤利西斯对谈</h1>
-    <SocialPreview title="和好友的 AI 对谈" description="以后可以拜访好友的 AI，从好友愿意分享的作品聊起，听听另一个书房里的想法。"/>
-    {origin && <section><small>从这段话出发 · {origin.title}</small><blockquote>{origin.original}</blockquote>
-      <a href={'#/read/'+origin.revision+'/'+origin.id+'?q='+encodeURIComponent(params.get('q') || origin.questions[0] || '')+'&from='+encodeURIComponent(location.hash.slice(2))}>回到原段 ↗</a></section>}
-    {turn && <article className="dialogue-turn"><small>我 · 提问</small><h2>{turn.question}</h2><small>尤利西斯 · 回应</small><p className="thought-prose">{turn.answer}</p>
-      <Citations notes={turn.notes}/>
-      {!turn.paragraphs.length && !turn.candidate && <p>本次没有匹配到已读原段。 <a href={'#/roam?q='+encodeURIComponent(turn.question)}>带着问题去漫游 →</a></p>}
-      {turn.paragraphs.length>0 && <details><summary>本次使用的 {turn.paragraphs.length} 段材料</summary><TalkSources turn={{paragraphs:turn.paragraphs,candidate:null}}/></details>}
+    <header className="partner-header">
+      <div><h1>尤利西斯</h1><p>我的思想伙伴</p></div>
+      <div className="partner-controls">
+        <button className="call-button" type="button" aria-label={voice.inCall?'挂断通话':'和尤利西斯语音通话'}
+          disabled={!voice.inCall && (pending || local || loading || voice.phase==='dictating')}
+          onClick={()=>voice.inCall?voice.end():voice.start('call')}>
+          <Icon name="phone"/>{voice.inCall?'挂断':'通话'}</button>
+        <details ref={options} className="partner-options" onKeyDown={e=>{
+          if(e.key==='Escape' && options.current){options.current.open=false;options.current.querySelector('summary')?.focus();}
+        }}>
+          <summary aria-label="更多对谈选项" title="更多对谈选项"><Icon name="more"/></summary>
+          <div className="talk-menu">
+            <details><summary>过去的对谈</summary>{library.turns.length?library.turns.map(t=>
+              <a key={t.id} href={turnLink(t.id,t.has_moment)} onClick={()=>{if(options.current)options.current.open=false;}}>{t.question}{t.has_moment?' ✦':''}</a>):<small>聊过的内容会留在这里。</small>}</details>
+            <label><input type="checkbox" checked={local} disabled={pending || voice.phase!=='idle'} onChange={e=>{
+              setLocal(e.target.checked);setMatches(null);if(options.current)options.current.open=false;editor.current?.focus();
+            }}/>只查我的书房</label>
+            <a href="#/study/wiki">查阅知识条目 ↗</a>
+            <SocialPreview title="和好友的 AI 对谈" description="敬请期待。以后可以和好友的思想伙伴聊聊。"/>
+          </div>
+        </details>
+      </div>
+    </header>
+    <div className="talk-stream">
+    {origin && <details className="talk-citation" open={!turn || undefined}><summary>从《{origin.title}》聊起</summary><blockquote>{origin.original}</blockquote>
+      <a href={'#/read/'+origin.revision+'/'+origin.id+'?q='+encodeURIComponent(params.get('q') || origin.questions[0] || '')+'&from='+encodeURIComponent(location.hash.slice(2))}>回到原段 ↗</a></details>}
+    {!previous && !origin && !turn && !pendingLine && <div className="partner-welcome">
+      <div className="partner-print"><img src="/reading-vignette.jpg" alt="书灯下，尤利西斯趴在摊开的书旁。"/></div>
+      <div className="partner-greeting"><p>坐一会儿。<br/>今天想聊点什么？</p>
+        {library.turns[0] && <a href={turnLink(library.turns[0].id)} title={library.turns[0].question}>接着上次聊<span>{library.turns[0].question}</span> ↗</a>}
+      </div></div>}
+    {loading && <p role="status">正在翻到那次对谈…</p>}
+    {turn?.earlier.map(item=><article className="chat-exchange" key={item.id}><Messages item={item}/>
+      <a className="earlier-link" href={turnLink(item.id)}>回看这一轮 ↗</a></article>)}
+    {turn && <article className="chat-exchange" ref={currentMessage}><Messages item={turn}/>
+      {(turn.notes.length>0 || turn.paragraphs.length>0) && <details className="talk-citation"><summary>聊到的原文与手记</summary>
+        <Citations notes={turn.notes}/><TalkSources turn={{paragraphs:turn.paragraphs,candidate:null}}/></details>}
     </article>}
+    {pendingLine && <article className="chat-exchange"><p className="reader-line" aria-label="我">{pendingLine}</p>
+      <div className="partner-line"><img src="/ulysses.png" alt=""/><p role="status">尤利西斯在想…</p></div></article>}
+    {matches && <section className="recall-results"><h2>从书房找到</h2><Citations notes={matches.notes}/><TalkSources turn={{paragraphs:matches.paragraphs,candidate:null}}/>{!matches.notes.length && !matches.paragraphs.length && <p>还没找到。<a href={'#/roam?q='+encodeURIComponent(question)}>带着问题去漫游 ↗</a></p>}</section>}
+    </div>
     <div className="eureka-slot">
       <button type="button" ref={momentButton} className={'eureka-button'+(justArrived?' eureka-arrival':'')} disabled={!turn?.candidate}
         aria-label={turn?.candidate?(revealed?'收起尤里卡时刻':'揭晓尤里卡时刻'):'尤里卡时刻，尚未点亮'} aria-expanded={Boolean(revealed && turn?.candidate)}
@@ -115,13 +177,25 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
         <div><button disabled={pending} onClick={()=>{setPending(true);run(async()=>{try{const result=await api<{note_id:string}>('dialogue/'+turn.id+'/keep','PUT');await refresh();setTurn({...turn,saved_note:result.note_id});}finally{setPending(false);}});}}>记下这一刻</button>
           <button onClick={()=>{setRevealed(false);momentButton.current?.focus();}}>这次跳过</button></div>}
       </section>}
-    <form onSubmit={e=>{e.preventDefault();send();}}><label>{turn?'接着聊':'写下你的问题'}<textarea aria-label="写下你的问题" value={question} maxLength={500} required onChange={e=>setQuestion(e.target.value)} placeholder="想回顾什么，想把哪些想法联系起来？"/></label>
-      <label className="talk-local"><input type="checkbox" checked={local} onChange={e=>{setLocal(e.target.checked);setMatches(null);}}/> 只查我的书房</label>
-      <small>{local?'在私人档案内查找原段与手记。':'提问时，将本次问题与匹配到的少量个人材料交给已配置的模型。'}</small>
-      <button disabled={pending || !question.trim()}>{pending?'正在翻阅…':local?'在书房查找':'提问尤利西斯'}</button>
-    </form>
-    {matches && <section><h2>从书房找到</h2><Citations notes={matches.notes}/><TalkSources turn={{paragraphs:matches.paragraphs,candidate:null}}/>{!matches.notes.length && !matches.paragraphs.length && <p>还没有找到相关的私人记录。<a href={'#/roam?q='+encodeURIComponent(question)}>带着问题去漫游 →</a></p>}</section>}
-    <p><a href="#/study/wiki">查阅知识条目 ↗</a></p>
-    {library.turns.length>0 && <details><summary>过去的对谈</summary>{library.turns.map(t=><p key={t.id}><a href={turnLink(t.id,t.has_moment)}>{t.question}</a>{t.has_moment && <small>　尤里卡时刻</small>}</p>)}</details>}
+    <div className="talk-footer">
+      {(voice.notice || voice.phase!=='idle') && <p className="voice-status" role="status">{voice.notice || {
+        idle:'',dictating:'正在听写…',listening:'通话中 · 正在听你说',waiting:'通话中 · 尤利西斯在想',speaking:'通话中 · 尤利西斯在说话'
+      }[voice.phase]} {voice.inCall && <button type="button" onClick={voice.end}>挂断</button>}</p>}
+      {local && <button className="local-mode" onClick={()=>{setLocal(false);setMatches(null);}}>只查我的书房 ×</button>}
+      <form className="message-box" onSubmit={e=>{e.preventDefault();submit();}}>
+        <button type="button" className="mic-button" aria-label={voice.phase==='dictating'?'结束听写':'语音输入'} title="语音输入"
+          disabled={pending || loading || voice.inCall || local} onClick={()=>voice.phase==='dictating'?voice.finishDictation():voice.start('dictation')}>
+          <Icon name={voice.phase==='dictating'?'stop':'mic'}/></button>
+        <textarea ref={editor} aria-label="写下你的问题" value={question} maxLength={500} rows={1}
+          readOnly={Boolean(pendingLine)} onChange={e=>setQuestion(e.target.value)}
+          placeholder={local?'在书房里找…':'和尤利西斯说说…'}
+          onKeyDown={e=>{if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode!==229){
+            e.preventDefault();submit();
+          }}}/>
+        <button className="send-button" type="submit" aria-label={local?'在书房查找':'发送消息'} title={local?'在书房查找':'发送消息'}
+          disabled={pending || loading || voice.phase!=='idle' || !question.trim() || question.length>500}><Icon name="send"/></button>
+      </form>
+      {question.length>500 && <small>请缩短到 500 字以内再发送。</small>}
+    </div>
   </div>;
 }

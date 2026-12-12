@@ -1,0 +1,60 @@
+main.page:has(.room-stage){width:100%;max-width:1600px;margin:0 auto}
+.study-pages:has(.room-stage){max-width:none}
+.room-stage{position:relative;isolation:isolate;container-type:size;width:100%;height:calc(100svh - 76px);min-height:360px;overflow:hidden;background:#292a25}
+.room-world{position:absolute;width:max(100cqw,150cqh);aspect-ratio:1.5;left:50%;top:50%;transform:translate(-50%,-50%)}
+.room-background{display:block;width:100%;height:100%;object-fit:cover}
+.room-stage .room-light,.room-stage .window-air{position:absolute;inset:0;pointer-events:none}
+.room-stage .room-light{background:linear-gradient(117deg,transparent 25%,#ffe4a525 48%,transparent 55%);mix-blend-mode:soft-light;animation:window-glow 14s ease-in-out infinite alternate}
+.light-dusk .room-background{filter:sepia(.18) brightness(.68) saturate(.87)}
+.light-dusk .room-light{background:radial-gradient(ellipse at 72% 72%,#ffab4caa 0%,transparent 42%),linear-gradient(135deg,#283a7a77,#bb673955);mix-blend-mode:screen}
+.light-rain .room-background{filter:saturate(.65) brightness(.82)}
+.light-rain .room-light{background:linear-gradient(110deg,#889aac66,transparent 78%);mix-blend-mode:screen}
+.room-stage .window-air{left:28%;top:5%;width:42%;height:44%;overflow:hidden;opacity:.7}
+.window-air::after{content:"";position:absolute;inset:-15%;background-image:radial-gradient(circle at 35% 13%,#fff6be 0 1px,transparent 2px),radial-gradient(circle at 70% 55%,#fff4bf 0 1px,transparent 2px),radial-gradient(circle at 55% 76%,#ffecab 0 1px,transparent 2px);background-size:41% 65%;animation:dust-drift 11s ease-in-out infinite alternate}
+.light-rain .window-air::after{background-image:linear-gradient(105deg,transparent 48%,#f1f4f28a 50%,transparent 52%);background-size:43px 38px;animation:window-rain 1.4s linear infinite}
+@keyframes window-glow{from{opacity:.38}to{opacity:.9}}
+@keyframes dust-drift{from{transform:translate(-3%,-2%);opacity:.3}to{transform:translate(5%,5%);opacity:.8}}
+@keyframes window-rain{to{background-position:-10px 38px}}
+.room-stage::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,#19180fd1,transparent min(25%,150px)),linear-gradient(to bottom,#19180f44,transparent 14%)}
+.furniture{position:absolute;z-index:1;display:grid;align-content:center;justify-items:center;outline-offset:-3px;color:#fff5d5;text-decoration:none;border-radius:14%}
+.furniture i{width:10px;height:10px;border:1px solid #fff6ca;border-radius:50%;background:#cfad68;box-shadow:0 0 0 4px #2b211c42,0 0 8px #fff3}
+.furniture span{position:absolute;top:calc(50% + 12px);background:#24261fe8;color:#fff0cf;padding:.1em .65em;border-radius:1em;font:500 .85rem/1.55 var(--serif);opacity:0}
+.furniture:is(:hover,:focus-visible,.show-label) span{opacity:1}
+.target-shelf{left:2%;top:52%;width:27%;height:31%}
+.target-desk{left:50%;top:74%;width:41%;height:16%}
+.target-cat{left:70%;top:43%;width:16%;height:27%}
+.placed-page,.framed-print{position:absolute;transform:translate(-50%,-50%) rotate(-4deg);box-shadow:2px 3px 5px #21180f75}
+.placed-page{z-index:2;display:grid;place-items:center;width:clamp(35px,4%,64px);height:clamp(23px,2.5vw,42px);background:linear-gradient(100deg,#b8a37d,#fff0c9);border:1px solid #8e7246;color:#345e49;text-decoration:none}
+.placed-page::after{content:"";position:absolute;inset:-9px}.page-shelf{left:16%;top:57%}.page-desk{left:58%;top:76%;transform:translate(-50%,-50%) rotate(-9deg) skewX(-10deg)}
+.framed-print{pointer-events:none;width:8%;aspect-ratio:.84;padding:.34%;border:2px solid #5c452c;background:#e5dbbd;transform:translate(-50%,-85%) rotate(2deg);box-shadow:3px 5px 5px #21180f75}
+.framed-print img{width:100%;height:100%;object-fit:cover}
+.placed-shelf{left:11%;top:54%}.placed-desk{left:68%;top:75%}
+.room-toolbar,.room-sign{position:absolute;z-index:3;color:#fff2d1;display:flex;gap:.5rem;align-items:center}
+.room-toolbar{right:clamp(1rem,4vw,3rem);top:1rem}
+.room-toolbar button,.room-sign button{min-height:40px;border-radius:30px;padding:.3rem .9rem;background:#222920cf;border:1px solid #e5d8b185;color:#fff6dc;font-size:.9rem}
+.room-sign{left:clamp(1rem,5vw,4.5rem);right:clamp(1rem,5vw,4.5rem);bottom:max(1.4rem,env(safe-area-inset-bottom));justify-content:space-between}
+.room-stage .room-sign h1{margin:0;font:500 clamp(1.8rem,4.3vw,3.2rem)/1.2 var(--serif);color:#fff4ce;letter-spacing:.14em;text-shadow:0 2px 6px #38291c}
+.room-panel{padding:1.1rem 1.3rem;max-width:min(27rem,calc(100vw - 2rem));width:25rem;max-height:75dvh;margin:auto max(1rem,4vw) 1.3rem auto;overflow:auto;border:1px solid #ab9879;background:#fbf7ed;color:#292d29;border-radius:15px;box-shadow:0 12px 50px #151b2045}
+.room-panel::backdrop{background:#1b251d23}
+.room-panel header{display:flex;align-items:center;justify-content:space-between}
+.room-panel header button{border:0;font-size:1.55rem;line-height:1;min-width:44px;min-height:44px}
+.room-panel fieldset{border:0;margin:.65rem 0;padding:0}
+.room-panel legend{font-size:.81rem;color:#665c4d;padding:0 0 .3rem}
+.study-pages .room-panel fieldset label{display:inline-flex;align-items:center;min-height:38px;padding:.15rem .7rem;margin:0 .2rem .2rem 0;border:1px solid #cdc0a9;border-radius:2rem;cursor:pointer;font-size:.9rem}
+.room-panel fieldset label:has(:checked),.room-panel .decor-save{background:#334d3e;color:#fff4d8;border-color:#334d3e}
+.room-panel fieldset input{position:absolute;opacity:0;width:1px;height:1px}
+.room-panel label:focus-within{outline:2px solid #9d462b}
+.room-panel .decor-save{margin:.55rem 0;border-radius:7px;padding:.48rem 1rem}
+.room-collection{border-top:1px solid #d8cdb8;padding-top:.6rem;margin-top:.6rem}
+.room-panel .room-columns{display:block}.room-panel .private-search{margin-top:1rem}
+@media(max-width:680px) and (orientation:portrait){
+ .room-stage{height:calc(100svh - 60px);min-height:360px}
+ .room-world{width:max(100cqw,66.667cqh);aspect-ratio:2/3;left:35%;transform:translate(-35%,-50%)}
+ .room-panel{margin:auto auto .65rem;max-height:62dvh}
+ .target-shelf{left:3%;top:41%;width:28%;height:29%}
+ .target-desk{left:37%;top:68%;width:57%;height:17%}
+ .target-cat{left:58%;top:37%;width:24%;height:25%}
+ .page-shelf{left:24%;top:53%}.page-desk{left:39%;top:74%}
+ .placed-shelf{left:26%;top:39%}.placed-desk{left:50%;top:66%}
+}
+@media(prefers-reduced-motion:reduce){.room-stage .room-light,.window-air::after{animation:none}}

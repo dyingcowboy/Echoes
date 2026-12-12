@@ -1,6 +1,7 @@
 from contextlib import asynccontextmanager
 import os
 from pathlib import Path
+from typing import Literal
 import re
 from uuid import UUID, uuid4
 from urllib.parse import urlsplit
@@ -87,7 +88,7 @@ def library():
           "turns":db.rows(c,"""SELECT t.id,t.question,EXISTS(
             SELECT 1 FROM connections m WHERE m.turn_id=t.id) AS has_moment
             FROM conversations t ORDER BY t.created_at DESC"""),
-          "profile":c.execute("SELECT taste,onboarding_complete FROM profile WHERE id=1").fetchone()}
+          "profile":c.execute("SELECT taste,onboarding_complete,room_light,room_print,print_spot FROM profile WHERE id=1").fetchone()}
 
 
 class IssueQuestion(Question):
@@ -261,6 +262,21 @@ def write_note(note:UUID,body:Writing):
 def remove_note(note:UUID):
     with db.transaction() as c:
         c.execute("DELETE FROM notes WHERE id=%s",(str(note),))
+    return {"saved":True}
+
+
+class RoomDecor(BaseModel):
+    light: Literal["sun","rain","dusk"]
+    print: Literal["none","cat","window"]
+    spot: Literal["desk","shelf"]
+
+
+@app.put("/api/room/decor")
+def decorate_room(body: RoomDecor):
+    with db.transaction() as c:
+        c.execute("""INSERT INTO profile(id,taste,room_light,room_print,print_spot) VALUES(1,'',%s,%s,%s)
+            ON CONFLICT(id) DO UPDATE SET room_light=EXCLUDED.room_light,room_print=EXCLUDED.room_print,
+            print_spot=EXCLUDED.print_spot""", (body.light,body.print,body.spot))
     return {"saved":True}
 
 

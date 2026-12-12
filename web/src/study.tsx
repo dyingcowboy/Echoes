@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api, go, sourceName, type Library, type Note, type Run, type Visit } from './data';
 import { TalkSources, type Conversation } from './talk';
 import './study.css';
+import {StudyScene} from './studyScene';
 
 type Thought = Note & { caption?: string; personal?: string; references?: string[]; saved_at?: string };
 type Common = { library: Library; run: Run; refresh: () => Promise<void> };
@@ -54,21 +55,11 @@ function Search({ library, params }: { library: Library; params: URLSearchParams
   </section>;
 }
 
-function RoomArt({ library, full }: { library: Library; full?: boolean }) {
-  const art = <img src="/study.jpg" alt="木刻书房，窗边是书桌，黑猫坐在光里" width="1450" height="966" />;
-  return <div className="room-scene">
-    {full ? art : <a className="room-preview" aria-label="进入我的房间" href="#/study/room">{art}</a>}
-    {library.placements.map(p => <a key={p.spot} className={'room-object ' + p.spot} href={paragraphUrl(p.revision,p.paragraph_id)}
-      aria-label={'打开' + spots[p.spot as Spot] + '上的藏品'}><span aria-hidden>❧</span> {p.original}</a>)}
-    <a className="room-cat" href={'#/talk?from=' + (full ? 'room' : 'study')} aria-label="与尤利西斯开启对谈"><span>和尤利西斯聊聊</span></a>
-  </div>;
-}
-
 function StudyMenu() {
   return <nav aria-label="阅读档案" className="room-menu"><a href="#/study/map">文化地图</a><a href="#/study/reunion">重逢</a><a href="#/study/settings">公开设置</a></nav>;
 }
 
-function Room({ library, run, refresh }: Common) {
+function Collection({ library, run, refresh }: Common) {
   const [choice, setChoice] = useState('');
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState('');
@@ -84,8 +75,6 @@ function Room({ library, run, refresh }: Common) {
     } finally { setPending(false); }
   });
   return <>
-    <a href="#/study">← 书房首页</a><p className="eyeline">EX LIBRIS</p><h1>我的房间</h1>
-    <RoomArt library={library} full />
     <div className="room-columns"><section><h2>一起打理</h2>
       {picked ? <><p>尤利西斯<br/>「你{picked.marked ? '摘下了' : '读过'}这段文字，要在房间里给它留个位置吗？」</p>
         <label>选一段读过的文字<select value={picked.id} onChange={e => setChoice(e.target.value)}>{options.map(v => <option key={v.id} value={v.id}>{v.title} · 第 {v.ordinal + 1} 段</option>)}</select></label>
@@ -214,13 +203,17 @@ export function Study(props:StudyProps) {
   const recent=library.visits[0];
   const notes:Thought[]=library.notes;
   let content:React.ReactNode;
-  if(section==='room') content=<Room {...props}/>;
+  if((!section && !params.get('q')) || section==='room') content=<StudyScene library={library} run={run} refresh={refresh} arrange={section==='room'}
+    collection={<Collection {...props}/>} archive={<><StudyMenu/><Search library={library} params={params}/>
+    {recent && <p><a href={readUrl(recent)}>接着读《{recent.title}》 ↗</a></p>}</>}/>;
   else if(section==='note') content=<NoteDetail key={record} {...props}/>;
   else if(section==='wiki') content=<Wiki key={record} {...props}/>;
   else if(section==='map') content=<><a href="#/study">← 书房首页</a><p className="eyeline">书房　/　探索线索</p><h1>文化地图</h1>
     <p>{recent?'你最近读到《'+recent.title+'》。已打开的原段和当时的问题，都能在私人档案中回查。':'读到第一段后，这里会留下你的漫游线索。'}</p>
     <p><a href="#/portrait">文化画像 · 查看或补做初访 ↗</a></p><p><a href="#/study/wiki">查阅知识条目 ↗</a></p></>;
-  else if(section==='settings') content=<><a href="#/study">← 书房首页</a><p className="eyeline">书房　/　私人空间</p><h1>公开设置</h1><p>书房仅自己可见。个人试用版没有对外开放访问。</p><a href="#/study/room">查看我的私人陈列 →</a></>;
+  else if(section==='settings') content=<><a href="#/study">← 书房首页</a><p className="eyeline">书房　/　私人空间</p><h1>公开设置</h1><p>书房仅自己可见。个人试用版没有对外开放访问。</p><a href="#/study/room">查看我的私人陈列 →</a><p><button onClick={()=>run(async()=>{
+    await api('session','DELETE');window.dispatchEvent(new Event('echoes-sign-out'));
+  })}>退出登录</button></p></>;
   else if(['reunion','marks','thoughts'].includes(section)) content=<><ReunionTabs section={section}/>
     {section==='reunion'?<Shelf library={library} run={run} refresh={refresh} params={params}/>:
      section==='marks'?<><p>点一条摘录，回到当时读到的那一段。</p>{!library.visits.some(v=>v.marked)&&<p>阅读时点「摘录这段」，就能把它留在这里。</p>}
@@ -228,12 +221,6 @@ export function Study(props:StudyProps) {
      <><p>自己写下的文字，和想留住的尤里卡时刻。</p><a className="study-button" href="#/study/note/new">写点什么</a>
        {notes.map(n=><article className="archive-entry" key={n.id}><small>{n.turn_id?'尤利西斯 · 尤里卡时刻':'我 · 读者手记'}{n.saved_at?' · '+date(n.saved_at):''}</small><p><ThoughtLink note={n}/></p></article>)}</>}
     </>;
-  else content=<><p className="eyeline">EX LIBRIS</p><h1>书房</h1>
-    {!params.get('q') && <div className="study-spread"><section className="study-preview"><RoomArt library={library}/>
-      <div className="study-caption"><div><small>私人空间</small><h2>我的房间</h2></div><a className="study-button" href="#/study/room">进屋看看 →</a></div></section>
-      <aside><section><h2>最近读到</h2>{recent?<><small>{sourceName(recent.url)}</small><p><strong>{recent.title}</strong></p><a href={readUrl(recent)}>接着读第 {recent.ordinal+1} 段 →</a></>:<p>读过的文章会留在书架上。 <a href="#/roam">去漫游 →</a></p>}</section>
-        <section><h2>阅读档案</h2><StudyMenu/></section><Search library={library} params={params}/></aside></div>}
-    {params.get('q') && <><a href="#/study">← 书房首页</a><StudyMenu/><Search library={library} params={params}/></>}
-  </>;
+  else content=<><a href="#/study">← 回到书房</a><StudyMenu/><Search library={library} params={params}/></>;
   return <div className={'study-pages ' + (!section && !params.get('q') ? 'study-home' : section === 'room' ? 'study-room' : 'study-archive')}>{content}</div>;
 }
