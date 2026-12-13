@@ -1,0 +1,13 @@
+/*
+!vercel.json
+!web
+/web/*
+!web/dist-preview
+/web/dist-preview/*
+!web/dist-preview/index.html
+!web/dist-preview/assets
+!web/dist-preview/fonts
+!web/dist-preview/*.webp
+!web/dist-preview/*.jpg
+!web/dist-preview/*.png
+!web/dist-preview/first-visit.css

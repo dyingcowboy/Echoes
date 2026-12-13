@@ -1,0 +1,84 @@
+.partner-print {
+  display:block;width:min(66%,32svh,300px);padding:0;border:none;background:none;
+  border-radius:12px;touch-action:manipulation;
+}
+.partner-print svg {display:block;width:100%;overflow:visible}
+.partner-print .cat-head {transform-origin:258px 208px}
+.partner-print .cat-ear-left {transform-origin:174px 89px}
+.partner-print .cat-ear-right {transform-origin:311px 72px}
+.partner-print .cat-tail {transform-origin:812px 295px}
+.partner-print .cat-bend {transform-origin:801px 220px}
+.partner-print .cat-tip {transform-origin:742px 151px}
+.partner-print .cat-stars {transform-origin:508px 105px}
+
+/* The lids meet on a curve. A tap holds this expression through the slow blink. */
+.partner-print[data-petted=true] .cat-lids {transform:translateY(26px)}
+.partner-print[data-petted=true] .cat-lower-lids {transform:translateY(-16px)}
+
+@media (prefers-reduced-motion:no-preference) {
+  /* Successive tail joints follow the base with a small delay. */
+  .cat-tail {animation:tail-sweep 5.8s ease-in-out infinite}
+  .cat-bend {animation:tail-follow 5.8s .16s ease-in-out infinite}
+  .cat-tip {animation:tail-flick 5.8s .32s ease-in-out infinite}
+  .cat-head {transition:transform .46s cubic-bezier(.28,.85,.38,1.18)}
+  .cat-ear-left {animation:ear-twitch 9s ease-in-out infinite}
+  .cat-lids,.cat-lower-lids {animation:cat-blink 10s ease-in-out infinite}
+  .cat-lids {--closed:26px}
+  .cat-lower-lids {--closed:-16px}
+  .cat-stars {animation:cat-shimmer 4.7s ease-in-out infinite}
+  .talk-sheet:has(.message-box textarea:focus) .cat-head,
+  .partner-print[data-listening=true] .cat-head {transform:translateY(-5px) rotate(6deg)}
+  .talk-sheet:has(.message-box textarea:focus) .cat-ear-right,
+  .partner-print[data-listening=true] .cat-ear-right {animation:ear-listen .72s ease-out both}
+  .partner-print[data-petted=true] .cat-head {transform:translateY(6px) rotate(-7deg)}
+  .partner-print[data-petted=true] :is(.cat-lids,.cat-lower-lids) {animation:cat-slow-blink 1.2s ease-in-out both}
+  .partner-print[data-petted=true] .cat-stars {animation:cat-delight 1.2s ease-out both}
+}
+@keyframes tail-sweep {
+  0%,50%,100% {transform:rotate(0)}
+  21% {transform:rotate(-13deg)}
+  39% {transform:rotate(3deg)}
+  71% {transform:rotate(-5deg)}
+  87% {transform:rotate(2deg)}
+}
+@keyframes tail-follow {
+  0%,51%,100% {transform:rotate(0)}
+  22% {transform:rotate(-12deg)}
+  39% {transform:rotate(5deg)}
+  75% {transform:rotate(-7deg)}
+}
+@keyframes tail-flick {
+  0%,49%,100% {transform:rotate(0)}
+  22% {transform:rotate(-16deg)}
+  39%,83% {transform:rotate(6deg)}
+  68%,78% {transform:rotate(-10deg)}
+}
+@keyframes cat-blink {
+  0%,14%,19%,58%,62%,65%,69%,100% {transform:translateY(0)}
+  16%,59.5%,66.5% {transform:translateY(var(--closed))}
+}
+@keyframes cat-slow-blink {
+  0%,100% {transform:translateY(0)}
+  23%,70% {transform:translateY(var(--closed))}
+}
+@keyframes ear-twitch {
+  0%,36%,43%,100% {transform:rotate(0)}
+  38% {transform:rotate(-13deg)}
+  40% {transform:rotate(3deg)}
+}
+@keyframes ear-listen {
+  0% {transform:rotate(0)}
+  24% {transform:rotate(14deg)}
+  55% {transform:rotate(-9deg)}
+  100% {transform:rotate(-4deg)}
+}
+@keyframes cat-shimmer {0%,100% {opacity:.66} 48% {opacity:1}}
+@keyframes cat-delight {
+  0%,100% {transform:translateY(0);opacity:.7}
+  38% {transform:translateY(-22px) scale(1.19);opacity:1}
+}
+@media (max-height:700px) {.partner-print {width:min(55%,26svh)}}
+@media (max-height:520px) {
+  .partner-print {width:min(40%,29svh)}
+  .talk-sheet:has(.message-box textarea:focus) .partner-print {display:none}
+}

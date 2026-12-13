@@ -10,13 +10,17 @@ const photos = {
 };
 export {sources as pressSources};
 
-export function PressArt({url, imageUrl, caption, readHref, open}: {
-  url: string; imageUrl?: string; caption?: string; readHref?: string; open?: () => void
+export function PressArt({url, imageUrl, caption, readHref, open, thumbnail}: {
+  url: string; imageUrl?: string; caption?: string; readHref?: string; open?: () => void; thumbnail?: boolean
 }) {
   const key = (Object.keys(sources) as (keyof typeof sources)[]).find(id => sources[id].articleUrl === url);
   const photo = key && sources[key];
   const [failed, setFailed] = useState('');
   const src = key ? photos[key] : imageUrl;
+  // The entire continuation row is one link. Keep its thumbnail non-interactive.
+  if (thumbnail) return src && failed!==src
+    ? <img className="read-thumb" src={src} alt="" referrerPolicy="no-referrer" onError={()=>setFailed(src)}/>
+    : null;
   function readingLink(art: React.ReactNode) {
     if (readHref) return <a href={readHref} aria-label="从配图打开选读">{art}</a>;
     if (open) return <button type="button" className="press-open" onClick={open} aria-label="从配图打开选读">{art}</button>;

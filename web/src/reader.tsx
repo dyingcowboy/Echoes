@@ -1,13 +1,25 @@
 import React,{useEffect,useLayoutEffect,useRef,useState} from 'react';
-import {api,Article,go,Paragraph,Run,sourceName} from './data';
+import {Byline} from './credit';
+import {api,Article,go,Library,Paragraph,Run,sourceName} from './data';
 import {PressArt} from './pressArt';
+import {Glyph} from './print';
+import {readingTrail,type ReadingTrail} from './readingTrail';
+import {isPreview} from './preview';
 import './reader.css';
 
 type Mode = '原文' | '译文' | '双语对照';
 type SourceNote = {id:string;paragraph_id:string;body:string};
 type ReadableArticle = Article & {notes:SourceNote[];synopsis:string|null;notice:string|null;image_url?:string;image_caption?:string};
-type ReaderProps = {revision:string;anchor:string;question:string;issue?:string;run:Run;refresh:()=>Promise<void>};
-const modes:Mode[] = ['原文','译文','双语对照'];
+type ReaderProps = {archive:Pick<Library,'visits'|'issues'>;revision:string;anchor:string;question:string;issue?:string;run:Run;refresh:()=>Promise<void>};
+const modes:Mode[] = ['原文','双语对照','译文'];
+const sizes = [17,19,22,25];
+function preferredSize() {
+  try {
+    const size=Number(localStorage.getItem('echoes.reader.size'));
+    if(sizes.includes(size)) return size;
+  } catch { /* Use the default without persistent storage. */ }
+  return 19;
+}
 
 function preferredMode():Mode {
   try {
@@ -17,8 +29,10 @@ function preferredMode():Mode {
   return '双语对照';
 }
 
-export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps) {
+export function Reader({revision,anchor,question,issue,archive,run,refresh}:ReaderProps) {
   const [article,setArticle] = useState<ReadableArticle|null>(null);
+  const settings=useRef<HTMLDialogElement>(null);
+  const [fontSize,setFontSize]=useState(preferredSize);
   const [mode,setMode] = useState<Mode>(preferredMode);
   const [error,setError] = useState(''), [load,setLoad] = useState(0);
   const [translationErrors,setTranslationErrors] = useState<Record<string,string>>({}), [retry,setRetry] = useState(0);
@@ -34,6 +48,7 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
   const jumped = useRef(false);
   const modePosition = useRef<{id:string;fraction:number;offset:number}|null>(null);
   const scrollRequested = useRef(false);
+  const [trail,setTrail] = useState<ReadingTrail|null>();
   const query = new URLSearchParams(location.hash.split('?')[1]);
   const from = query.get('from') || '';
   const returnTo = issue ? 'issue/'+issue : /^(?:study|talk|roam)(?:$|[/?])/.test(from) ? from : 'roam';
@@ -42,7 +57,7 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
 
   useEffect(()=>{
     let live = true;
-    setArticle(null); setError(''); setWriting(false); setBody(''); setMessage('');
+    setArticle(null); setTrail(undefined); scrollRequested.current=false; setError(''); setWriting(false); setBody(''); setMessage('');
     async function open() {
       const result = await api<ReadableArticle>('articles/'+revision);
       if (!live) return;
@@ -57,7 +72,7 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
       setActiveId(target?.id || '');
       setTranslationTarget(target?.id || '');
       setArticle(result);
-      if (target) {
+      if (target && !isPreview) {
         await api('visits/'+target.id,'PUT',{question});
         if (live) await refresh();
       }
@@ -100,7 +115,7 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
     if(!position) return;
     const line=lineElement(position.id);
     if(line) window.scrollBy(0,line.getBoundingClientRect().top+line.offsetHeight*position.fraction-position.offset);
-  },[mode]);
+  },[mode,fontSize]);
 
   function remember(p:Paragraph) {
     setActiveId(p.id);
@@ -109,6 +124,7 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
     try { localStorage.setItem('echoes.reader.position.'+revision,p.id); } catch { /* The URL still holds the paragraph. */ }
   }
   function visit(p:Paragraph) {
+    if (isPreview) return Promise.resolve();
     return api('visits/'+p.id,'PUT',{question}).then(refresh);
   }
   function focusLine(p:Paragraph, options:{jump?:boolean;translate?:boolean}={}) {
@@ -123,17 +139,24 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
     if(options.jump) requestAnimationFrame(()=>scrollToLine(p.id));
     return true;
   }
+  function selectLine(p:Paragraph) {
+    if(p.id!==activeId && focusLine(p))run(()=>visit(p));
+  }
   function navigate(p:Paragraph) {
     if(focusLine(p,{jump:true,translate:true})) run(()=>visit(p));
   }
-  function switchMode(next:Mode) {
-    if(mode===next || !paragraph) return;
+  function pinPosition() {
+    if(!paragraph)return;
     const rect=lineElement(paragraph.id)?.getBoundingClientRect();
     const belowBar=(toolbar.current?.getBoundingClientRect().bottom || 0)+12;
     if(rect && rect.top<=belowBar && rect.bottom>belowBar) {
       modePosition.current={id:paragraph.id,offset:belowBar,fraction:(belowBar-rect.top)/rect.height};
     }
     scrollRequested.current=false;
+  }
+  function switchMode(next:Mode) {
+    if(mode===next || !paragraph) return;
+    pinPosition();
     setTranslationTarget(paragraph.id);
     setMode(next);
     try { localStorage.setItem('echoes.reader.mode',next); } catch { /* Keep the in-page selection. */ }
@@ -141,13 +164,29 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
 
   // A scroll remembers where the eye stopped. Only deliberately opening or
   // acting on a paragraph writes a reading visit or starts its translation.
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if(!article || writing || asking) return;
-    let timer=0;
-    function intent() { scrollRequested.current=true; }
+    let timer=0, lastY=window.scrollY, touchY=0, down=false;
+    function intent(forward:boolean) {
+      if (settings.current?.open) return;
+      lastY=window.scrollY;
+      scrollRequested.current=true;
+      // Even a short essay can fit on one screen. Wait for a deliberate
+      // downward gesture at the bottom, never a timer on opening the page.
+      down=forward && lastY+innerHeight>=document.documentElement.scrollHeight-1;
+      scroll();
+    }
+    function wheel(e:WheelEvent) {
+      if(!e.ctrlKey && Math.abs(e.deltaY)>Math.abs(e.deltaX)) intent(e.deltaY>0);
+    }
+    function touchStart(e:TouchEvent) { touchY=e.touches[0].clientY; }
+    function touchMove(e:TouchEvent) {
+      if(e.touches.length===1) intent(e.touches[0].clientY<touchY);
+    }
     function key(event:KeyboardEvent) {
-      if(event.target instanceof HTMLElement && ['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName)) return;
-      if(['ArrowDown','ArrowUp','PageDown','PageUp','Home','End',' '].includes(event.key)) intent();
+      if(event.target instanceof HTMLElement && event.target.closest('input,textarea,select,button,dialog')) return;
+      if(['ArrowDown','PageDown','End',' '].includes(event.key)) intent(!event.shiftKey);
+      else if(['ArrowUp','PageUp','Home'].includes(event.key)) intent(false);
     }
     function settle() {
       if(!scrollRequested.current || !article) return;
@@ -155,6 +194,15 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
       const top=(toolbar.current?.getBoundingClientRect().bottom || 0)+24;
       const lines=page.current?.querySelectorAll<HTMLElement>('[data-paragraph]');
       if(!lines) return;
+      // Don't count restoring a saved position or a change of type size as reading.
+      // The last line must clear the fixed action bar after scrolling has stopped.
+      if (trail===undefined && down) {
+        const bottom=lines[lines.length-1]?.querySelector('.reader-columns')?.getBoundingClientRect().bottom;
+        const dock=page.current?.querySelector('.reader-actions')?.getBoundingClientRect().top;
+        if (bottom && dock && bottom>top && bottom<=dock) {
+          setTrail(readingTrail(article,archive,question,issue));
+        }
+      }
       const visible=Array.from(lines).find(line=>{
         const rect=line.getBoundingClientRect();
         return rect.bottom>top && rect.top<innerHeight;
@@ -164,26 +212,36 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
     }
     function scroll() {
       if(!scrollRequested.current) return;
+      if(window.scrollY!==lastY) down=window.scrollY>lastY;
+      lastY=window.scrollY;
       clearTimeout(timer); timer=window.setTimeout(settle,350);
     }
-    window.addEventListener('wheel',intent,{passive:true});
-    window.addEventListener('touchmove',intent,{passive:true});
+    window.addEventListener('wheel',wheel,{passive:true});
+    window.addEventListener('touchstart',touchStart,{passive:true});
+    window.addEventListener('touchmove',touchMove,{passive:true});
     window.addEventListener('keydown',key);
     window.addEventListener('scroll',scroll,{passive:true});
     return ()=>{
       clearTimeout(timer);
-      window.removeEventListener('wheel',intent);window.removeEventListener('touchmove',intent);
+      scrollRequested.current=false;
+      window.removeEventListener('wheel',wheel);
+      window.removeEventListener('touchstart',touchStart);window.removeEventListener('touchmove',touchMove);
       window.removeEventListener('keydown',key);window.removeEventListener('scroll',scroll);
     };
-  },[article,activeId,writing,asking,revision,question]);
+  },[article,activeId,writing,asking,revision,question,issue,archive,trail]);
   if (error) return <section role="alert"><p>{error}</p><button onClick={()=>setLoad(n=>n+1)}>重试</button> <a href={'#/'+returnTo}>{returnLabel}</a></section>;
   if (!article) return <p role="status">正在打开原段…</p>;
 
   const title = article.title===new URL(article.url).hostname ? '原刊未提供题名 · '+sourceName(article.url) : article.title;
-  const back = <a className="reader-back" href={'#/'+returnTo}>← {returnLabel}</a>;
-  const sourceLink = <a href={article.url} target="_blank" rel="noreferrer">打开原刊 ↗</a>;
+  const back = <a className="reader-back" aria-label={returnLabel} href={'#/'+returnTo} onClick={event=>{
+    if(saving || submitting || (writing && body.trim() && !confirm('放弃尚未保存的手记？')))event.preventDefault();
+  }}><Glyph name="back"/>{returnLabel.slice(2)}</a>;
+  const sourceLink = <a href={article.url} target="_blank" rel="noreferrer">{isPreview?'相关访谈':'打开原刊'} ↗</a>;
+  const notice=article.notice?.trim()==='正文已对照公开原刊。' ? '' : article.notice;
   const lead = <div className="reader-lead">
-    <p className="eyeline">{sourceName(article.url)}　／　{article.coverage==='link'?'来源预览':article.coverage==='preview'?'原刊短摘':'原刊阅读'}</p>
+    <p className="eyeline">{isPreview?'回响　／　原创双语样文 · 只读':<>
+      <Byline item={article}/>　／　{article.coverage==='link'?'来源预览':article.coverage==='preview'?'原刊短摘':'原刊阅读'}
+    </>}</p>
     <h1>{title}</h1>
     {question && <p className="reader-origin">从「{question}」读到这里</p>}
     {sourceLink}
@@ -191,7 +249,7 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
   </div>;
   if (!paragraph) return <article className="reader-page">{back}{lead}<div className="reader-empty"><h2>暂未取得原文</h2>
     {article.synopsis && <><small>来源预览</small><p>{article.synopsis}</p></>}
-    {article.notice && <p>{article.notice}</p>}
+    {notice && <p>{notice}</p>}
     <p>可到原刊继续阅读。取得有权保存的文字后，也可在漫游导入。</p>
     <a href="#/roam">回到漫游</a></div></article>;
 
@@ -215,7 +273,8 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
     } finally { setSaving(false); }
   }
   function ask(p:Paragraph,value:string) {
-    if(focusLine(p)){setAsking(true);setFollowUp(value);}
+    if(activeId===p.id && writing && body.trim() && !confirm('放弃尚未保存的手记？'))return;
+    if(focusLine(p)){setWriting(false);setBody('');setAsking(true);setFollowUp(value);}
   }
   function mark(p:Paragraph) {
     if(marking || !focusLine(p)) return;
@@ -230,48 +289,62 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
   }
   function talk(p:Paragraph) {
     const here=new URLSearchParams(query);
+    // Starting a new discussion from a citation must not recursively embed older turns.
+    if(here.get('from')?.startsWith('talk'))here.delete('from');
     const from='read/'+revision+'/'+p.id+(here.size?'?'+here:'');
     return '#/talk/'+p.id+'?'+new URLSearchParams({q:question,from});
   }
-  return <article className="reader-page" ref={page}>
-    {back}{lead}
+  return <article className="reader-page" ref={page} style={{'--reader-size':fontSize+'px'} as React.CSSProperties}>
     <div className="reader-toolbar" ref={toolbar}>
-      <div className="reader-switch" role="group" aria-label="阅读模式">{modes.map(m=><button key={m} aria-pressed={mode===m} onClick={()=>switchMode(m)}>{m}</button>)}</div>
-      {list.length>1 && <label className="reader-jump">跳到
-        <select aria-label="选择段落" value={paragraph.id} onChange={e=>{const next=list.find(item=>item.id===e.target.value);if(next)navigate(next);}}>
-          {list.map(item=><option value={item.id} key={item.id}>第 {item.ordinal+1} 段 · {item.original.slice(0,36)}</option>)}
-        </select></label>}
+      {back}
+      <div className="reader-switch" role="group" aria-label="阅读模式">{modes.map(m=><button key={m} aria-label={m} aria-pressed={mode===m} onClick={()=>switchMode(m)}>{m==='双语对照'?'双语':m}</button>)}</div>
+      <button className="reader-type" aria-label="字号与段落" aria-haspopup="dialog" onClick={()=>settings.current?.showModal()}>Aa</button>
+      <dialog ref={settings} className="print-sheet" aria-label="阅读设置" onClick={e=>{if(e.target===settings.current)settings.current.close()}}>
+        <div><header><h2>阅读设置</h2><button aria-label="关闭设置" onClick={()=>settings.current?.close()}><Glyph name="close"/></button></header>
+          <div className="size-options">{sizes.map((size,i)=><button key={size} aria-pressed={fontSize===size} onClick={()=>{
+            settings.current?.close();
+            if(size===fontSize)return;
+            pinPosition();setFontSize(size);
+            try {localStorage.setItem('echoes.reader.size',String(size));} catch { /* Per-page size only. */ }
+          }}>{['小','标准','大','特大'][i]}</button>)}</div>
+          <label className="reader-jump">跳到段落
+            <select aria-label="选择段落" value={paragraph.id} onChange={e=>{
+              const next=list.find(item=>item.id===e.target.value);
+              settings.current?.close();if(next)navigate(next);
+            }}>
+              {list.map(item=><option value={item.id} key={item.id}>第 {item.ordinal+1} 段 · {item.original.slice(0,36)}</option>)}
+            </select></label>
+          <div className="reader-pages">
+            <button disabled={paragraph.ordinal===0} onClick={()=>{settings.current?.close();navigate(list[paragraph.ordinal-1])}}>上一段</button>
+            <button disabled={paragraph.ordinal===list.length-1} onClick={()=>{settings.current?.close();navigate(list[paragraph.ordinal+1])}}>下一段</button>
+          </div>
+        </div>
+      </dialog>
     </div>
+    {lead}
     <div className="reader-stream">{list.map(p=>{
       const active=p.id===paragraph.id;
       const n=p.ordinal+1;
       const notes=article.notes.filter(note=>note.paragraph_id===p.id);
       const translationError=translationErrors[p.id];
       return <section id={'line-'+p.id} data-paragraph={p.id} key={p.id}
-        aria-label={'第 '+n+' 段'} aria-current={active?'location':undefined} className={'reader-copy'+(p.marked?' marked':'')}>
-        <div className="reader-folio"><span>第 {n} / {list.length} 段</span><span>{article.coverage==='supplied'?'读者提供原文':'原刊文字'}</span></div>
+        aria-label={'第 '+n+' 段'} aria-current={active?'location':undefined} className={'reader-copy'+(p.marked?' marked':'')}
+        onClick={event=>{
+          if(!(event.target as Element).closest('a,button,textarea,input,form')&&!window.getSelection()?.toString())selectLine(p);
+        }}>
+        <div className="reader-folio"><button type="button" aria-pressed={active} onClick={()=>selectLine(p)}
+          aria-label={'选中第 '+n+' 段'}>{p.marked && <Glyph name="mark"/>} 第 {n} / {list.length} 段</button><span>{isPreview?'试读样文':article.coverage==='supplied'?'读者提供原文':'原刊文字'}</span></div>
         <div id={active?'reading-copy':undefined} className={'reader-columns'+(mode==='双语对照'?' pair':'')}>
-          {(mode!=='译文' || !p.translation) && <div><small>原文</small><p className={active?'original':'reader-original'}>{p.original}</p></div>}
-          {mode!=='原文' && <div><small>AI 译文</small>{p.translation ? <p className={active?'translated':'reader-translation'}>{p.translation}</p> :
+          {(mode!=='译文' || !p.translation) && <div role="group" aria-label="原文"><p className={active?'original':'reader-original'}>{p.original}</p></div>}
+          {mode!=='原文' && <div role="group" aria-label={isPreview?'样文译文':'由 AI 翻译'}>{p.translation ? <p className={active?'translated':'reader-translation'}>{p.translation}</p> :
             active && translationError ? <div role="status"><p>本段译文暂不可用。{translationError}</p><button onClick={()=>{setTranslationTarget(p.id);setRetry(count=>count+1);}}>重试译文</button></div> :
             active && translationTarget===p.id ? <p role="status" className="reader-muted">正在翻译这一段…</p> :
             <button className="reader-translate" onClick={()=>{if(focusLine(p,{translate:true}))run(()=>visit(p));}}>翻译第 {n} 段</button>}</div>}
         </div>
-        <div className="reader-actions">
-          <button disabled={marking} aria-pressed={p.marked} aria-label={active?undefined:(p.marked?'移除':'保存')+'第 '+n+' 段书签'} onClick={()=>mark(p)}>{p.marked?'取消摘录':'摘录这段'}</button>
-          <button aria-label={active?undefined:'为第 '+n+' 段写手记'} onClick={()=>startNote(p)}>写想法</button>
-          <a href={talk(p)} aria-label={active?undefined:'就第 '+n+' 段与尤利西斯对谈'} onClick={e=>{
-            if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
-            e.preventDefault();
-            if(!focusLine(p)) return;
-            run(async()=>{await visit(p);location.hash=talk(p);});
-          }}>带这段去对谈 ↗</a>
-          <button aria-label={active?undefined:'从第 '+n+' 段发起追问'} onClick={()=>ask(p,'')}>沿这段追问</button>
-        </div>
         {active && writing && <form className="reader-writing" onSubmit={e=>{e.preventDefault();run(()=>saveNote(p));}}>
           <label htmlFor="source-note">我的想法</label>
           <textarea id="source-note" disabled={saving} autoFocus value={body} maxLength={18000} onChange={e=>setBody(e.target.value)} required/>
-          <div><button disabled={saving||!body.trim()}>{saving?'正在保存…':'保存手记'}</button></div>
+          <div><button type="button" disabled={saving} onClick={()=>{setWriting(false);setBody('')}}>取消</button> <button disabled={saving||!body.trim()}>{saving?'正在保存…':'保存手记'}</button></div>
         </form>}
         {active && message && <p role="status">{message}</p>}
         {notes.length>0 && <aside className="reader-notes"><h2>这段旁的手记</h2>{notes.map(note=><a key={note.id} href={'#/study/note/'+note.id}>{note.body.slice(0,150)} ↗</a>)}</aside>}
@@ -283,14 +356,27 @@ export function Reader({revision,anchor,question,issue,run,refresh}:ReaderProps)
             go('issue/'+result.id); await refresh();
           } finally { setSubmitting(false); }});
         }}><label htmlFor="follow-up">沿第 {n} 段追问</label><input id="follow-up" value={followUp} autoFocus required maxLength={500} onChange={e=>setFollowUp(e.target.value)}/>
-        <div><button disabled={submitting||!followUp.trim()}>从原段开始 AI 搜索</button></div></form>}
-        {active && list.length>1 && <div className="reader-pages"><button disabled={n===1} onClick={()=>navigate(list[p.ordinal-1])}>上一段</button>
-          <button disabled={n===list.length} onClick={()=>navigate(list[p.ordinal+1])}>下一段</button></div>}
+        <div><button type="button" disabled={submitting} onClick={()=>setAsking(false)}>取消</button> <button disabled={submitting||!followUp.trim()}>从原段开始 AI 搜索</button></div></form>}
       </section>;
     })}</div>
-    <section className="reader-more"><h2>接着往哪儿读？</h2>
-      {['作者还在哪里谈过这个问题？','这段话产生于怎样的时代？','有谁从不同角度回应过这个问题？'].map(direction=>
-        <button key={direction} onClick={()=>ask(list[list.length-1],'读完《'+title+'》，'+direction)}>{direction} <small>搜索原刊 ↗</small></button>)}</section>
-    {article.notice && <p className="reader-muted">{article.notice}</p>}
+    {!isPreview && !writing && !asking && <div className="reader-actions" role="group" aria-label={'第 '+(paragraph.ordinal+1)+' 段操作'}>
+      <button disabled={marking} aria-pressed={paragraph.marked} aria-label={paragraph.marked?'取消摘录':'摘录这段'} onClick={()=>mark(paragraph)}>
+        <Glyph name="mark"/>{paragraph.marked?'已摘录':'摘录'}</button>
+      <button onClick={()=>startNote(paragraph)}><Glyph name="pen"/>写想法</button>
+      <a href={talk(paragraph)} aria-label="带这段去对谈" onClick={e=>{
+        if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
+        e.preventDefault();
+        const here=location.hash;
+        run(async()=>{await visit(paragraph);if(location.hash===here)location.hash=talk(paragraph);});
+      }}><Glyph name="talk"/>对谈</a>
+      <button aria-label="沿这段追问" onClick={()=>ask(paragraph,'')}><Glyph name="search"/>追问</button>
+    </div>}
+    {notice && <p className="reader-muted">{notice}</p>}
+    {!isPreview && trail && !writing && !asking && ('href' in trail ?
+      <a className="reader-trail" href={trail.href}><span>{trail.question}<small>{trail.source}</small></span><Glyph name="arrow"/></a> :
+      <button className="reader-trail" onClick={()=>{
+        const source=list.find(p=>p.id===trail.paragraphId);
+        if(source)ask(source,trail.question);
+      }}>{trail.question}<Glyph name="search"/></button>)}
   </article>;
 }

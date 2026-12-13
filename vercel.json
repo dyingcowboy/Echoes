@@ -1,0 +1,6 @@
+{
+  "framework": null,
+  "installCommand": "",
+  "buildCommand": "test \"$VERCEL_ENV\" = preview && test -f web/dist-preview/index.html",
+  "outputDirectory": "web/dist-preview"
+}

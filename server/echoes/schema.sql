@@ -101,3 +101,20 @@ CREATE TABLE IF NOT EXISTS reader_sessions (
 );
 ALTER TABLE profile ADD COLUMN IF NOT EXISTS onboarding_complete boolean NOT NULL DEFAULT false;
 ALTER TABLE profile ADD COLUMN IF NOT EXISTS self_reported_mbti text;
+
+CREATE TABLE IF NOT EXISTS media_items (
+  id text PRIMARY KEY, url text UNIQUE NOT NULL, title text NOT NULL,
+  medium text NOT NULL CHECK(medium IN ('video','audio')),
+  cues jsonb NOT NULL DEFAULT '[]'::jsonb, saved_at text NOT NULL,
+  playback text NOT NULL DEFAULT '', provenance text NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS daily_selections (
+  day date PRIMARY KEY, picks jsonb NOT NULL DEFAULT '[]'::jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(), state text NOT NULL
+);
+
+
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS publisher text NOT NULL DEFAULT '';
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS byline text NOT NULL DEFAULT '';
+ALTER TABLE media_items ADD COLUMN IF NOT EXISTS publisher text NOT NULL DEFAULT '';
+ALTER TABLE media_items ADD COLUMN IF NOT EXISTS byline text NOT NULL DEFAULT '';

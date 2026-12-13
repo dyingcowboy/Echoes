@@ -79,11 +79,11 @@
 | `prototype/` | 交互原型、模拟数据和视觉素材 |
 | `docs/ARCHITECTURE.md` | 正式实现前的技术决策、接口与部署方案 |
 
-不提前建立空文件。重要决定先记在产品上下文，记录较长时再拆分并更新导航。
+不提前建立空文件。新决定使用新编号，已撤销编号不复用。调研、提案和验收明细放在对应文档，产品上下文只留结论与入口。查找旧决定用 `git log -p -- PRODUCT_CONTEXT.md`，查看指定版本用 `git show <提交号>:PRODUCT_CONTEXT.md`。
 
 ## 参考
 
-- jyy 课程资料与适配说明见 `../PRODUCT_CONTEXT.md` 的“方法参考与适配说明”。
+- [JYY《生成式软件工程》](https://jyywiki.cn/GSE/2026/)涉及上下文管理、需求与架构、软件演化和验证。
 - [OpenAI：Harness engineering](https://openai.com/index/harness-engineering/)：以简短入口导航到项目知识，按任务逐步加载所需信息。
 
 上述流程是为本项目编写的操作约定，随已确认需求和实际仓库演化。

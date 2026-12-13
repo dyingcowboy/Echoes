@@ -1,11 +1,16 @@
 import React, {useEffect, useState} from 'react';
 import {api, go, Issue, Library, Link, Run, sourceName} from './data';
-import {PressArt, pressSources} from './pressArt';
-import {SocialPreview} from './socialPreview';
+import {Byline} from './credit';
+import {PressArt} from './pressArt';
+import {Daily,ProgramArt} from './daily';
+import {detectMedia,mediaLink} from './links';
+import { Glyph } from './print';
+import {isPreview} from './preview';
 import './roam.css';
 
 export function ImportForm({url, issue, question, run}: {url: string; issue?: string; question?: string; run: Run}) {
   const [full, setFull] = useState(false), [pasted, setPasted] = useState(false);
+  const [byline,setByline]=useState(''),[publisher,setPublisher]=useState('');
   const [title, setTitle] = useState(''), [text, setText] = useState(''), [pending, setPending] = useState(false);
   return <section className="import-form"><small>原刊导入</small>
     <p><a target="_blank" rel="noreferrer" href={url}>{sourceName(url)} ↗</a></p>
@@ -16,7 +21,7 @@ export function ImportForm({url, issue, question, run}: {url: string; issue?: st
       run(async () => {
         try {
           const output = await api<{revision: string}>(pasted ? 'import/text' : 'import', 'POST',
-            pasted ? {url, title, text} : {url, issue, question, keep_full: full});
+            pasted ? {url, title, text, byline, publisher} : {url, issue, question, keep_full: full});
           const params = new URLSearchParams();
           if (question) params.set('q', question);
           if (issue) params.set('issue', issue);
@@ -27,57 +32,33 @@ export function ImportForm({url, issue, question, run}: {url: string; issue?: st
       <label><input type="checkbox" checked={full} onChange={e => {setFull(e.target.checked); if (!e.target.checked) setPasted(false);}}/> 我有权保存这份正文</label>
       {full && <label><input type="checkbox" checked={pasted} onChange={e => setPasted(e.target.checked)}/> 使用我手边的原文</label>}
       {pasted && <><input aria-label="原文标题" value={title} required placeholder="原文标题" onChange={e => setTitle(e.target.value)}/>
+        <input aria-label="来源" placeholder={'来源 · '+sourceName(url)} maxLength={160} value={publisher} onChange={e=>setPublisher(e.target.value)}/>
+        <input aria-label="作者" placeholder="作者（可选）" maxLength={160} value={byline} onChange={e=>setByline(e.target.value)}/>
         <textarea required aria-label="原文" placeholder="粘贴原文，空行分段" value={text} onChange={e => setText(e.target.value)}/></>}
       <button disabled={pending}>{pending ? '正在取得原刊…' : full ? '保存并阅读原文' : '打开来源预览'}</button>
     </form></section>;
 }
 
-function Today({taste, run}: {taste: string; run: Run}) {
-  const [skipped, setSkipped] = useState(() => localStorage.getItem('echoes-daily-skip') === new Date().toLocaleDateString());
-  const [pending, setPending] = useState(false);
-  const key = taste.includes('血迷宫') ? 'b' : taste.includes('醉乡民谣') ? 'c' : 'p';
-  const source = pressSources[key];
-  const titles = {b: '在镜头第一次转动之前', c: '最后一支歌，开向哪里？', p: '开往诗里的公交车'};
-  const reasons = {
-    b: '初访时你选过《血迷宫》。从科恩兄弟和摄影师回顾第一部电影的访谈，读他们怎样拍出那个危险而荒诞的世界。',
-    c: '初访时你选过《醉乡民谣》。跟着 Criterion 的这篇随笔，从片中的一支民谣重返电影。',
-    p: '吉姆·贾木许在 Film Comment 谈《帕特森》。一位公交司机每天跑相同的路线，诗又从哪里来？'
-  };
-  function read() {
-    if (pending) return;
-    setPending(true);
-    run(async () => {
-      try {
-        const out = await api<{revision: string}>('import', 'POST', {url:source.articleUrl});
-        go('read/' + out.revision);
-      } finally { setPending(false); }
-    });
-  }
-  return <section className="daily-edition"><div className="edition-rule"><h1>今日推荐</h1><i lang="en">The Daily</i>
-    <button className="quiet" onClick={() => {
-      localStorage.setItem('echoes-daily-skip', skipped ? '' : new Date().toLocaleDateString());
-      setSkipped(!skipped);
-    }}>{skipped ? '恢复推荐' : '跳过'}</button></div>
-    {skipped ? <p>今天先看到这里。你也可以发起漫游，或去书房翻翻。</p> :
-      <div className="daily-spread"><PressArt url={source.articleUrl} open={read}/><article>
-        <small>{source.publisher}　/　{key === 'c' ? '随笔' : '访谈'}</small><h2>{titles[key]}</h2>
-        <p>{reasons[key]}</p><button onClick={read} disabled={pending}>{pending ? '正在打开…' : '打开选读 →'}</button>
-        <a className="daily-origin" href={source.articleUrl} target="_blank" rel="noreferrer">原刊 ↗</a>
-      </article></div>}</section>;
-}
+const searchHint = ['最近对什么感兴趣？', 'AI 为你编一期文化杂志'];
 
 export function Roam({library, run, refresh}: {library: Library; run: Run; refresh: () => Promise<void>}) {
   const params = new URLSearchParams(location.hash.split('?')[1]);
   const initial = params.get('q') || '';
   const [q, setQ] = useState(initial), [url, setUrl] = useState(''), [pending, setPending] = useState(false);
+  const value=q.trim();
+  const isLink=/^https?:\/\//i.test(value);
+  const medium=isLink?detectMedia(value):undefined;
   useEffect(() => { setQ(initial); setUrl(''); }, [initial]);
-  const last = library.visits[0];
   return <div className="roam-page">
-    <form className="roam-search" role="search" onSubmit={e => {
+    <label className="roam-motto" htmlFor="roam-query">每一次好奇，都有回响</label>
+    {!isPreview && <><form className="roam-search" role="search" onSubmit={e => {
       e.preventDefault();
-      const value = q.trim();
       if (!value || pending) return;
-      if (/^https?:\/\//i.test(value)) { setUrl(value); return; }
+      if (isLink) {
+        if(medium)location.hash=mediaLink(value,medium);
+        else setUrl(value);
+        return;
+      }
       setPending(true);
       run(async () => {
         try {
@@ -89,27 +70,41 @@ export function Roam({library, run, refresh}: {library: Library; run: Run; refre
         } finally { setPending(false); }
       });
     }}>
-      <label htmlFor="roam-query">AI 搜索</label>
-      <input id="roam-query" type="search" aria-label="搜索人物、作品或原刊链接" maxLength={2500} value={q}
-        onChange={e => {setQ(e.target.value);setUrl('');}} placeholder="对什么感到好奇？或粘贴链接" required/>
-      <button aria-label="提交问题、关键词或链接" disabled={pending}>{pending ? '…' : '→'}</button>
+      <Glyph name="search"/>
+      <div className="roam-field">
+        <input id="roam-query" type="search" aria-label="漫游提问" placeholder={searchHint.join('')} enterKeyHint="go" maxLength={2500} value={q}
+          onChange={e=>{setQ(e.target.value);setUrl('');}} readOnly={pending} required/>
+        {!q && <span aria-hidden="true">{searchHint.map(part => <span key={part}>{part}</span>)}</span>}
+      </div>
+      {value&&<button type="submit" disabled={pending} aria-label={pending?'正在编选':medium?'打开音视频':isLink?'导入文章':'提交问题'}>
+        {pending?'…':<Glyph name="arrow"/>}
+      </button>}
     </form>
-    {url && <ImportForm key={url} url={url} run={run}/>}
-    <SocialPreview title="去别人的书房做客" description="以后可以顺着一部共同喜欢的作品，去逛主人开放的书房，翻翻对方特意陈列的书影音。"/>
-    {last && <a className="read-again" href={'#/read/' + last.revision + '/' + last.id}><small>接着读</small>
-      <b>{last.title}</b><span>第 {last.ordinal + 1} 段 →</span></a>}
-    <Today taste={library.profile?.taste || ''} run={run}/>
-    {library.issues.length > 0 && <section className="past-issues"><h2>编过的专题</h2>{library.issues.map(s =>
-      <a key={s.id} href={'#/issue/' + s.id}>{s.question} <span>翻阅 →</span></a>)}</section>}
+    {(!value||(isLink&&!medium))&&<a className="roam-media" href={isLink?mediaLink(value,'video'):'#/media'}>
+      {isLink?'作为音视频打开':'粘贴音视频链接，提取字幕'}<Glyph name="arrow"/>
+    </a>}
+    {url && <ImportForm key={url} url={url} run={run}/>}</>}
+    <Daily library={library} run={run}/>
   </div>;
 }
 
 function SourceCard({source: s, issue, run}: {source: Link; issue: Issue; run: Run}) {
   const [importing, setImporting] = useState(false);
+  if(!s.paragraph_id && ['视频','音频'].includes(s.kind)){
+    const medium=s.kind==='视频'?'video':'audio';
+    const target=mediaLink(s.url,medium,s.title,issue.id,s.publisher,s.byline);
+    return <article className="source-card program-card">
+      <small>{s.kind}　／　<Byline item={s} medium={medium}/>　·　检索预览</small>
+      <h2><a href={target}>{s.title}</a></h2>
+      <a className="program-open" href={target}><ProgramArt url={s.url} image={s.image_url} caption={s.image_caption} medium={medium}/></a>
+      {s.reason&&<p className="editor-note"><b>入选理由</b>　{s.reason}</p>}
+      <div className="source-actions"><a href={target}>{medium==='video'?'观看视频':'收听节目'} · 双语字幕 →</a><a href={s.url} target="_blank" rel="noreferrer">打开来源 ↗</a></div>
+    </article>;
+  }
   const href = s.revision && s.paragraph_id ? '#/read/' + s.revision + '/' + s.paragraph_id + '?' +
     new URLSearchParams({q:issue.question, issue:issue.id}) : '';
   return <article className="source-card">
-    <small>{[s.kind, s.publisher || sourceName(s.url), s.byline && '原刊署名 · ' + s.byline, s.source_date && '来源日期 · ' + s.source_date].filter(Boolean).join('　/　')}</small>
+    <small>{s.kind||"文章"}　／　<Byline item={s}/>{s.source_date&&"　·　"+s.source_date}</small>
     <h2>{s.title}</h2><PressArt url={s.url} imageUrl={s.image_url} caption={s.image_caption} readHref={href}/>
     {href ? <a className="source-quote" href={href}><small>原刊短摘 · 打开原段 ↗</small><blockquote>{s.quote}</blockquote></a> :
       <div className="source-preview"><small>{s.excerpt ? '搜索预览 · 原刊正文暂不可得' : '仅原刊链接'}</small>{s.excerpt && <p>{s.excerpt}</p>}</div>}
@@ -140,11 +135,13 @@ export function Magazine({id, run}: {id: string; run: Run}) {
   const labels: Record<string,string> = {running:'正在研究', empty:'未找到可核查的来源', paused:'已停止', failed:'研究中断', partial:'部分材料可读', ready:'本期专题'};
   if (!issue && !error) return <p>正在打开专题…</p>;
   const readableCount = issue?.sources.filter(s => s.paragraph_id).length || 0;
-  const stateLabel = issue && (issue.state === 'partial' || issue.state === 'ready') && !readableCount
+  const programCount=issue?.sources.filter(s=>!s.paragraph_id&&['音频','视频'].includes(s.kind)).length||0;
+  const inStudy=new URLSearchParams(location.hash.split('?')[1]).get('from')==='study';
+  const stateLabel = issue && !programCount && (issue.state === 'partial' || issue.state === 'ready') && !readableCount
     ? issue.sources.some(s => s.excerpt) ? '仅有来源预览' : '仅有原刊链接'
     : issue && labels[issue.state];
-  const subset = issue?.sources.filter(s => scope === '全部' || (scope === '已读' ? s.visited : !s.visited)) || [];
-  return <div className="magazine"><a href="#/roam">← 漫游</a>
+  const subset = issue?.sources.filter(s => scope === '全部' || (scope==='文章'?!['视频','音频'].includes(s.kind):scope==='视频'||scope==='音频'?s.kind===scope:scope === '已读' ? s.visited : !s.visited)) || [];
+  return <div className="magazine"><a href={inStudy?'#/study/issues':'#/roam'}>← {inStudy?'往期专题':'漫游'}</a>
     {error && <p role="alert">{error} <button onClick={() => setReload(n => n + 1)}>重试连接</button></p>}
     {issue && <><p className="eyeline">回响专题　/　{stateLabel}</p>
       <h1>{issue.title || issue.question}</h1>
@@ -155,7 +152,7 @@ export function Magazine({id, run}: {id: string; run: Run}) {
       {issue.introduction && <p className="intro"><small>编者导语</small>{issue.introduction}</p>}
       <div className="issue-progress"><span role="status">{issue.state === 'running'
         ? issue.total_sources ? '正在核对原刊' : issue.search_query ? '正在查找与编排材料' : '正在整理检索词'
-        : stateLabel}　·　{readableCount} 篇可读</span>
+        : stateLabel}　·　{readableCount} 篇可读{programCount>0&&` · ${programCount} 则音视频`}</span>
         {issue.state !== 'ready' && <button className="quiet" disabled={pending} onClick={() => {
           setPending(true);
           run(async () => {
@@ -164,7 +161,7 @@ export function Magazine({id, run}: {id: string; run: Run}) {
           });
         }}>{issue.state === 'running' ? '停止研究' : issue.state === 'paused' ? '继续研究' : issue.state === 'partial' ? '继续查找缺少的材料' : '重试这一步'}</button>}</div>
       {issue.error && <p role="alert">{issue.error}</p>}
-      {issue.sources.length > 0 && <div className="source-filter" aria-label="选读范围">{['全部','已读','新材料'].map(s =>
+      {issue.sources.length > 0 && <div className="source-filter" aria-label="选读范围">{(programCount?['全部',...(['文章','视频','音频'].filter(format=>issue.sources.some(s=>format==='文章'?!['视频','音频'].includes(s.kind):s.kind===format)))]:['全部','已读','新材料']).map(s =>
         <button key={s} aria-pressed={scope === s} onClick={() => setScope(s)}>{s}</button>)}</div>}
       {subset.map(s => <SourceCard key={s.url} source={s} issue={issue} run={run}/>)}
       {!subset.length && scope !== '全部' && <p>这个范围还没有材料。<button onClick={() => setScope('全部')}>查看全部</button></p>}

@@ -290,6 +290,11 @@ def chat(body: Chat, request: Request):
     turn = uuid4().hex
     reader_lines = [(body.previous, previous["question"]), (turn, question)] if previous else []
     answer, candidate = generated_reply(raw, hits, reader_lines)
+    return save_reply(body, turn, answer, hits, notes, candidate)
+
+
+def save_reply(body, turn, answer, hits, notes, candidate=None):
+    question = body.question.strip()
     with db.transaction() as conn:
         if body.anchor and any(hit["id"] == body.anchor for hit in hits):
             db.visit(conn, body.anchor, question)

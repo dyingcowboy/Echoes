@@ -1,7 +1,10 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {api,go,sourceName,type Library,type Run} from './data';
-import {SocialPreview} from './socialPreview';
+import {Glyph} from './print';
+import {TalkCompanion} from './talkCompanion';
 import {useTalkVoice} from './talkVoice';
+import {cloudAI} from './preview';
+import {streamReply} from './cloudAI';
 import './talk.css';
 
 type Source = {id:string;revision:string;original:string;title:string;url:string;ordinal:number};
@@ -20,7 +23,7 @@ export function TalkSources({turn}:{turn: Pick<Conversation,'paragraphs'|'candid
     <article key={key}><small>我 · {key==='turn:'+turn.id?'这一轮':'上一轮'}</small><blockquote>{quote}</blockquote>
       {key!=='turn:'+turn.id && <a href={'#/talk?turn='+key.slice(5)}>回到当时的对谈 ↗</a>}</article>)}</div>;
   let back=location.hash.slice(2);
-  if(turn.candidate && back.startsWith('talk') && !new URLSearchParams(location.hash.split('?')[1]).has('moment'))back+='&moment=1';
+  if(turn.candidate && back.startsWith('talk') && !new URLSearchParams(location.hash.split('?')[1]).has('moment'))back+=(back.includes('?')?'&':'?')+'moment=1';
   return <div className="conversation-evidence">{turn.paragraphs.map(p=><article key={p.id}>
     <small>原文依据 · {sourceName(p.url)}</small><blockquote>{turn.candidate?.quotes[p.id] || p.original}</blockquote>
     <a href={'#/read/'+p.revision+'/'+p.id+'?from='+encodeURIComponent(back)}>{p.title} · 第 {p.ordinal+1} 段 ↗</a>
@@ -32,9 +35,11 @@ function Citations({notes}:{notes:Memory[]}){
     <blockquote>{n.body}</blockquote>{n.available===false?<small>原记录已移除</small>:<a href={'#/study/note/'+n.id}>回到同一条思想记录 ↗</a>}</article>)}</>;
 }
 
-function Icon({name}:{name:'phone'|'mic'|'send'|'more'|'stop'}){
+function Icon({name}:{name:'phone'|'hangup'|'mic'|'send'|'more'|'stop'|'sidebar'}){
   const paths={
-    phone:'M6 3l3 4-2 3a14 14 0 0 0 7 7l3-2 4 3c-1 3-3 4-6 3C8 18 3 12 2.8 6.2 2.8 4.3 4 3 6 3Z',
+    phone:'M4.7 3.1a1.7 1.7 0 0 1 2.6.3l2.2 3.7a1.7 1.7 0 0 1-.2 2L8 10.6a15 15 0 0 0 5.4 5.4l1.5-1.3a1.7 1.7 0 0 1 2-.2l3.7 2.2a1.7 1.7 0 0 1 .3 2.6l-1.1 1.1c-1.3 1.3-3.5 1.2-5.6.3A22 22 0 0 1 3.3 9.8c-.9-2.1-1-4.3.3-5.6ZM14 3a8.4 8.4 0 0 1 7 7m-7-3a4.8 4.8 0 0 1 3 3',
+    hangup:'M2 13c0-3 5-5 10-5s10 2 10 5v1a1.6 1.6 0 0 1-1.6 1.6h-3A1.4 1.4 0 0 1 16 14.2V12a14 14 0 0 0-8 0v2.2a1.4 1.4 0 0 1-1.4 1.4h-3A1.6 1.6 0 0 1 2 14Z',
+    sidebar:'M5 4h14a2.5 2.5 0 0 1 2.5 2.5v11A2.5 2.5 0 0 1 19 20H5a2.5 2.5 0 0 1-2.5-2.5v-11A2.5 2.5 0 0 1 5 4ZM9 4v16',
     mic:'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6',
     send:'M12 19V5m-6 6 6-6 6 6',more:'M4 12h1m6.5 0h1m6.5 0h1',stop:'M7 7h10v10H7Z'
   };
@@ -47,6 +52,67 @@ function Messages({item}:{item:Exchange}){
     <div className="partner-line"><img src="/ulysses.png" alt="尤利西斯"/><p>{item.answer}</p></div></>;
 }
 
+function TalkHistory({turns,selected,link,onSelect,onNew}:{
+  turns:Library['turns'];selected:string|null;link:(id:string,moment:boolean)=>string;
+  onSelect:(moment:boolean)=>void;onNew:()=>void;
+}){
+  const drawer=useRef<HTMLDialogElement>(null);
+  const [view,setView]=useState<'talk'|'moments'|null>(null);
+  const moments=view==='moments';
+  const entries=!view?[]:moments?turns.filter(t=>t.has_moment):turns;
+  return <>
+    <button className="history-toggle" type="button" aria-haspopup="dialog" aria-label="打开对谈侧边栏"
+      title="对话记录和尤里卡时刻" onClick={()=>{setView('talk');drawer.current?.showModal();}}><Icon name="sidebar"/></button>
+    <dialog className="talk-drawer" aria-label="对谈侧边栏" ref={drawer}
+      onClose={()=>setView(null)}
+      onClick={e=>{if(e.target===e.currentTarget)drawer.current?.close();}}>
+      <div>
+        <header>
+          <button type="button" onClick={()=>{drawer.current?.close();onNew();}}><Glyph name="pen"/>新对话</button>
+          <button type="button" aria-label="关闭侧边栏" onClick={()=>drawer.current?.close()}><Glyph name="close"/></button>
+        </header>
+        <div className="history-filters" role="group" aria-label="记录类型">
+          <button type="button" aria-pressed={!moments} onClick={()=>setView('talk')}>对话记录</button>
+          <button type="button" aria-pressed={moments} onClick={()=>setView('moments')}>尤里卡时刻</button>
+        </div>
+        <nav key={view} aria-label={moments?'尤里卡记录':'过去的对话'}>
+          {entries.map(t=><a key={t.id} href={link(t.id,moments)} title={t.question}
+            aria-current={selected===t.id?'page':undefined}
+            onClick={e=>{
+              if(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)return;
+              drawer.current?.close();
+              if(e.currentTarget.hash===location.hash){e.preventDefault();onSelect(moments);}
+            }}>
+            <span>{t.question}</span>
+            {moments?<span aria-hidden="true">✦</span>:<Glyph name="next"/>}
+          </a>)}
+          {!entries.length && <p>{moments?'还没有点亮过尤里卡时刻。':'还没有对话记录。'}</p>}
+        </nav>
+      </div>
+    </dialog>
+  </>;
+}
+
+function PartnerPicker(){
+  const picker=useRef<HTMLDialogElement>(null);
+  return <>
+    <h1><button type="button" aria-haspopup="dialog" aria-label="选择对谈角色，当前为尤利西斯"
+      onClick={()=>picker.current?.showModal()}>尤利西斯<Glyph name="next"/></button></h1>
+    <dialog className="print-sheet partner-picker" aria-label="选择对谈角色" ref={picker}
+      onClick={e=>{if(e.target===e.currentTarget)picker.current?.close();}}>
+      <div>
+        <header><h2>选择对谈角色</h2>
+          <button type="button" aria-label="关闭角色选择" onClick={()=>picker.current?.close()}><Glyph name="close"/></button>
+        </header>
+        <button type="button" aria-current="true" onClick={()=>picker.current?.close()}>
+          <img src="/ulysses.png" width="32" alt=""/>尤利西斯<small>我的书房</small><span aria-hidden="true">✓</span>
+        </button>
+        <button type="button" disabled><Glyph name="study"/>其他书房的 AI<small>敬请期待</small></button>
+      </div>
+    </dialog>
+  </>;
+}
+
 export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Run;refresh:()=>Promise<void>;anchor:string;params:URLSearchParams}){
   const [question,setQuestion]=useState(params.get('q') || '');
   const [pending,setPending]=useState(false),[local,setLocal]=useState(false);
@@ -54,12 +120,30 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
   const [turn,setTurn]=useState<Conversation|null>(null);
   const [matches,setMatches]=useState<{paragraphs:Source[];notes:Memory[]}|null>(null);
   const [pendingLine,setPendingLine]=useState(''),[loading,setLoading]=useState(Boolean(params.get('turn')));
+  const [partial,setPartial]=useState('');
   const options=useRef<HTMLDetailsElement>(null),editor=useRef<HTMLTextAreaElement>(null);
   const internalTurn=useRef(''), currentMessage=useRef<HTMLElement>(null);
   const momentSection=useRef<HTMLElement>(null);
   const momentButton=useRef<HTMLButtonElement>(null);
   const previous=params.get('turn'),from=params.get('from');
   const origin=library.visits.find(v=>v.id===anchor);
+  const originPath=origin ? 'read/'+origin.revision+'/'+origin.id : '';
+  const returnPath=from && from.split('?')[0]===originPath ? from :
+    originPath+'?'+new URLSearchParams({q:origin?.questions[0] || '',from:location.hash.slice(2)});
+  // iOS can shrink just the visual viewport when the reader starts typing.
+  useEffect(()=>{
+    const viewport=window.visualViewport, footer=editor.current?.closest<HTMLElement>('.talk-footer');
+    if(!viewport || !footer)return;
+    const update=()=>footer.style.setProperty('--keyboard',
+      (viewport.scale===1 ? Math.max(0,innerHeight-viewport.height-viewport.offsetTop) : 0)+'px');
+    update();
+    viewport.addEventListener('resize',update);
+    viewport.addEventListener('scroll',update);
+    return ()=>{
+      viewport.removeEventListener('resize',update);
+      viewport.removeEventListener('scroll',update);
+    };
+  },[]);
   function turnLink(id:string, moment=false) {
     const target=new URLSearchParams({turn:id});
     if(from)target.set('from',from);
@@ -80,16 +164,28 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
     }finally{if(active)setLoading(false);}});
     return ()=>{active=false;};
   },[previous,anchor,draft,openMoment,from]);
+  function focusMoment(){
+    momentSection.current?.focus({preventScroll:true});
+    momentSection.current?.scrollIntoView({block:'start'});
+  }
   useEffect(()=>{
-    if(revealed && turn?.candidate)momentSection.current?.focus();
-    else if(turn?.earlier.length)currentMessage.current?.scrollIntoView({block:'start'});
+    if(turn?.earlier.length)currentMessage.current?.scrollIntoView({block:'start'});
+  },[turn?.id]);
+  useEffect(()=>{
+    if(revealed && turn?.candidate)focusMoment();
   },[revealed,turn?.id]);
+  function newConversation(){
+    if(location.hash!=='#/talk'){go('talk');return;}
+    voice.end();voice.clearNotice();setLocal(false);setMatches(null);setQuestion('');
+    editor.current?.focus();
+  }
   async function sendMessage(prompt:string, spoken=false){
     if(pending || loading || !prompt || prompt.length>500)return null;
     const sentFrom=location.hash;
-    setPending(true);setPendingLine(prompt);
+    setPending(true);setPendingLine(prompt);setPartial('');
     try{
-      const next=await api<Conversation>('dialogue','POST',{question:prompt,anchor:anchor || null,previous:turn?.id || null});
+      const body={question:prompt,anchor:anchor || null,previous:turn?.id || null};
+      const next=cloudAI ? await streamReply(body,setPartial) : await api<Conversation>('dialogue','POST',body);
       if(location.hash!==sentFrom)return null;
       setTurn(next);internalTurn.current=next.id;setJustArrived(Boolean(next.candidate));setRevealed(false);
       setMatches(null);if(!spoken)setQuestion('');
@@ -116,36 +212,41 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
   }
   return <div className="talk-sheet">
     <header className="partner-header">
-      <div><h1>尤利西斯</h1><p>我的思想伙伴</p></div>
+      <TalkHistory turns={library.turns} selected={previous} link={turnLink} onNew={newConversation}
+        onSelect={moment=>{
+          setRevealed(moment);
+          if(moment)focusMoment();
+          else currentMessage.current?.scrollIntoView({block:'start'});
+        }}/>
+      <PartnerPicker/>
       <div className="partner-controls">
-        <button className="call-button" type="button" aria-label={voice.inCall?'挂断通话':'和尤利西斯语音通话'}
+        <button className={voice.inCall?'call-button hangup':'call-button'} type="button"
+          aria-label={voice.inCall?'挂断通话':'和尤利西斯语音通话'} title={voice.inCall?'挂断通话':'语音通话'}
           disabled={!voice.inCall && (pending || local || loading || voice.phase==='dictating')}
           onClick={()=>voice.inCall?voice.end():voice.start('call')}>
-          <Icon name="phone"/>{voice.inCall?'挂断':'通话'}</button>
-        <details ref={options} className="partner-options" onKeyDown={e=>{
+          <Icon name={voice.inCall?'hangup':'phone'}/></button>
+        <details ref={options} className="partner-options" onBlur={e=>{
+          if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false;
+        }} onKeyDown={e=>{
           if(e.key==='Escape' && options.current){options.current.open=false;options.current.querySelector('summary')?.focus();}
         }}>
           <summary aria-label="更多对谈选项" title="更多对谈选项"><Icon name="more"/></summary>
           <div className="talk-menu">
-            <details><summary>过去的对谈</summary>{library.turns.length?library.turns.map(t=>
-              <a key={t.id} href={turnLink(t.id,t.has_moment)} onClick={()=>{if(options.current)options.current.open=false;}}>{t.question}{t.has_moment?' ✦':''}</a>):<small>聊过的内容会留在这里。</small>}</details>
             <label><input type="checkbox" checked={local} disabled={pending || voice.phase!=='idle'} onChange={e=>{
               setLocal(e.target.checked);setMatches(null);if(options.current)options.current.open=false;editor.current?.focus();
             }}/>只查我的书房</label>
             <a href="#/study/wiki">查阅知识条目 ↗</a>
-            <SocialPreview title="和好友的 AI 对谈" description="敬请期待。以后可以和好友的思想伙伴聊聊。"/>
           </div>
         </details>
       </div>
     </header>
     <div className="talk-stream">
     {origin && <details className="talk-citation" open={!turn || undefined}><summary>从《{origin.title}》聊起</summary><blockquote>{origin.original}</blockquote>
-      <a href={'#/read/'+origin.revision+'/'+origin.id+'?q='+encodeURIComponent(params.get('q') || origin.questions[0] || '')+'&from='+encodeURIComponent(location.hash.slice(2))}>回到原段 ↗</a></details>}
-    {!previous && !origin && !turn && !pendingLine && <div className="partner-welcome">
-      <div className="partner-print"><img src="/reading-vignette.jpg" alt="书灯下，尤利西斯趴在摊开的书旁。"/></div>
-      <div className="partner-greeting"><p>坐一会儿。<br/>今天想聊点什么？</p>
-        {library.turns[0] && <a href={turnLink(library.turns[0].id)} title={library.turns[0].question}>接着上次聊<span>{library.turns[0].question}</span> ↗</a>}
-      </div></div>}
+      <a href={'#/'+returnPath}>回到原段 ↗</a></details>}
+    {!previous && !origin && !turn && !pendingLine && !matches && <div className="partner-welcome">
+      <TalkCompanion listening={voice.phase==='listening' || voice.phase==='dictating'}/>
+      <p className="partner-greeting">今天想聊点什么？</p>
+    </div>}
     {loading && <p role="status">正在翻到那次对谈…</p>}
     {turn?.earlier.map(item=><article className="chat-exchange" key={item.id}><Messages item={item}/>
       <a className="earlier-link" href={turnLink(item.id)}>回看这一轮 ↗</a></article>)}
@@ -154,7 +255,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
         <Citations notes={turn.notes}/><TalkSources turn={{paragraphs:turn.paragraphs,candidate:null}}/></details>}
     </article>}
     {pendingLine && <article className="chat-exchange"><p className="reader-line" aria-label="我">{pendingLine}</p>
-      <div className="partner-line"><img src="/ulysses.png" alt=""/><p role="status">尤利西斯在想…</p></div></article>}
+      <div className="partner-line"><img src="/ulysses.png" alt=""/><p role="status">{partial||'尤利西斯在想…'}</p></div></article>}
     {matches && <section className="recall-results"><h2>从书房找到</h2><Citations notes={matches.notes}/><TalkSources turn={{paragraphs:matches.paragraphs,candidate:null}}/>{!matches.notes.length && !matches.paragraphs.length && <p>还没找到。<a href={'#/roam?q='+encodeURIComponent(question)}>带着问题去漫游 ↗</a></p>}</section>}
     </div>
     <div className="eureka-slot">
@@ -193,6 +294,10 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
             e.preventDefault();submit();
           }}}/>
         <button className="send-button" type="submit" aria-label={local?'在书房查找':'发送消息'} title={local?'在书房查找':'发送消息'}
+          onMouseDown={e=>{
+            // Keep the mobile dock from moving the button before the click lands.
+            if(cloudAI && document.activeElement===editor.current)e.preventDefault();
+          }}
           disabled={pending || loading || voice.phase!=='idle' || !question.trim() || question.length>500}><Icon name="send"/></button>
       </form>
       {question.length>500 && <small>请缩短到 500 字以内再发送。</small>}

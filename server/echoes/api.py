@@ -13,17 +13,22 @@ from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import auth, db, douban, dialogue, editorial, onboarding
+from . import auth, db, douban, dialogue, editorial, onboarding, media, daily
 from .provider import Provider, preview, settings
 from .source import RestrictedSource, public_page, short_excerpt, text_blocks
 
 
 @asynccontextmanager
 async def lifespan(app):
+    if os.getenv("ECHOES_PHASE2") == "1":
+        # Preview instances share one already-migrated database, with no worker or AI keys.
+        yield
+        return
     with db.transaction() as c:
         db.migrate(c)
         dialogue.migrate(c)
-        c.execute("UPDATE jobs SET state='paused',error='服务已重启，可接着编选。' WHERE state='running'")
+        if os.getenv("ECHOES_PARALLEL_PREVIEW")!="1":
+            c.execute("UPDATE jobs SET state='paused',error='服务已重启，可接着编选。' WHERE state='running'")
     app.state.provider=Provider(settings())
     yield
 
@@ -84,7 +89,8 @@ def library():
     with db.transaction() as c:
         return {"visits":db.shelf(c),"notes":dialogue.thoughts(c),"placements":db.rows(c,"""SELECT l.spot,l.paragraph_id,p.revision_id AS revision,p.original
           FROM placements l JOIN paragraphs p ON p.id=l.paragraph_id"""),
-          "issues":db.rows(c,"SELECT e.id,e.question,j.state FROM editions e JOIN jobs j ON j.id=e.id ORDER BY e.created_at DESC"),
+          "media":db.rows(c,"SELECT id,title,url,medium,publisher,byline,saved_at,jsonb_array_length(cues) AS count FROM media_items ORDER BY saved_at DESC"),
+          "issues":db.rows(c,"SELECT e.id,e.question,e.title,j.state FROM editions e JOIN jobs j ON j.id=e.id ORDER BY e.created_at DESC"),
           "turns":db.rows(c,"""SELECT t.id,t.question,EXISTS(
             SELECT 1 FROM connections m WHERE m.turn_id=t.id) AS has_moment
             FROM conversations t ORDER BY t.created_at DESC"""),
@@ -158,11 +164,21 @@ def import_source(body:ImportBody):
     title=selected.get("title")
     synopsis=selected.get("excerpt") or ""
     allow_preview_fetch=True
+    if not selected:
+        with db.transaction() as c:
+            pick=c.execute("""SELECT p.item FROM daily_selections d CROSS JOIN LATERAL jsonb_array_elements(d.picks) p(item)
+                WHERE p.item->>'url'=%s AND p.item->>'medium'='text' ORDER BY d.day DESC LIMIT 1""",(url,)).fetchone()
+        if pick:
+            selected=pick["item"]
+            title=selected.get("original") or title
+    metadata={k:selected.get(k,"") for k in ("publisher","byline")}
     publisher_preview=False
     try:
-        page_title,blocks=public_page(url)
+        page_title,blocks=public_page(url,metadata=metadata)
         title=page_title or title
-        notice="正文已对照公开原刊。" if blocks else "原刊没有提供可识别的正文段落。"
+        if not metadata.get("byline"):
+            metadata["byline"]=editorial.source_byline("\n\n".join(blocks))
+        notice="" if blocks else "原刊没有提供可识别的正文段落。"
     except db.Problem as error:
         blocks=[]
         notice=str(error)
@@ -199,7 +215,7 @@ def import_source(body:ImportBody):
     coverage=("full" if body.keep_full else "preview") if content else "link"
     title=title or "原刊未提供题名 · "+urlsplit(url).hostname
     with db.transaction() as c:
-        rev=db.store_article(c,url,title,content,coverage)
+        rev=db.store_article(c,url,title,content,coverage,metadata)
         c.execute("""INSERT INTO source_previews(revision_id,synopsis,notice) VALUES(%s,%s,%s)
                      ON CONFLICT(revision_id) DO UPDATE SET synopsis=EXCLUDED.synopsis,notice=EXCLUDED.notice""",
                   (rev,synopsis if not content else "",notice))
@@ -313,6 +329,8 @@ def budget():
 class SuppliedArticle(BaseModel):
     url:str=Field(min_length=1,max_length=2500)
     title:str=Field(min_length=1,max_length=360)
+    byline:str=Field(default="",max_length=160)
+    publisher:str=Field(default="",max_length=160)
     text:str=Field(min_length=1,max_length=220000)
 
 
@@ -321,7 +339,8 @@ def supplied(body:SuppliedArticle):
     with db.transaction() as c:
         if not body.title.strip():
             raise db.Problem("请填写原文标题。")
-        return {"revision":db.store_article(c,body.url,body.title.strip(),text_blocks(body.text),"supplied")}
+        return {"revision":db.store_article(c,body.url,body.title.strip(),text_blocks(body.text),"supplied",
+            {"byline":body.byline.strip(),"publisher":body.publisher.strip()})}
 
 
 app.include_router(dialogue.router)
@@ -330,7 +349,9 @@ app.include_router(dialogue.router)
 app.include_router(auth.router)
 app.include_router(douban.router)
 app.include_router(onboarding.router)
+app.include_router(media.router)
+app.include_router(daily.router)
 
-dist=Path(__file__).resolve().parents[2]/"web"/"dist"
+dist=Path(os.getenv("ECHOES_WEB_DIST", Path(__file__).resolve().parents[2]/"web"/"dist"))
 if dist.is_dir():
     app.mount("/",StaticFiles(directory=dist,html=True),name="web")

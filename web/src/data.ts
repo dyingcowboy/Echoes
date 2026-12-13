@@ -1,6 +1,9 @@
+import {isPreview, previewRead, unavailable} from './preview';
+
 export type Paragraph = {id:string; ordinal:number; original:string; translation:string|null; marked:boolean};
-export type Article = {id:string; url:string; title:string; coverage:string; paragraphs:Paragraph[]};
-export type Visit = Paragraph & {revision:string; article_id:string; title:string; url:string; questions:string[]; visited_at:string};
+export type Credit = {url:string; publisher?:string; byline?:string};
+export type Article = Credit & {id:string; url:string; title:string; coverage:string; paragraphs:Paragraph[]};
+export type Visit = Credit & Paragraph & {revision:string; article_id:string; title:string; url:string; questions:string[]; visited_at:string};
 export type Note = {id:string; body:string; paragraph_id:string|null; revision:string|null; title:string|null; turn_id:string|null};
 export type Link = {url:string; title:string; excerpt:string; reason:string; quote:string; revision:string|null;
   paragraph_id:string|null; publisher:string; source_date:string; byline:string; kind:string; visited:boolean; image_url:string; image_caption:string};
@@ -8,8 +11,14 @@ export type Issue = {id:string; title:string; question:string; introduction:stri
   origin:string|null; origin_revision:string|null; previous_question:string; total_sources:number; search_query:string};
 export type Turn = {id:string; question:string; answer:string; paragraphs:{id:string; revision:string; original:string; title:string}[]; notes:{id:string; body:string}[]; saved_note:string|null};
 export type RoomDecor = {light:'sun'|'rain'|'dusk';print:'none'|'cat'|'window';spot:'desk'|'shelf'};
-export type Library = {profile:{taste:string;onboarding_complete:boolean;room_light:RoomDecor['light'];room_print:RoomDecor['print'];print_spot:RoomDecor['spot']}|null; visits:Visit[]; notes:Note[]; issues:{id:string;question:string; state:string}[]; turns:{id:string;question:string;has_moment:boolean}[]; placements:{spot:string;paragraph_id:string;revision:string;original:string}[]};
+export type Medium = 'audio'|'video';
+export type MediaSummary = Credit & {id:string; title:string; medium:Medium; url:string; count:number; saved_at:string};
+export type Library = {media?:MediaSummary[]; profile:{taste:string;onboarding_complete:boolean;room_light:RoomDecor['light'];room_print:RoomDecor['print'];print_spot:RoomDecor['spot']}|null; visits:Visit[]; notes:Note[]; issues:{id:string;question:string; title?:string; state:string}[]; turns:{id:string;question:string;has_moment:boolean}[]; placements:{spot:string;paragraph_id:string;revision:string;original:string}[]};
 export async function api<T>(path:string,method='GET',data?:unknown):Promise<T>{
+  if(isPreview){
+    if(method!=='GET') throw new Error(unavailable);
+    return previewRead(path) as T;
+  }
   const response=await fetch('/api/'+path,{method,headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
   if(!response.ok){
     if(response.status===401 && path!=='session') window.dispatchEvent(new Event('echoes-sign-out'));

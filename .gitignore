@@ -10,3 +10,6 @@ dist/
 .pnpm-store/
 .DS_Store
 releases/*.zip
+.vercel/
+web/dist-preview/
+.neon

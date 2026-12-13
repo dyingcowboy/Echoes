@@ -11,7 +11,12 @@ export function Portrait({ firstVisit, refresh, run }: {
           event.data?.type !== 'echoes-survey-done') return;
       run(async () => {
         await refresh();
-        go(event.data.path === 'study/map' ? 'study/map' : 'roam');
+        const path = event.data.path;
+        if (path === 'talk') {
+          go('talk?q=' + encodeURIComponent('我们初次见面聊到的那件事，我也想听听你的看法。'));
+        } else {
+          go(path === 'study/map' ? 'study/map' : 'roam');
+        }
       });
     }
     window.addEventListener('message', done);

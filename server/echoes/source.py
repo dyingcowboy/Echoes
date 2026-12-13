@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 from http.client import HTTPConnection, HTTPException
 from ipaddress import ip_address
 import codecs
+import json
 import re
 import socket
 import ssl
@@ -228,7 +229,7 @@ def decode_page(raw, mime, declared):
     return raw.decode(charset or "utf-8")
 
 
-def public_page(raw_url, *, include_links=False):
+def public_resource(raw_url, *, accept, mime_types, limit):
     url = db.public_url(raw_url)
     try:
         for _ in range(4):
@@ -250,7 +251,7 @@ def public_page(raw_url, *, include_links=False):
                 if address.query:
                     target += "?" + quote(address.query, safe="/?%:@!$&'()*+,;=-._~")
                 conn.request("GET", target, headers={"User-Agent":"Echoes/0.24 (personal reading tool)",
-                                                      "Accept":"text/html, text/plain;q=0.9"})
+                                                      "Accept":accept})
                 with conn.getresponse() as response:
                     if response.status in (301,302,303,307,308) and response.getheader("Location"):
                         url = db.public_url(urljoin(url, response.getheader("Location")))
@@ -260,24 +261,91 @@ def public_page(raw_url, *, include_links=False):
                     if response.status != 200:
                         raise db.Problem(f"原刊返回 HTTP {response.status}。", 422)
                     mime = response.headers.get_content_type()
-                    if mime not in ("text/html","application/xhtml+xml","text/plain"):
-                        raise db.Problem("原刊未提供可阅读的网页正文。", 422)
-                    raw = response.read(2_000_001)
-                    if len(raw) > 2_000_000:
-                        raise db.Problem("原刊篇幅超出单次导入范围。", 422)
-                    content = decode_page(raw,mime,response.headers.get_content_charset())
+                    if mime not in mime_types:
+                        raise db.Problem("来源文件格式不符。", 422)
+                    raw = response.read(limit+1)
+                    if len(raw) > limit:
+                        raise db.Problem("文件超出单次导入范围。", 422)
+                    return url, mime, raw, response.headers.get_content_charset()
             finally:
                 conn.close()
-            if mime == "text/plain":
-                result = (None, text_blocks(content))
-                return (*result, []) if include_links else result
-            page = ArticleHTML()
-            page.feed(content)
-            page.close()
-            result = page.article()
-            if include_links:
-                return (*result, [(label, urljoin(url, href)) for label, href in page.links])
-            return result
         raise db.Problem("原刊多次跳转，无法确认正文。", 422)
+    except (OSError, HTTPException, UnicodeError, LookupError, ValueError):
+        raise db.Problem("暂时无法直接读取公开原刊。", 502) from None
+
+
+class Credits(HTMLParser):
+    """Only accept named, page-level credits, not people mentioned in the text."""
+    def __init__(self):
+        super().__init__()
+        self.values={}
+        self.ld=False
+
+    def credit(self, key, value):
+        if isinstance(value,list):
+            value="、".join(v for v in (x.get("name") if isinstance(x,dict) else x for x in value) if isinstance(v,str))
+        if isinstance(value,dict):
+            value=value.get("name")
+        if isinstance(value,str) and value.strip() and not value.startswith(("http:","https:","/")):
+            self.values.setdefault(key," ".join(value.split())[:160])
+
+    def handle_starttag(self,tag,attrs):
+        a=dict(attrs)
+        if tag=="script":
+            self.ld=(a.get("type") or "").lower()=="application/ld+json"
+        if tag=="meta":
+            name=(a.get("name") or a.get("property") or a.get("itemprop") or "").lower()
+            if name in ("author","byl","dc.creator","article:author","parsely-author","citation_author"):
+                self.credit("byline",a.get("content"))
+            if name in ("og:site_name","publisher","application-name"):
+                self.credit("publisher",a.get("content"))
+
+    def handle_endtag(self,tag):
+        if tag=="script":
+            self.ld=False
+
+    def handle_data(self,data):
+        if not self.ld:
+            return
+        try:
+            raw=json.loads(data)
+        except (ValueError,RecursionError):
+            return
+        items=raw if isinstance(raw,list) else [raw]
+        for rec in items:
+            if not isinstance(rec,dict):
+                continue
+            if isinstance(rec.get("@graph"),list):
+                items.extend(rec["@graph"])
+            kind=rec.get("@type")
+            if isinstance(kind,str) and (kind.endswith("Article") or kind in ("BlogPosting","VideoObject","AudioObject","PodcastEpisode","Report")):
+                self.credit("byline",rec.get("author") or rec.get("creator") or rec.get("productionCompany"))
+                self.credit("publisher",rec.get("publisher") or rec.get("partOfSeries"))
+
+
+def credits(content):
+    page=Credits()
+    page.feed(content)
+    page.close()
+    return page.values
+
+
+def public_page(raw_url, *, include_links=False, metadata=None):
+    try:
+        url, mime, raw, charset = public_resource(raw_url, accept="text/html, text/plain;q=0.9",
+            mime_types=("text/html","application/xhtml+xml","text/plain"), limit=2_000_000)
+        content = decode_page(raw, mime, charset)
+        if mime == "text/plain":
+            result = (None, text_blocks(content))
+            return (*result, []) if include_links else result
+        if metadata is not None:
+            metadata.update(credits(content))
+        page = ArticleHTML()
+        page.feed(content)
+        page.close()
+        result = page.article()
+        if include_links:
+            return (*result, [(label, urljoin(url, href)) for label, href in page.links])
+        return result
     except (OSError, HTTPException, UnicodeError, LookupError, ValueError):
         raise db.Problem("暂时无法直接读取公开原刊。", 502) from None

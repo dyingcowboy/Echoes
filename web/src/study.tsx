@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
+import {creditText} from './credit';
 import { api, go, sourceName, type Library, type Note, type Run, type Visit } from './data';
 import { TalkSources, type Conversation } from './talk';
 import './study.css';
+import {StudyCollections} from './collections';
 import {StudyScene} from './studyScene';
 
 type Thought = Note & { caption?: string; personal?: string; references?: string[]; saved_at?: string };
@@ -44,7 +46,7 @@ function Search({ library, params }: { library: Library; params: URLSearchParams
       <div><input id="library-query" placeholder="篇名、原句或两个关键词" value={input} onChange={e => setInput(e.target.value)} /><button>查找</button></div>
     </form>
     {words.length > 0 && <div aria-live="polite"><h3>「{query}」的私人记录</h3>
-      {hits.map(v => <article key={v.id}><small>{sourceName(v.url)} · {v.marked ? '已摘录' : '已读'} · {date(v.visited_at)}</small>
+      {hits.map(v => <article key={v.id}><small>{creditText(v)} · {v.marked ? '已摘录' : '已读'} · {date(v.visited_at)}</small>
         <blockquote>{v.original}</blockquote>{v.translation && <p>{v.translation}</p>}<Origin visit={v} />
         {v.questions.map(q => <p key={q}>当时的问题 · {q}</p>)}
         {notes.filter(n => n.paragraph_id === v.id).map(n => <p key={n.id}><ThoughtLink note={n} /></p>)}
@@ -56,7 +58,7 @@ function Search({ library, params }: { library: Library; params: URLSearchParams
 }
 
 function StudyMenu() {
-  return <nav aria-label="阅读档案" className="room-menu"><a href="#/study/map">文化地图</a><a href="#/study/reunion">重逢</a><a href="#/study/settings">公开设置</a></nav>;
+  return <nav aria-label="阅读档案" className="room-menu"><a href="#/study/reunion">重逢</a><a href="#/study/issues">往期专题</a><a href="#/study/media">音视频收藏</a><a href="#/study/map">文化地图</a><a href="#/study/settings">公开设置</a></nav>;
 }
 
 function Collection({ library, run, refresh }: Common) {
@@ -98,7 +100,7 @@ function Collection({ library, run, refresh }: Common) {
 
 function ReunionTabs({ section }: { section: string }) {
   return <><a href="#/study">← 书房首页</a><p className="eyeline">书房　/　阅读档案</p><h1>重逢</h1>
-    <nav className="room-menu" aria-label="重逢视图">{[['reunion','书架'], ['marks','摘录'], ['thoughts','思想']].map(([key,label]) =>
+    <nav className="room-menu" aria-label="重逢视图">{[['reunion','书架'], ['marks','摘录'], ['thoughts','思想'], ['issues','专题'], ['media','影音']].map(([key,label]) =>
       <a key={key} aria-current={section === key ? 'page' : undefined} href={'#/study/' + key}>{label}</a>)}</nav></>;
 }
 
@@ -128,7 +130,7 @@ function Shelf({ library, refresh, run, params }: Common & {params: URLSearchPar
     </div>}
     {!visible.length && <p>{books.length ? '没有符合筛选的文章。' : '书架等待第一篇阅读。'} <a href={books.length?'#/study/reunion':'#/roam'}>{books.length?'清空筛选':'去漫游'}</a></p>}
     {visible.map(({visits}) => {const recent = visits[0]; return <details className="shelf-book" key={recent.article_id}>
-      <summary><small>{sourceName(recent.url)} · {date(recent.visited_at)}</small><strong>{recent.title}</strong>
+      <summary><small>{creditText(recent)} · {date(recent.visited_at)}</small><strong>{recent.title}</strong>
         <span>上次读到第 {recent.ordinal+1} 段 · {visits.length} 段足迹 · {visits.filter(v=>v.marked).length} 处摘录</span></summary>
       <p><a href={readUrl(recent)}>接着读第 {recent.ordinal+1} 段 →</a></p>
       {visits.map(v=><article key={v.id}><small>{v.marked?'已摘录':'已读'} · 第 {v.ordinal+1} 段</small><blockquote>{textOf(v)}</blockquote><Origin visit={v}/>
@@ -182,7 +184,7 @@ function Wiki({run,record}:Common & {record:string}) {
     return <><a href="#/study/map">← 文化地图</a><p className="eyeline">书房　/　知识条目</p><h1>知识条目</h1>
       <label>查找条目<input type="search" placeholder="篇名或出处" value={search} onChange={e=>setSearch(e.target.value)}/></label>
       <h2>来自阅读的材料知识</h2>{!entries?<p>正在整理条目…</p>:!visible?.length&&<p>{search?'没有匹配的条目。':'这里还没有可查阅的条目。'}</p>}
-      {visible?.map(v=><p key={v.article_id}><a href={'#/study/wiki/'+v.article_id}>{v.title}</a> <small>· {sourceName(v.url)}</small></p>)}</>;
+      {visible?.map(v=><p key={v.article_id}><a href={'#/study/wiki/'+v.article_id}>{v.title}</a> <small>· {creditText(v)}</small></p>)}</>;
   }
   if(!page)return <p>正在打开条目…</p>;
   const latest=page.changes[0],withdrawn=latest?.withdrawn;
@@ -214,10 +216,18 @@ export function Study(props:StudyProps) {
   else if(section==='settings') content=<><a href="#/study">← 书房首页</a><p className="eyeline">书房　/　私人空间</p><h1>公开设置</h1><p>书房仅自己可见。个人试用版没有对外开放访问。</p><a href="#/study/room">查看我的私人陈列 →</a><p><button onClick={()=>run(async()=>{
     await api('session','DELETE');window.dispatchEvent(new Event('echoes-sign-out'));
   })}>退出登录</button></p></>;
+  else if(section==='issues'||section==='media') content=<><ReunionTabs section={section}/><StudyCollections library={library} section={section}/></>;
   else if(['reunion','marks','thoughts'].includes(section)) content=<><ReunionTabs section={section}/>
     {section==='reunion'?<Shelf library={library} run={run} refresh={refresh} params={params}/>:
-     section==='marks'?<><p>点一条摘录，回到当时读到的那一段。</p>{!library.visits.some(v=>v.marked)&&<p>阅读时点「摘录这段」，就能把它留在这里。</p>}
-       {library.visits.filter(v=>v.marked).map(v=><article className="archive-entry" key={v.id}><small>{sourceName(v.url)}</small><blockquote>{textOf(v)}</blockquote><Origin visit={v}/></article>)}</>:
+     section==='marks'?<><p>点一条摘录，回到当时读到的那一段。</p>{!library.visits.some(v=>v.marked)&&<p>阅读时点「摘录」，就能把它留在这里。</p>}
+       {library.visits.filter(v=>v.marked).map(v=><article className="archive-entry" key={v.id}>
+         <a href={readUrl(v)} className="mark-link">
+         <small>{creditText(v)} · 第 {v.ordinal+1} 段 · {date(v.visited_at)} 读过</small>
+         <blockquote className={/[a-z]/i.test(v.original) && !/\p{Script=Han}/u.test(v.original)?'latin-quote':undefined}>{v.original}</blockquote>
+         {v.translation && <p className="translation"><small>AI 译文　</small>{v.translation}</p>}
+         <span>{v.title} · 回到原段 ↗</span>
+         </a>
+       </article>)}</>:
      <><p>自己写下的文字，和想留住的尤里卡时刻。</p><a className="study-button" href="#/study/note/new">写点什么</a>
        {notes.map(n=><article className="archive-entry" key={n.id}><small>{n.turn_id?'尤利西斯 · 尤里卡时刻':'我 · 读者手记'}{n.saved_at?' · '+date(n.saved_at):''}</small><p><ThoughtLink note={n}/></p></article>)}</>}
     </>;

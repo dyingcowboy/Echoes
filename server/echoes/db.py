@@ -54,8 +54,15 @@ def transaction():
     dsn = os.getenv("DATABASE_URL")
     if not dsn:
         raise Problem("后台尚未配置 PostgreSQL 连接。", 503)
-    with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=5) as connection:
-        yield connection
+    if os.getenv("ECHOES_PHASE2") == "1":
+        try:
+            with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=15, prepare_threshold=None) as connection:
+                yield connection
+        except psycopg.OperationalError:
+            raise Problem("测试书房暂时无法连接，请稍后重试。", 503) from None
+    else:
+        with psycopg.connect(dsn, row_factory=dict_row, connect_timeout=5) as connection:
+            yield connection
 
 
 def migrate(connection):
@@ -76,13 +83,17 @@ def rows(conn, sql, args=()):
     return [dict(r) for r in conn.execute(sql, args).fetchall()]
 
 
-def store_article(conn, url, title, paragraphs, coverage):
+def store_article(conn, url, title, paragraphs, coverage, metadata=None):
     url = public_url(url)
     if not paragraphs and coverage != "link":
         raise Problem("未取得可核对的正文。", 422)
     article = stable_id(url)
     rev = stable_id(article, coverage, paragraphs)
-    conn.execute("INSERT INTO articles VALUES(%s,%s) ON CONFLICT DO NOTHING", (article,url))
+    credit=metadata or {}
+    conn.execute("""INSERT INTO articles(id,url,publisher,byline) VALUES(%s,%s,%s,%s)
+        ON CONFLICT(id) DO UPDATE SET publisher=COALESCE(NULLIF(EXCLUDED.publisher,''),articles.publisher),
+        byline=COALESCE(NULLIF(EXCLUDED.byline,''),articles.byline)""",
+        (article,url,credit.get("publisher") or "",credit.get("byline") or ""))
     inserted = conn.execute("INSERT INTO revisions VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id",
                             (rev,article,title,coverage,now())).fetchone()
     if inserted:
@@ -93,7 +104,7 @@ def store_article(conn, url, title, paragraphs, coverage):
 
 
 def read_article(conn, revision):
-    article = one(conn, """SELECT r.*,a.url,s.synopsis,s.notice FROM revisions r
+    article = one(conn, """SELECT r.*,a.url,a.publisher,a.byline,s.synopsis,s.notice FROM revisions r
         JOIN articles a ON a.id=r.article_id LEFT JOIN source_previews s ON s.revision_id=r.id
         WHERE r.id=%s""",(revision,))
     article["paragraphs"] = rows(conn, """SELECT p.*, (m.paragraph_id IS NOT NULL) AS marked
@@ -126,7 +137,7 @@ def mark(conn, paragraph, enabled):
 
 def shelf(conn):
     hits=rows(conn,"""SELECT v.visited_at,p.id,p.ordinal,p.original,p.translation,r.id AS revision,
-        a.id AS article_id,r.title,a.url,(m.paragraph_id IS NOT NULL) AS marked
+        a.id AS article_id,r.title,a.url,a.publisher,a.byline,(m.paragraph_id IS NOT NULL) AS marked
         FROM visits v JOIN paragraphs p ON p.id=v.paragraph_id JOIN revisions r ON r.id=p.revision_id
         JOIN articles a ON a.id=r.article_id LEFT JOIN marks m ON m.paragraph_id=p.id ORDER BY v.visited_at DESC""")
     by_id={hit["id"]:hit for hit in hits}

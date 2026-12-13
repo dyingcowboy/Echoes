@@ -1,6 +1,6 @@
 // Finishing the conversation saves the card. Leaving a draft never republishes an old card.
 async function go(destination) {
-  const path = destination === 'wiki' ? 'study/map' : 'roam';
+  const path = destination === 'wiki' ? 'study/map' : destination === 'talk' ? 'talk' : 'roam';
   if (view.welcome21 && view.stage !== 'result') {
     try {
       const response=await fetch('/api/profile/skip',{method:'POST'});

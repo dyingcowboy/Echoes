@@ -1,0 +1,4 @@
+[mcp_servers.Neon]
+default_tools_approval_mode = "writes"
+type = "http"
+url = "https://mcp.neon.tech/mcp?readonly=true&projectId=rapid-bonus-27218679"

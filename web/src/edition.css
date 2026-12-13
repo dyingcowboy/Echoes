@@ -1,0 +1,129 @@
+/* Shared print furniture. Reading uses its own controls in the same bottom inset. */
+html {scroll-padding-block: 64px calc(var(--dock) + 16px)}
+html:has(.reader-page,.roam-page,.study-archive,.magazine) {scrollbar-gutter:stable}
+html:has(dialog[open]) {overflow:hidden}
+.book-login :is(input,select) {font-size:16px}
+.study-archive form textarea {width:100%}
+.study-archive .shelf-book summary {list-style:none;position:relative;padding-right:26px}
+.study-archive .shelf-book summary::-webkit-details-marker {display:none}
+.study-archive .shelf-book summary:after {content:"+";position:absolute;right:2px;top:4px;font:22px var(--latin)}
+.study-archive .shelf-book[open] summary:after {content:"−"}
+.study-archive .shelf-book summary strong {font:700 21px/1.4 var(--serif)}
+.study-archive .shelf-book summary small {color:var(--rust)}
+.study-archive :is(.study-button,button) {min-height:44px;display:inline-flex;align-items:center}
+.study-archive .archive-entry .mark-link {display:block;touch-action:manipulation}
+.study-archive .archive-entry .mark-link blockquote {color:var(--ink)}
+.glyph {display:block;flex:none}
+.masthead {height:var(--head);padding-top:var(--top);display:flex;align-items:center;gap:9px;
+  position:relative;border-bottom:2px solid var(--ink)}
+.masthead a {text-decoration:none;color:var(--ink)}
+.masthead button {display:inline-flex;justify-content:center;align-items:center;border:0;min-width:44px;min-height:44px;padding:0}
+.masthead .brand {display:inline-flex;align-items:baseline;gap:.25em;white-space:nowrap;
+  font:900 clamp(24px,7.2vw,31px)/1.5 var(--serif);position:absolute;left:50%;transform:translateX(-50%)}
+.brand i {font:italic 600 1.05em/1 var(--latin);letter-spacing:-.03em}
+.cat-link,.cat-stamp {display:grid;place-items:center;width:44px;height:44px;margin-left:-7px}
+.cat-link img,.cat-stamp {width:36px;height:auto;mix-blend-mode:multiply}
+.print-menu {margin-left:auto;margin-right:-9px}
+.masthead nav,.reader-actions {display:flex;align-items:center;justify-content:space-around;z-index:6;
+  position:fixed;inset:auto 0 0;padding:4px var(--edge) calc(4px + var(--safe));background:var(--paper)}
+.masthead nav:before,.reader-actions:before {content:"";position:absolute;inset:0 var(--edge) auto;border-top:1px solid var(--ink)}
+.masthead nav a,.reader-actions :is(button,a) {display:flex;align-items:center;flex:1;flex-direction:column;
+  gap:3px;justify-content:center;min-height:55px;letter-spacing:.05em;font:600 13px/1.4 var(--serif);padding:0;
+  color:var(--ink);text-decoration:none;border:0}
+.masthead nav a[aria-current],.reader-actions button[aria-pressed=true] {color:var(--rust);background:none}
+.masthead nav a[aria-current] .glyph {stroke-width:1.9}
+.masthead nav a:hover,.reader-actions :is(a,button):hover,.masthead .brand:hover {color:var(--rust)}
+.print-sheet {color:var(--ink);background:var(--paper);padding:0;border:none;width:min(100%,490px);max-width:100%;
+  max-height:85dvh;margin:auto auto 0;overscroll-behavior:contain;text-align:left}
+.print-sheet::backdrop {background:rgb(18 23 26 / .4)}
+.print-sheet>div {padding:6px clamp(18px,5vw,30px) calc(20px + var(--safe));border-top:2px solid}
+.print-sheet header {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid;min-height:62px}
+.print-sheet header button {padding:0 8px;min-height:44px;border:0}
+.print-sheet h2 {font:800 26px/1.4 var(--serif);margin:0}
+.print-sheet i {font:italic 19px/1 var(--latin);color:var(--rust)}
+.print-sheet>div>a {display:flex;align-items:center;gap:17px;padding:13px 0;border-bottom:1px solid var(--line);font:700 20px/1.4 var(--serif)}
+.print-sheet>div>a:hover {color:var(--rust)}
+.print-sheet span {flex:1}
+.print-sheet small {display:block;font:13px/1.5 system-ui,sans-serif;margin-top:3px}
+@media(min-width:700px){.print-sheet {margin:auto}}
+@media(min-width:900px) {
+  .masthead .brand {position:static;transform:none}
+  .masthead nav {position:absolute;bottom:auto;left:50%;right:auto;transform:translateX(-50%);padding:0;gap:38px}
+  .masthead nav a {font-size:18px;flex:none;min-width:44px}
+  .masthead nav:before,.masthead nav svg {display:none}
+  .masthead nav a[aria-current] {box-shadow:inset 0 -2px var(--rust)}
+  .reader-actions {max-width:920px;margin:auto}
+  .reader-actions:before {inset-inline:0}
+  .reader-actions :is(button,a) {flex-direction:row;gap:9px;font-size:15px}
+}
+
+/* The bookplate opens directly into the furnished room. Keep desktop and mobile hotspots in the existing artwork's coordinate system. */
+.journal main.page:has(.room-stage) {padding:0}
+.journal .room-stage {height:calc(100dvh - var(--head) - var(--dock))}
+.room-stage .room-sign {bottom:20px}
+.room-stage .room-toolbar button,.room-stage .room-sign button {min-height:44px}
+.room-stage .room-panel {border-radius:3px;background:var(--paper);color:var(--ink)}
+.room-panel .room-menu {display:grid;gap:0;border-bottom:1px solid var(--line)}
+.room-panel .room-menu a {display:flex;align-items:baseline;gap:12px;padding:11px 0;font:700 18px/1.4 var(--serif);
+  border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
+.room-panel .room-menu a:before {counter-increment:entry;content:counter(entry,decimal-leading-zero);color:var(--rust);font:italic 16px var(--latin)}
+.room-panel .room-menu {counter-reset:entry}
+.room-panel .room-menu a:after {content:"→";margin-left:auto}
+.room-panel .room-menu a:last-child {border:0}
+.room-panel .private-search {border-top:0;margin-top:8px}
+.study-archive .room-menu {display:flex;align-items:center;gap:24px;border-block:1px solid var(--ink);margin-bottom:20px}
+.study-archive .room-menu a {color:var(--ink);padding:0;display:flex;align-items:center;min-height:48px;text-decoration:none}
+.study-archive .room-menu a[aria-current] {background:none;color:var(--rust);box-shadow:inset 0 -2px var(--rust)}
+.study-archive .eyeline {color:var(--rust);font-size:14px;letter-spacing:.07em}
+.study-archive .archive-entry {padding:20px 0 6px}
+.archive-entry blockquote {font:20px/1.8 var(--serif);border:none;padding:0;margin:.55em 0}
+.archive-entry blockquote.latin-quote {font:italic 22px/1.55 var(--latin)}
+.archive-entry .translation {font:18px/1.7 var(--serif);text-decoration:underline;text-decoration-color:#c49655;text-underline-offset:.25em}
+.archive-entry a {font:16px/1.6 var(--serif);text-decoration:none}
+.study-archive .shelf-filters {margin-block:15px 18px}
+.study-archive .shelf-filters select {min-height:44px;font-size:16px}
+.study-archive .shelf-filters {gap:8px}
+@media(max-width:370px){.study-archive .shelf-filters {display:grid;grid-template-columns:1fr 1fr}
+  .study-archive .shelf-filters label:last-child {grid-column:span 2}}
+.study-pages a:hover {color:var(--rust)}
+.journal main.page:has(.talk-sheet) {margin:12px auto 0;padding-bottom:var(--dock)}
+.talk-sheet .talk-footer {bottom:var(--dock);padding:8px 0 12px}
+.talk-sheet .message-box .send-button:not(:disabled) {background:var(--ink)}
+.talk-sheet .talk-stream {scroll-padding-bottom:100px}
+.talk-sheet .talk-citation {margin:10px 0}
+.talk-sheet .talk-citation blockquote {font:17px/1.65 var(--serif)}
+.talk-sheet .talk-citation a {display:inline-flex;align-items:center;min-height:44px}
+.talk-sheet .partner-controls :is(button,summary) {min-width:44px;min-height:44px}
+.talk-sheet .talk-citation summary {cursor:pointer;min-height:44px;align-content:center}
+.talk-sheet .talk-citation blockquote {margin-left:0}
+.talk-sheet .partner-line p {font:18px/1.8 var(--serif)}
+.talk-sheet .talk-menu {z-index:8;border-radius:3px}
+.talk-sheet .moment {scroll-margin-block:calc(64px + var(--top)) calc(110px + var(--dock))}
+@media(max-width:899px){
+  .journal:has(.message-box textarea:focus) {--dock:0px}
+  .journal:has(.message-box textarea:focus) .masthead nav {display:none}
+  .journal .talk-sheet .talk-footer:focus-within {bottom:var(--keyboard,0px)}
+  .talk-sheet .eureka-slot {margin:.5rem 0 .25rem}
+}
+@media(max-width:380px){
+  .study-archive .room-menu {gap:16px}
+}
+@media (max-height:700px) {
+  .talk-sheet .eureka-slot {margin-block:0}
+}
+
+.study-collection h2 {font:700 26px var(--serif)}
+.study-collection h2 small {font:italic 20px var(--latin);margin-left:6px}
+.study-collection input[type=search] {width:100%;background:none;border:0;border-radius:0;border-bottom:1px solid var(--ink);padding:10px 0;font-size:16px}
+.study-collection a {display:flex;gap:20px;justify-content:space-between;align-items:center;padding:18px 0;color:inherit;text-decoration:none;border-bottom:1px solid var(--line)}
+.study-collection a>span {display:grid;gap:4px;min-width:0}
+.study-collection a small,.study-collection a:hover,.study-collection .collection-start {color:var(--rust)}
+.study-collection a strong {font:700 21px/1.4 var(--serif)}
+.study-collection a span span {color:var(--soft);font-size:14px}
+.study-collection .glyph {flex:none}
+.study-collection .collection-start {border:0;justify-content:flex-start}
+@media(max-width:500px){
+  .study-archive .room-menu[aria-label="重逢视图"] {gap:4px;justify-content:space-between}
+  .study-archive .room-menu[aria-label="重逢视图"] a {justify-content:center;min-width:44px}
+}
+

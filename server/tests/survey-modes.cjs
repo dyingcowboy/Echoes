@@ -10,12 +10,16 @@ const marks = [{title:'一部想看的电影', medium:'movie', status:'想看'}]
 
 async function journey({fromShelf, startWithWords, switchAt}) {
   const old = fromShelf ? {source:'douban', title:'旧名片', entries:marks} : null;
-  const submissions = [];
+  const submissions = [], followUps = [];
   const html = template.replace('__READER_CARDS__', JSON.stringify({portrait:old,portraitHistory18:[]}));
   const dom = new JSDOM(html, {url:'https://echoes.test/initial-visit.html?start=onboarding',
     runScripts:'dangerously', pretendToBeVisual:true, beforeParse(win) {
       win.scrollTo = win.HTMLElement.prototype.scrollIntoView = () => {};
       win.fetch = async (path, request) => {
+        if (path === '/api/onboarding/follow-up') {
+          followUps.push(JSON.parse(request.body));
+          return {ok:true,json:async()=>({question:'第二遍你会先留意什么？',choices:['声音','表情','停顿']})};
+        }
         assert.equal(path, '/api/onboarding/finish');
         submissions.push(JSON.parse(request.body));
         return {ok:true, json:async () => ({source:'conversation', trait:'form', title:'形式玩家', greeting:'下次见。'})};
@@ -66,6 +70,11 @@ async function journey({fromShelf, startWithWords, switchAt}) {
       find('input[name=choice]').click();
     }
     submit();
+    await nextTurn();
+    if (startWithWords) {
+      assert.equal(find('.intro-chat h1').textContent, '第二遍你会先留意什么？');
+      assert.equal(followUps[0].reply.text, text);
+    }
     if (switchAt===2) {
       find('textarea').value = extra;
       visit('choices');
@@ -80,6 +89,7 @@ async function journey({fromShelf, startWithWords, switchAt}) {
     else find('textarea').value = extra;
     submit();
     await nextTurn();
+    assert.equal(followUps.length, startWithWords?1:0);
     assert.equal(submissions.length, 1);
     const output = submissions[0];
     assert.equal(output.route, fromShelf ? 'douban' : 'cards');
@@ -93,7 +103,157 @@ async function journey({fromShelf, startWithWords, switchAt}) {
   } finally {dom.window.close();}
 }
 
+
+// Exercise the live template, without contacting a real reader's account.
+async function trial(handler, run) {
+  const calls=[];
+  const html=template.replace('__READER_CARDS__',JSON.stringify({portrait:null,portraitHistory18:[]}));
+  const dom=new JSDOM(html,{url:'https://echoes.test/initial-visit.html?start=onboarding',runScripts:'dangerously',
+    pretendToBeVisual:true,beforeParse(win){
+      win.scrollTo=win.HTMLElement.prototype.scrollIntoView=()=>{};
+      win.fetch=async(path,request)=>{
+        const body=request.body?JSON.parse(request.body):null;
+        calls.push({path,body});
+        const value=await handler(path,body);
+        return {ok:!value.detail,json:async()=>value};
+      };
+    }});
+  const doc=dom.window.document;
+  const get=selector=>{
+    const node=doc.querySelector(selector);
+    assert.ok(node,selector);
+    return node;
+  };
+  const click=key=>get('[data-visit="'+key+'"]').click();
+  const submit=()=>get('.chat-reply').requestSubmit();
+  const type=text=>{
+    const field=get('textarea');
+    field.value=text;
+    field.dispatchEvent(new dom.window.Event('input',{bubbles:true}));
+  };
+  const title=name=>{
+    get('.own-title input').value=name;
+    get('.own-title').requestSubmit();
+  };
+  try {await run({doc,get,click,submit,type,title,calls});} finally {dom.window.close();}
+}
+
+const sampleCard=conversation=>({title:'余韵收藏家',trait:'echo',greeting:'那场雨，我先替你留着。',conversation});
+async function personalVisits() {
+  await trial(async()=>{throw new Error('catalogue selection must be local');},async({doc,calls})=>{
+    const win=doc.defaultView;
+    const catalogue=win.eval('Object.entries(starterWorks).map(([starter,work])=>({starter,work:work.title}))');
+    assert.equal(catalogue.length,85);
+    for (const chat of catalogue) {
+      const first=win.openingQuestion(chat);
+      assert.ok(first.question.includes(chat.work));
+      assert.ok(first.choices.length>=3);
+      for(const choice of first.choices) {
+        const follow=win.localQuestion({...chat,replies:[{choice,text:''}]});
+        assert.ok(follow.question.endsWith('？'));
+        assert.equal(new Set(follow.choices).size,3);
+      }
+    }
+    assert.equal(calls.length,0);
+  });
+  let attempts=0;
+  await trial(async(path,body)=>{
+    if (path.endsWith('follow-up')) return {question:'雨停的时候，你觉得哪里变了？',choices:['声音','街道','心情']};
+    return ++attempts===1 ? {detail:'请再试一次'} : sampleCard(body);
+  },async({doc,get,click,submit,type,title,calls})=>{
+    click('words');
+    title('《醉乡民谣》');
+    assert.match(get('h1').textContent,/《醉乡民谣》/);
+    type('那场雨让我想起故乡。');
+    click('back');
+    assert.equal(get('.own-title input').value,'《醉乡民谣》');
+    title('醉乡民谣');
+    assert.equal(get('textarea').value,'那场雨让我想起故乡。');
+    submit(); await nextTurn();
+    assert.match(get('h1').textContent,/雨停/);
+    assert.equal(calls[0].body.work,'醉乡民谣');
+    assert.equal(calls[0].body.reply.text,'那场雨让我想起故乡。');
+    type('不是故乡，是我曾住过的街。');
+    assert.ok(get('[data-visit=finishEarly]').hidden);
+    click('rephrase');
+    assert.equal(get('textarea').value,'');
+    type('另一句草稿');
+    click('rephrase');
+    assert.match(get('textarea').value,/住过的街/);
+    click('choices');
+    get('input[name=choice]').click();
+    click('words');
+    click('remove');
+    assert.equal(doc.querySelector('.kept-reply'),null);
+    assert.match(get('textarea').value,/住过的街/);
+    submit(); submit(); await nextTurn();
+    assert.match(get('.shelf-status').textContent,/再试/);
+    assert.equal(attempts,1);
+    assert.match(get('textarea').value,/住过的街/);
+    submit(); await nextTurn();
+    assert.equal(calls.length,3);
+    assert.deepEqual(calls[1].body,calls[2].body);
+    assert.equal(calls[2].body.replies[1].choice,'');
+    assert.equal(calls[2].body.route,'manual');
+    assert.ok(get('.visit-afterword').hidden);
+    click('flip');
+    assert.equal(get('.visit-afterword').hidden,false);
+    assert.match(get('.visit-record').textContent,/住过的街/);
+    assert.doesNotMatch(get('.visit-record').textContent,/另一句草稿/);
+    click('share');
+    assert.doesNotMatch(get('main').textContent,/故乡|街|那场雨/);
+    click('returnCard'); click('flip');
+    assert.equal(get('.culture-flip').dataset.face,'back');
+    assert.match(get('.cat-letter').textContent,/那场雨/);
+  });
+  await trial(async(path,body)=>path.endsWith('douban')?{entries:[
+    {medium:'book',title:'同名',status:'想读'},{medium:'movie',title:'同名',status:'看过'},
+    {medium:'music',title:'其他作品',status:'听过'}]}:sampleCard(body),
+    async({get,click,calls,submit})=>{
+      click('choices');
+      get('.shelf-import input').value='reader';
+      get('.shelf-import').requestSubmit(); await nextTurn();
+      get('[data-work="0"]').click();
+      assert.match(get('h1').textContent,/想读/);
+      get('input[name=choice]').click();
+      click('back');
+      get('[data-work="1"]').click();
+      assert.match(get('h1').textContent,/哪一幕/);
+      assert.equal(get('input[name=choice]').checked,false);
+      get('input[name=choice]').click();
+      submit();
+      assert.match(get('h1').textContent,/放慢/);
+      click('finishEarly'); await nextTurn();
+      assert.equal(calls.length,2);
+      assert.deepEqual(calls[1].body.marks,[{title:'同名',status:'看过'}]);
+      assert.equal(calls[1].body.replies.length,1);
+    });
+  let release;
+  await trial(async(path,body)=>{
+    if (path.endsWith('finish')) return sampleCard(body);
+    if (body.reply.text.includes('预告')) return new Promise(resolve=>{release=resolve;});
+    throw new TypeError('offline');
+  },async({get,click,calls,submit,type,title})=>{
+    click('words');title('<img onerror=alert(1)>');
+    assert.equal(get('h1').querySelector('img'),null);
+    type('我又看了一遍预告。');submit(); click('local');
+    assert.match(get('h1').textContent,/再看预告/);
+    type('旧答案');
+    release({question:'过期追问？',choices:['甲','乙','丙']});await nextTurn();
+    assert.equal(get('textarea').value,'旧答案');
+    click('back');type('我笑过以后有点不好意思。');submit();await nextTurn();
+    assert.match(get('h1').textContent,/不好意思/);
+    assert.equal(get('textarea').value,'');
+    click('back'); click('finishEarly'); await nextTurn();
+    assert.equal(calls[2].body.replies.length,1);
+    assert.match(calls[2].body.replies[0].text,/不好意思/);
+    assert.equal(get('.culture-flip').dataset.face,'sealed');
+  });
+  console.log('Passed adaptive prompts, revised answers, early finish, private card, fallback, late response, selected mark and retry.');
+}
+
 (async () => {
+  await personalVisits();
   for (const fromShelf of [true,false]) await journey({fromShelf, startWithWords:false});
   for (const switchAt of [0,1,2]) await journey({fromShelf:true, startWithWords:true, switchAt});
   console.log('Passed choice-only and written submissions, both work sources, in-place switches, back and reveal.');

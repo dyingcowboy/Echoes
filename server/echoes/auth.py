@@ -31,11 +31,12 @@ def verifies(username, password):
     path = Path(os.getenv("ECHOES_READER_AUTH", Path.home() / ".config/echoes/mobile/reader.htpasswd"))
     try:
         # The Mac uses htpasswd; the cloud secret contains Caddy's space-separated entry.
-        name, digest = path.read_bytes().strip().replace(b":", b" ", 1).split()
+        entry = os.environ["ECHOES_TEST_READER"].encode() if os.getenv("ECHOES_PHASE2") == "1" else path.read_bytes()
+        name, digest = entry.strip().replace(b":", b" ", 1).split()
         value = password.encode()
         return (len(value) <= 72 and bcrypt.checkpw(value, digest)
                 and hmac.compare_digest(username.encode(), name))
-    except (OSError, ValueError):
+    except (OSError, ValueError, KeyError):
         raise db.Problem("私人书房的登录配置暂不可用。", 503) from None
 
 
