@@ -2,6 +2,8 @@
 
 ## Git 分支预览
 
+**日常入口**　[自动检查](https://github.com/dyingcowboy/Echoes/actions/workflows/ci.yml) → [发布邀请版](https://github.com/dyingcowboy/Echoes/actions/workflows/preview.yml) → [固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/)。使用 [GitHub Actions 发布流程](phase4/README.md#github-actions-发布)。下方历史单人版脚本仅供复查。
+
 2026-12-14 · [当前邀请制版本](phase4/README.md) · [固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/) · [初访问卷](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/#/welcome)。多人版复测使用第四阶段的构建脚本。邀请版由 `codex/cloud-editions` 的 `1e277f3` 构建，132 个文件与部署提交 `de65c84` 一致。[不可变 Preview](https://echoes-oyww2fvmc-echoes23.vercel.app/) 已通过固定入口的检索成刊、上架、续读、手记和隔离复测，未发布 Production。
 
 | 交付目标 | 生效的配置 | 验收依据 |

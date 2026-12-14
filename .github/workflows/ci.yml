@@ -49,6 +49,7 @@ jobs:
         run: |
           bash deploy/phase4/test.sh "$RUNNER_TEMP/preview"
           python deploy/phase4/package.py "$RUNNER_TEMP/preview"
+          python -IB server/tests/preview_delivery.py "$RUNNER_TEMP/preview"
       - name: Retain only the tested main package
         if: matrix.target == 'preview' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

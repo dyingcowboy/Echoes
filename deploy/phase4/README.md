@@ -24,17 +24,29 @@
 - 手记、收藏、对谈和问卷属于各自的书房。浏览器字号、阅读模式和段落位置仍是本机偏好。同一浏览器的标签页共用登录状态。不同人请用不同浏览器配置文件或设备。
 - 本次仅更新专用 Preview 分支，保留既有 Preview，未修改 DNS、Production、数据库连接或模型密钥。回退到第三阶段单人版时受邀人将无法登录。代码回退不会清除他们的数据。
 
+## GitHub Actions 发布
+
+1. 在获准公开的源码分支上提交并推送，经 [Echoes CI](../../.github/workflows/ci.yml) 两项检查通过后按授权合入 `main`。测试使用临时 PG17、Chrome 和模拟上游。主线的邀请版包保留 7 天，PR 和功能分支不上传可发布包。
+2. 等待 `main` 的两项检查成功。更新云端时执行 `gh workflow run preview.yml --ref main`，或在 [Actions](https://github.com/dyingcowboy/Echoes/actions/workflows/preview.yml) 选择 `main` 运行。只看差异时加 `-f dry_run=true`。包过期时先用 `gh workflow run ci.yml --ref main` 重跑检查。
+3. [发布工作流](../../.github/workflows/preview.yml) 只使用当前仓库、主线和精确源码提交匹配的成功运行。验证归档摘要和文件清单，在独立索引中生成树。检测到分支变化就停止，内容相同跳过推送。仅发布任务有 Git 写权限，仅快进 `codex/echoes-preview`。不执行下载包中的程序或云端迁移。GitHub 无需保存 Vercel、Neon、读者或模型凭据。
+4. 在任务摘要查看源码、前一版提交、包树和新部署提交。验证任务核对指定提交的 Vercel 回执、部署分支和固定入口匿名保护。回执超时先查 [Vercel 项目](https://vercel.com/echoes23/echoes) 和实际分支。推送已成功时可重跑验证。登录后的界面与真实 AI 效果仍需用合成账号复查。
+
+**结构变更**　改动建表或迁移文件后发布会停止。先在一次性数据库测试，核对目标、备份和兼容性。完成云端迁移或确认变更无需迁移后，执行 `python3 deploy/phase4/package.py --schema-digest > deploy/phase4/schema.sha256`，审查并提交记录后重跑 CI。不要仅为通过发布而刷新摘要。
+
+**主线保护**　规则集要求 GitHub Actions 的 `Echoes / local` 和 `Echoes / preview` 通过，并禁止删除或强推。要改名时先并行运行新检查，再切换必过项。外部贡献使用只读 `pull_request`，审核工作流和构建脚本后再合入。不要把部署分支合回源码。
+
+**回退**　在发布摘要中找到前一版部署提交。单独检出最新 `codex/echoes-preview`，确认分支顶端就是待回退版本，用 `git revert --no-edit HEAD` 新增反向提交。核对 `git rev-parse 'HEAD^{tree}'` 与前一版树一致后，按发布授权只快进该分支，并重新验证 Vercel 和固定入口。手动回退后先修复或回退源码，再运行下一次发布。数据库另行核对。
+
 ## 复测
 
 从通过本地检查的干净源码提交构建。要求项目的 Python 虚拟环境、前端依赖、Docker 的 `postgres:17-alpine`、Chrome 及前端锁文件指定的 Playwright。脚本会临时占用本机 18769 端口，使用一次性 PostgreSQL、合成账号和模拟模型，不连接云端。
 
 ```bash
-bash deploy/phase4/test.sh
+bash scripts/check-ci.sh
 stage=$(mktemp -d)
-bash deploy/phase4/build.sh "$stage"
-.venv/bin/python -IB server/tests/preview_package.py "$stage" --phase4
-NODE_PATH="$PWD/web/node_modules" node server/tests/intro-transfer.cjs "$stage/public"
-NODE_PATH="$PWD/web/node_modules" node server/tests/mobile-magazine.cjs "$stage/public" --cloud
+bash deploy/phase4/test.sh "$stage"
+python3 deploy/phase4/package.py "$stage" --release
+python3 -IB server/tests/preview_delivery.py "$stage"
 (cd "$stage" && vercel deploy --dry --environment preview --project echoes --scope echoes23)
 ```
 
@@ -47,6 +59,6 @@ NODE_PATH="$PWD/web/node_modules" node server/tests/mobile-magazine.cjs "$stage/
 - 云端合成读者在 Chrome 390×844 下用两个公开主题各得到 5 则可读节选，未读上架没有新增足迹。另一期翻到第二则，刷新切刊后续读、归位，重新登录后两期仍在。1440×960 下验证方向键和点书脊切刊，减少动态效果时无飞行动画。临时手记已验证续写、重载和打开，并已清理。主人读取受邀人的刊物、正文均返回 404。未在真机 Safari 验收。
 - 这次真实检索新增 2 笔请求，费用上界增加 ¥0.010000。共享账本累计 4,405 tokens、¥0.043004，待结算或不明 0 笔。继续复用合成账号，复测前先查看用量。
 
-### 回退
+### 0.116 历史回退示例
 
 保留上一版 [d251856](https://echoes-6vvd57p68-echoes23.vercel.app/)。切换域名需重新登录。恢复固定入口时，单独检出部署分支，核对远端仍为 `de65c84`，运行 `git revert --no-edit de65c84` 新增逆向提交。确认树为 `8cbe03dfe72610623654e4a56f6db03b631ea448` 后只快进推送 `codex/echoes-preview`。若已有更新，先重新审查差异。等待 Preview 完成并复验固定入口、登录和回读。旧版会隐藏新增的藏刊和思想轨迹。保留新增表和数据，不重置账本。

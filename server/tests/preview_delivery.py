@@ -1,0 +1,92 @@
+"""Replay the publish script with a real build and an entirely local Git remote."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+SOURCE = Path(__file__).resolve().parents[2]
+TARGET = "refs/heads/codex/echoes-preview"
+
+
+def exercise(root, package):
+    repo = root / "source"
+    repo.mkdir()
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "GH_", "GITHUB_"))}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_ALLOW_PROTOCOL="file")
+
+    def git(*args):
+        return subprocess.check_output(["git", *args], env=env, cwd=repo, text=True).strip()
+
+    git("init", "-q", "-b", "main")
+    git("config", "user.name", "Test Reader")
+    git("config", "user.email", "reader@example.invalid")
+    git("init", "-q", "--bare", str(root / "remote"))
+    git("remote", "add", "origin", str(root / "remote"))
+    for folder in ("server/echoes", "deploy", "web/public"):
+        shutil.copytree(SOURCE / folder, repo / folder, ignore=shutil.ignore_patterns("__pycache__"))
+    for name in ("server/uv.lock", "server/pyproject.toml", "vercel.json"):
+        shutil.copyfile(SOURCE / name, repo / name)
+    stage = root / "package"
+    shutil.copytree(package, stage)
+    # This mock remote starts with the schema built by this test run.
+    schema = subprocess.check_output(["python3", "deploy/phase4/package.py", "--schema-digest"], cwd=repo, env=env)
+    (repo / "deploy/phase4/schema.sha256").write_bytes(schema)
+    git("add", ".")
+    git("commit", "-qm", "fixture")
+    main = git("rev-parse", "HEAD")
+    git("push", "-q", "origin", "HEAD:main", "HEAD:" + TARGET)
+
+    def tip(ref=TARGET):
+        return git("ls-remote", "origin", ref).split()[0]
+
+    def run(previous, *, dry=False, error=None):
+        result = subprocess.run(["bash", "deploy/phase4/publish.sh", str(stage), main, previous,
+                                 "--dry-run" if dry else "--publish"], env=env, cwd=repo,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        if error:
+            assert result.returncode and error in result.stdout, result.stdout
+        else:
+            assert not result.returncode, result.stdout
+
+    run(main, dry=True)
+    assert tip() == main
+    run(main)
+    first = tip()
+    assert first != main and tip("refs/heads/main") == main
+    run(first)
+    assert tip() == first and not git("status", "--porcelain")
+    run(main, error="Preview changed")
+    for name, message in ((".env", "Hidden entry"), ("public/unexpected.txt", "Unexpected file"),
+                          ("public/assets/leak.js", "Possible private content")):
+        path = stage / name
+        path.write_text("sk-" + "0"*32)
+        run(first, error=message)
+        path.unlink()
+    link = stage / "public/assets/link.js"
+    link.symlink_to(stage / "app.py")
+    run(first, error="Hidden entry or link")
+    link.unlink()
+    (stage / "vercel.json").write_text("{}")
+    run(first, error="Package differs")
+    shutil.copyfile(package / "vercel.json", stage / "vercel.json")
+    (stage / "echoes/db.py").unlink()
+    run(first, error="Missing files")
+    shutil.copyfile(package / "echoes/db.py", stage / "echoes/db.py")
+    (repo / "deploy/phase4/schema.sha256").write_text("unverified")
+    run(first, error="Schema changed")
+    (repo / "deploy/phase4/schema.sha256").write_bytes(schema)
+    git("commit", "-q", "--allow-empty", "-m", "newer main")
+    git("push", "-q", "origin", "HEAD:main")
+    git("checkout", "-q", "--detach", main)
+    run(first, error="Stale main")
+    assert tip() == first
+    print("Preview delivery: fast-forward, dry run, no-op, malformed package, schema and stale refs passed.")
+
+
+if __name__ == "__main__":
+    if not __debug__:
+        raise SystemExit("Run with assertions enabled.")
+    with tempfile.TemporaryDirectory() as tmp:
+        exercise(Path(tmp), Path(sys.argv[1]).resolve())

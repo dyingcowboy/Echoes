@@ -31,4 +31,10 @@
 
 `main` 是默认源码分支。开发中的改动先在独立分支验证。受保护的云端试用由 `codex/echoes-preview` 的独立部署包更新，功能范围见[邀请版说明](deploy/phase4/README.md)。更新源码不会自动发布生产服务。
 
+### 检查与发布
+
+- 推送源码分支或向 `main` 提 PR 后，查看 [Echoes CI](https://github.com/dyingcowboy/Echoes/actions/workflows/ci.yml) 的本地版和邀请版两项检查。先在功能分支跑绿，再将同一提交合入主线。
+- 更新邀请版时，等 `main` 的 CI 通过，在 [Publish invited Preview](https://github.com/dyingcowboy/Echoes/actions/workflows/preview.yml) 选 `main`，点 **Run workflow**。也可执行 `gh workflow run preview.yml --ref main`。选中 `dry_run` 可先查看差异。
+- 工作流使用这个提交已经测过的包。[发布、数据库变更和回退](deploy/phase4/README.md#github-actions-发布) · [打开固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/)。
+
 [开发和验收](docs/WORKFLOW.md#并行开发与集成) · [工程案例](docs/AI_NATIVE_ENGINEERING.md) · [部署与回退](deploy/README.md#git-分支预览)
