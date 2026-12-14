@@ -55,16 +55,21 @@ async function api(page,method,path,data,status=200) {
     assert.equal((await api(first,'GET','library')).profile.onboarding_complete,false);
     step='incomplete setup';
     const subject=frame.locator('button[data-pick="0"]',{hasText:'重庆森林'});
+    async function pickChungking() {
+      for (let i=0;i<12 && !await subject.count();i++) await frame.locator('[data-setup=swap]').click();
+      assert.equal(await subject.count(),1);
+      await subject.click();
+    }
     const detail=frame.locator('button[data-pick="0"]',{hasText:'那盘磁带'});
     assert.match(await frame.locator('.pair-intro').textContent(),/文艺 MBTI.*文艺人格/s);
-    await subject.click();
+    await pickChungking();
     await detail.waitFor();
     await first.reload();
     await frame.locator('.pair-visit').waitFor();
     assert.equal(await first.locator('.masthead nav a[href="#/study"]').count(),0);
     assert.equal((await api(first,'GET','library')).profile.onboarding_complete,false);
     step='save setup';
-    await subject.click();
+    await pickChungking();
     await detail.click();
     await frame.locator('.setup-review').waitFor();
     assert.equal(await frame.locator('input[name=tags]').count(),0);
@@ -74,6 +79,10 @@ async function api(page,method,path,data,status=200) {
     await frame.locator('.setup-import button[type=submit]').click();
     await frame.locator('[data-mark="1"]').click();
     assert.match(await frame.locator('.setup-mark').textContent(), /想听.*测试唱片/);
+    await frame.locator('[data-setup=bonus]').click();
+    await frame.locator('.pair-crumb').waitFor();
+    await frame.locator('.pick').last().click();
+    await frame.locator('.encore-pick').waitFor();
     const setup=first.waitForResponse(r=>r.url().endsWith('/api/onboarding/setup'));
     await frame.locator('button[data-setup=save]').click();
     const saved=await setup;
@@ -82,6 +91,8 @@ async function api(page,method,path,data,status=200) {
     assert.equal(initial.portrait.title,'余韵收藏家');
     assert.equal(initial.interest,'听一首歌里的心事');
     assert(!('tags' in initial));
+    assert(initial.encore.interest);
+    assert.notEqual(initial.encore.subject,initial.subject);
     assert.deepEqual(initial.mark,{title:'测试唱片',status:'想听'});
     assert.doesNotMatch(JSON.stringify(initial),/sample_reader|未选的作品/);
     await frame.locator('.setup-saved').waitFor();
@@ -95,6 +106,7 @@ async function api(page,method,path,data,status=200) {
     await first.getByText('文艺人格',{exact:true}).click();
     await frame.locator('.setup-saved').waitFor();
     assert.equal(await frame.locator('.setup-saved h1').textContent(),initial.portrait.title);
+    assert((await frame.locator('.encore-note').textContent()).includes(initial.encore.interest));
     assert((await frame.locator('.setup-ask').textContent()).includes(initial.portrait.lead));
     await frame.locator('[data-setup=more]').click();
     step='onboarding';

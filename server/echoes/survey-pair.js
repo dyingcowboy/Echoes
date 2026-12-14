@@ -10,12 +10,47 @@ const pairPrints = {
   wong:['plum',pairMoon], wang:['lime',pairLeaves], murakami:['jade',pairRibbon], chang:['peach',pairPen],
   tape:['blue',pairRibbon], pineapple:['gold',pairLeaves], bowl:['peach',pairSun], abacus:['teal',pairStar],
   vinyl:['plum',pairRibbon], draft:['lime',pairPen], seats:['jade',pairMoon], ledger:['red',pairPen],
-  bench:['gold',pairSun], taxi:['blue',pairMoon], letter:['peach',pairPen]
+  interstellar:['blue',pairStar], mambo:['peach',pairRibbon], paterson:['jade',pairPen], mood:['gold',pairMoon],
+  starry:['blue',pairStar], wave:['teal',pairRibbon], pearl:['gold',pairMoon], lilies:['jade',pairLeaves],
+  kafka:['plum',pairPen], luxun:['red',pairLeaves], jazz:['gold',pairMoon], festival:['lime',pairSun],
+  'hong-kong':['peach',pairStar], tokyo:['blue',pairMoon], inn:['red',pairSun],
+  bench:['gold',pairSun], taxi:['blue',pairMoon], letter:['lime',pairPen]
 };
+
+// Only the mark explicitly selected by this reader influences the order.
+function pairAffinity(subject, mark) {
+  if (!mark) return 0;
+  const normalize = name => name.toLowerCase().replace(/[\s《》「」·，。：、！!?.,:'’—-]/g,'');
+  const title = normalize(mark.title);
+  if (title && normalize(subject.name) === title) return 3;
+  if (title && subject.near.some(name=>normalize(name)===title)) return 2;
+  const medium = mark.status.includes('读') ? 'book' : mark.status.includes('看') ? 'movie' : 'music';
+  return subject.medium===medium ? 1 : 0;
+}
+
+function pairDeck(mark) {
+  const deck = pairGroups.slice();
+  for (let i=deck.length-1; i>0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [deck[i],deck[j]] = [deck[j],deck[i]];
+  }
+  const rank = group => Math.max(...group.map(subject=>pairAffinity(subject,mark)));
+  return mark ? deck.sort((a,b)=>rank(b)-rank(a)) : deck;
+}
+
+function encoreScenes(draft) {
+  // Offer the same angle against a different one, in another scene.
+  const score = subject => {
+    const fresh = [subject,...subject.options].every(item=>item.id!==draft.detail.id && item.id!==draft.first.id);
+    return 4*pairAffinity(subject,draft.mark) + 2*Number(subject.medium!==draft.first.medium) + Number(fresh);
+  };
+  return draft.deck.flat().filter(subject=>subject!==draft.first &&
+    subject.options.some(option=>option.trait===draft.detail.trait)).sort((a,b)=>score(b)-score(a));
+}
 
 function pairQuestion(group, first) {
   if (first) return first.question;
-  return group[0].film ? '今晚，想看哪一部？' : '想和谁吃顿夜宵？';
+  return group[0].opening || '今晚，想看哪一部？';
 }
 
 function pairTitle(item) {
@@ -36,7 +71,7 @@ function pairCard(item, index) {
     <span class="pair-copy">
       ${sketch ? `<img class="pair-scene" src="${esc(sketch)}" alt="">` : ''}
       <svg class="pair-emblem" aria-hidden="true" viewBox="0 0 76 36">${emblem}</svg>
-      <strong>${esc(pairTitle(item))}</strong>
+      <strong${item.name.length>6?' class="long-title"':''}>${esc(pairTitle(item))}</strong>
       <svg class="pair-stroke" aria-hidden="true" viewBox="0 0 120 13">
         <path d="M1 9C25 3 88 -1 119 5C94 5 48 7 39 10Q63 6 88 9L29 13L28 10L42 7L3 12Z"/>
       </svg>
@@ -45,18 +80,24 @@ function pairCard(item, index) {
   </button>`;
 }
 
-function pairScreen(group, first) {
+function pairScreen(draft) {
+  const group = draft.deck[draft.group];
+  const first = draft.bonus || draft.first;
   const choices = first ? first.options : group;
   const previous = first ? `<span class="pair-crumb">${pairArt(first.id)}${esc(pairTitle(first))}</span>` : '';
-  const actions = first
+  const actions = draft.bonus
+    ? '<button type="button" data-setup="cancelBonus">← 返回题词</button><button type="button" data-setup="swapBonus">↻ 换一幕</button>'
+    : first
     ? '<button type="button" data-setup="back">← 上一题</button>'
     : `<button type="button" data-setup="swap">↻ 换一组</button>
        <button type="button" data-setup="extras">从豆瓣带来一部作品（选填）</button>`;
   return `<section class="pair-visit pair-screen">
     <div class="pair-intro">
-      <div class="pair-progress">${previous || '<span class="pair-edition">回响　文艺 MBTI</span>'}<span>0${first ? 2 : 1} / 02</span></div>
+      <div class="pair-progress">${previous || '<span class="pair-edition">回响　文艺 MBTI</span>'}<span>${draft.bonus?'加映':first?'02 / 02':'01 / 02'}</span></div>
       <h1 tabindex="-1">${esc(pairQuestion(group,first))}</h1>
-      ${first ? '' : '<p class="pair-goal">凭直觉选两次，看看你的文艺人格。</p>'}
+      ${!first ? '<p class="pair-goal">凭直觉选两次，看看你的文艺人格。</p>' : ''}
+      ${!first && draft.mark && group.some(s=>pairAffinity(s,draft.mark)) ? '<p class="pair-source">从你选的《'+esc(draft.mark.title)+'》出发</p>' : ''}
+      ${draft.bonus ? '<p class="pair-goal">刚才你选了「'+esc(draft.detail.interest)+'」。换到这里呢？</p>' : ''}
     </div>
     <div class="pair-choices${choices[0].film ? ' pair-films' : ''}">${choices.map(pairCard).join('')}</div>
     <div class="pair-actions">${actions}</div>

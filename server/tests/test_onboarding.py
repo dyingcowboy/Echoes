@@ -22,9 +22,14 @@ class SetupRules(unittest.TestCase):
 
     def test_every_path_has_a_visible_reason_and_an_initial_portrait(self):
         paths = {}
-        for group in onboarding.pair_groups():
+        groups = onboarding.pair_groups()
+        self.assertEqual(len(groups), 12)
+        subjects = [subject for group in groups for subject in group]
+        self.assertEqual(len({s["id"] for s in subjects}), 24)
+        for group in groups:
             self.assertEqual(len(group), 2)
             for subject in group:
+                self.assertIn(subject["medium"], {"movie", "book", "art", "music", "place", "event"})
                 self.assertEqual(len(subject["options"]), 2)
                 for option in subject["options"]:
                     key = subject["id"], option["id"]
@@ -36,12 +41,62 @@ class SetupRules(unittest.TestCase):
                         self.assertTrue(all(s.strip() for s in (initial["scene"], initial["interest"], portrait["lead"])))
                         self.assertEqual(portrait["title"], onboarding.CHARACTERS[portrait["trait"]])
                         self.assertNotIn(option["title"], onboarding.initial_taste(initial))
+                        self.assertNotIn("encore", initial)
+                        self.assertTrue(any(
+                            other["medium"] != subject["medium"]
+                            and any(item["trait"] == portrait["trait"] for item in other["options"])
+                            for other in subjects
+                        ), "Each path needs a related follow-up in a different medium")
                         paths[key] = portrait["trait"]
-        self.assertEqual(len(paths), 16)
+        self.assertEqual(len(paths), 48)
         self.assertEqual(set(paths.values()), set(onboarding.CHARACTERS))
         self.assertEqual(paths["chungking", "tape"], "echo")
         self.assertEqual(paths["chungking", "pineapple"], "story")
         self.assertEqual(paths["wong", "tape"], "form")
+
+    def test_every_encore_preserves_primary_and_records_the_chosen_angle(self):
+        subjects = [s for group in onboarding.pair_groups() for s in group]
+        paths = set()
+        for first in subjects:
+            for option in first["options"]:
+                for scene in subjects:
+                    if first == scene or option["trait"] not in {o["trait"] for o in scene["options"]}:
+                        continue
+                    for detail in scene["options"]:
+                        picks = onboarding.FirstSetup(subject=first["id"], detail=option["id"],
+                            encore={"subject": scene["id"], "detail": detail["id"]})
+                        result = picks.preferences()
+                        self.assertEqual(result["portrait"]["trait"], option["trait"])
+                        self.assertEqual(result["encore"]["trait"], detail["trait"])
+                        self.assertIn(detail["interest"], onboarding.initial_taste(result))
+                        paths.add((first["id"], option["id"], scene["id"], detail["id"]))
+        self.assertEqual(len(paths), 432)
+
+    def test_encore_accepts_both_angles_without_rewriting_the_first_answers(self):
+        picks = {"subject": "chungking", "detail": "tape"}
+        original = onboarding.FirstSetup(**picks).preferences()
+        self.assertEqual(set(original), {"subject", "detail", "name", "scene", "focus", "interest", "portrait", "mark"})
+        for detail, trait in (("letter", "echo"), ("hong-kong", "form")):
+            with self.subTest(detail=detail):
+                answer = {"subject": "starry", "detail": detail, "trait": "story",
+                          "interest": "自行改写", "lead": "伪造推荐", "title": "任意指定"}
+                initial = onboarding.FirstSetup(**picks, encore=answer).preferences()
+                encore = initial.pop("encore")
+                self.assertEqual(initial, original)
+                self.assertEqual(encore["name"], "星月夜")
+                self.assertEqual(encore["trait"], trait)
+                self.assertEqual(encore["title"], onboarding.CHARACTERS[trait])
+                self.assertNotEqual(encore["interest"], answer["interest"])
+                self.assertNotEqual(encore["lead"], answer["lead"])
+
+    def test_rejects_forged_or_unrelated_encore_before_saving(self):
+        with patch.object(db, "transaction") as transaction:
+            for subject, detail in (("chungking", "pineapple"), ("wulin", "bowl"),
+                                    ("starry", "tape"), ("unknown", "letter")):
+                with self.subTest(subject=subject, detail=detail), self.assertRaises((ValidationError, db.Problem)):
+                    onboarding.save_setup(onboarding.FirstSetup(
+                        subject="chungking", detail="tape", encore={"subject": subject, "detail": detail}))
+            transaction.assert_not_called()
 
     def test_client_cannot_assign_interests_or_a_personality(self):
         initial = onboarding.FirstSetup(subject="chungking", detail="tape", tags=["爵士乐"],
@@ -117,11 +172,15 @@ class FirstVisit(unittest.TestCase):
                         onboarding.save_profile(onboarding.Profile(taste=""))
 
                     mark = {"title": "某作品", "status": "想读"}
-                    setup = onboarding.FirstSetup(subject="chungking", detail="tape", mark=mark)
+                    setup = onboarding.FirstSetup(subject="chungking", detail="tape", mark=mark,
+                                                  encore={"subject": "starry", "detail": "hong-kong"})
                     initial = onboarding.save_setup(setup)["initial"]
                     self.assertEqual(initial["subject"], "chungking")
                     self.assertEqual(initial["detail"], "tape")
                     self.assertEqual(initial["portrait"]["trait"], "echo")
+                    self.assertEqual(initial["encore"]["trait"], "form")
+                    self.assertEqual(initial["encore"]["focus"], "霓虹街头")
+                    self.assertEqual(initial["encore"]["interest"], "看冷暖色怎样交锋")
                     self.assertEqual(initial["mark"], mark)
                     self.assertEqual(onboarding.save_setup(setup)["initial"], initial)
                     with self.assertRaises(db.Problem) as conflict:
@@ -130,7 +189,8 @@ class FirstVisit(unittest.TestCase):
                     row = conn.execute("SELECT initial_preferences,onboarding_complete,taste FROM profile").fetchone()
                     self.assertEqual(row["initial_preferences"], initial)
                     self.assertTrue(row["onboarding_complete"])
-                    facts = ("重庆森林", "那盘磁带", initial["scene"], initial["interest"], "某作品")
+                    facts = ("重庆森林", "那盘磁带", initial["scene"], initial["interest"], "某作品",
+                             initial["encore"]["interest"])
                     for fact in facts:
                         self.assertIn(fact, row["taste"])
                     body = onboarding.FirstConversation(**inputs)
@@ -175,4 +235,9 @@ class FirstVisit(unittest.TestCase):
                                  {"question": "会留下什么？", "choice": "那盘磁带"}])
                     direct_card = onboarding.finish_conversation(direct, provider)
                     self.assertEqual(direct_card["title"], "余韵收藏家")
+                    context = json.loads(provider.generate.call_args.args[1])["初访交流"]
+                    self.assertEqual(context["initial"]["encore"], initial["encore"])
+                    self.assertEqual(context["work"], "重庆森林")
+                    self.assertEqual(context["picks"], ["重庆森林"])
+                    self.assertEqual([r["choice"] for r in context["replies"]], ["重庆森林", "那盘磁带"])
                     self.assertEqual(conn.execute("SELECT taste FROM profile").fetchone()["taste"], row["taste"])
