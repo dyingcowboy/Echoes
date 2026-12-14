@@ -64,4 +64,4 @@ for i in {1..40}; do
   sleep .25
 done
 kill -0 "$pid"
-node server/tests/invited-preview.cjs "$tmp/reader"
+NODE_PATH="$PWD/web/node_modules" node server/tests/invited-preview.cjs "$tmp/reader"
