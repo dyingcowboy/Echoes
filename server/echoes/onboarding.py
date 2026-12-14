@@ -383,34 +383,25 @@ def survey_template():
     source = source.replace("action('wiki','← 文化地图'", "action('study','← 书房'")
     source = source.replace("action('wiki','回到文化地图'", "action('study','回到书房'")
     source = source.replace("存入文化地图", "保存文艺卡").replace("文化画像", "文艺人格")
-    # Replace the prototype's clipboard import with the live first-visit screen.
-    start = source.index("function doubanEntry19(){")
-    end = source.index("function selectedFilters20", start)
+    # Keep the catalogue and the issued cards. The old filter form and three-way
+    # comparison controls do not belong to either desktop or mobile onboarding.
+    start = source.index("function privateFields18(")
+    end = source.index("/* echo19 added works */", start)
     source = source[:start] + source[end:]
-    start = source.index("function tagsScreen20(")
-    end = source.index("function matchingTags20", start)
+    start = source.index("function doubanEntry19(){")
+    end = source.index("function evidence19(", start)
     entry = "const pairGroups=" + json.dumps(pair_groups()) + ", pairImages=" + json.dumps(pair_images(images)) + ";\n"
     entry += "\n".join(Path(__file__).with_name(name).read_text()
                        for name in ("survey-questions.js", "survey-pair.js", "survey-setup.js", "survey-entry.js"))
     source = source[:start] + entry + "\n" + source[end:]
-    # Retain the released card catalogue and its comparison rounds; hand off the
-    # final selection to the conversation before the prototype can issue a card.
-    start = source.index("  const old=data.portrait;", source.index("function submitCoverSurvey("))
-    end = source.index("\n}", start)
-    source = source[:start] + "  beginFromCards(record,q);" + source[end:]
-    source = source.replace("(data.portrait?'更新我的名片':'领取我的名片')", "'就从这里聊 →'")
-    # The live screen handles focus after each round. Don't put drafts in browser history.
-    start = source.index("function refreshSurvey18(){")
-    end = source.index("function surveyAction18(", start)
-    source = source[:start] + "function refreshSurvey18(){meet()}\n" + source[end:]
+    source = source.replace("if(key==='survey18'){surveyAction18(x);return}",
+                            "if(key==='survey18'){setupScreen();return}")
     source = source.replace("function meet(){", """function meet(){
-      document.documentElement.dataset.replyMode = view.replyMode || '';
-      if (data.needsSetup) {setupScreen(); return;}
-      if (view.stage === 'saved') {savedSetup(); return;}
-      if (!view.replyMode && (view.stage === 'works' || view.stage === 'chooseWork')) {
-        chooseReplyMode(); return;
+      if (data.needsSetup || view.stage === 'emptyProfile' || view.stage === 'works') {
+        welcomeVisit(); return;
       }
-      if (view.stage === 'works') {surveyScreen(); return;}
+      if (view.stage === 'saved') {savedSetup(); return;}
+      if (view.stage === 'topics') {chooseTopic(); return;}
       if (view.stage === 'chooseWork') {chooseWork(); return;}
       if (view.stage === 'chat') {chatScreen(); return;}
       if (view.stage === 'result' && data.portrait &&
@@ -427,12 +418,10 @@ def survey_template():
     start = source.index("const initialVisit14=")
     source = source[:start] + """
     const revisit=!data.needsSetup && new URLSearchParams(location.search).get('start')==='portrait';
-    const imported=!data.needsSetup && !revisit && data.portrait?.source==='douban' && data.portrait.entries?.length;
     const stage=data.initial && !data.portrait ? 'saved' : revisit ? (data.portrait?'result':'emptyProfile') : 'works';
     const state={page:'meet',welcome21:!revisit,stage,depth:0};
     history.replaceState(state,'');
     paint(state,true);
-    if(imported) beginShelf(data.portrait.entries);
     </script></body></html>"""
     return source, images
 

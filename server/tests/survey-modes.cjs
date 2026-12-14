@@ -26,6 +26,52 @@ function returnFromPortrait(portrait) {
   } finally {dom.window.close();}
 }
 
+function startPairs(doc) {
+  const intro = doc.querySelector('.mode-intro');
+  assert.match(intro.textContent,/你好，.*我是尤利西斯。.*黑猫.*阅读伙伴/s);
+  assert.deepEqual([...intro.querySelectorAll('button')].map(b=>b.textContent.trim()),['去挑卡片']);
+  intro.querySelector('[data-setup=start]').click();
+  assert.equal(doc.querySelectorAll('.pair-screen .pick').length,2);
+  assert.equal(doc.activeElement,doc.querySelector('.pair-screen h1'));
+}
+
+function revisitPairs(doc) {
+  startPairs(doc);
+  for (let i=0;i<2;i++) doc.querySelector('[data-pick="0"]').click();
+  assert.doesNotMatch(doc.querySelector('main').textContent,/换一批|起点所属领域|三选一|什么时候会想起|就从这里聊|再辨一对|配图出处/);
+  assert(!doc.querySelector('.starter-form, [name=occasion], [data-setup=save]'));
+  doc.querySelector('[data-setup=revise]').click();
+  doc.querySelector('[data-pick="1"]').click();
+  assert(doc.querySelector('.setup-saved'));
+}
+
+async function returningReader() {
+  const calls=[];
+  const previous={trait:'form',title:'形式玩家',source:'conversation',conversationKey:'old'};
+  const html=template.replace('__READER_CARDS__',JSON.stringify({portrait:previous,needsSetup:false}));
+  const dom=new JSDOM(html,{url:'https://echoes.test/initial-visit.html?start=onboarding',
+    runScripts:'dangerously',pretendToBeVisual:true,beforeParse(win) {
+      win.scrollTo=win.HTMLElement.prototype.scrollIntoView=()=>{};
+      win.fetch=async(path,request)=>{
+        calls.push([path,JSON.parse(request.body)]);
+        return {ok:true,json:async()=>sampleCard(calls[0][1])};
+      };
+    }});
+  try {
+    const doc=dom.window.document;
+    revisitPairs(doc);
+    assert.equal(calls.length,0);
+    const picked=doc.querySelector('.setup-print>span').textContent;
+    doc.querySelector('[data-setup=card]').click();
+    await nextTurn();
+    assert.deepEqual(calls.map(([path])=>path),['/api/onboarding/finish']);
+    assert.equal(calls[0][1].replies.length,2);
+    for (const reply of calls[0][1].replies) assert(picked.includes(reply.choice));
+    assert(doc.querySelector('.culture-flip'));
+    assert.equal(dom.window.eval('data.portraitHistory18.at(-1).conversationKey'),'old');
+  } finally {dom.window.close();}
+}
+
 async function journey({fromShelf, startWithWords, switchAt}) {
   const old = fromShelf ? {source:'douban', title:'旧名片', entries:marks} : null;
   const submissions = [], followUps = [];
@@ -52,21 +98,16 @@ async function journey({fromShelf, startWithWords, switchAt}) {
   const visit = key => find('[data-visit="'+key+'"]').click();
   const submit = () => find('.chat-reply').requestSubmit();
   try {
-    find('.mode-intro');
-    visit(startWithWords ? 'words' : 'choices');
+    revisitPairs(doc);
+    find('[data-setup=more]').click();
     if (fromShelf) {
+      visit('continueShelf');
       find('[data-work]').click();
       assert.match(find('.intro-chat h1').textContent, /想看/);
     } else {
-      find('input[name=taste20]').click();
-      find('.taste-form20').requestSubmit();
-      for (let round=0; round<3; round++) {
-        find('.starter-form input[name=work]').click();
-        find('.starter-form').requestSubmit();
-      }
-      find('.starter-form input[name=route]').click();
-      find('.starter-form').requestSubmit();
+      visit('pickedPair');
     }
+    if (startWithWords) visit('words');
     const text = '我在想第二遍会看到什么。';
     const extra = '我想找个朋友对照一下。';
     if (startWithWords) {
@@ -153,7 +194,12 @@ async function trial(handler, run) {
     get('.own-title input').value=name;
     get('.own-title').requestSubmit();
   };
-  try {await run({doc,get,click,submit,type,title,calls});} finally {dom.window.close();}
+  try {
+    revisitPairs(doc);
+    get('[data-setup=more]').click();
+    assert.equal(calls.length,0);
+    await run({doc,get,click,submit,type,title,calls});
+  } finally {dom.window.close();}
 }
 
 const sampleCard=conversation=>({title:'余韵收藏家',trait:'echo',greeting:'那场雨，我先替你留着。',conversation});
@@ -179,8 +225,8 @@ async function personalVisits() {
     if (path.endsWith('follow-up')) return {question:'雨停的时候，你觉得哪里变了？',choices:['声音','街道','心情']};
     return ++attempts===1 ? {detail:'请再试一次'} : sampleCard(body);
   },async({doc,get,click,submit,type,title,calls})=>{
-    click('words');
     title('《醉乡民谣》');
+    click('words');
     assert.match(get('h1').textContent,/《醉乡民谣》/);
     type('那场雨让我想起故乡。');
     click('back');
@@ -229,7 +275,6 @@ async function personalVisits() {
     {medium:'book',title:'同名',status:'想读'},{medium:'movie',title:'同名',status:'看过'},
     {medium:'music',title:'其他作品',status:'听过'}]}:sampleCard(body),
     async({get,click,calls,submit})=>{
-      click('choices');
       get('.shelf-import input').value='reader';
       get('.shelf-import').requestSubmit(); await nextTurn();
       get('[data-work="0"]').click();
@@ -253,7 +298,7 @@ async function personalVisits() {
     if (body.reply.text.includes('预告')) return new Promise(resolve=>{release=resolve;});
     throw new TypeError('offline');
   },async({get,click,calls,submit,type,title})=>{
-    click('words');title('<img onerror=alert(1)>');
+    title('<img onerror=alert(1)>');click('words');
     assert.equal(get('h1').querySelector('img'),null);
     type('我又看了一遍预告。');submit(); click('local');
     assert.match(get('h1').textContent,/再看预告/);
@@ -296,6 +341,7 @@ async function personalizedSetup() {
     const find=selector=>dom.window.document.querySelector(selector);
     const click=key=>find('[data-setup="'+key+'"]').click();
     const pick=i=>find('[data-pick="'+i+'"]').click();
+    startPairs(dom.window.document);
     async function chooseMark(i) {
       find('#setup-id').value='sample';
       find('.setup-import').requestSubmit(); await nextTurn();
@@ -357,6 +403,7 @@ async function aiQuestionSelection() {
     const find=selector=>dom.window.document.querySelector(selector);
     const click=key=>find('[data-setup="'+key+'"]').click();
     const pick=i=>find('[data-pick="'+i+'"]').click();
+    startPairs(dom.window.document);
     click('extras');
     find('#setup-id').value='private-reader';
     find('.setup-import').requestSubmit(); await nextTurn();
@@ -421,6 +468,7 @@ async function requiredSetup() {
     const find=selector=>doc.querySelector(selector);
     const click=key=>find('[data-setup="'+key+'"]').click();
     const pick=i=>find('[data-pick="'+i+'"]').click();
+    startPairs(dom.window.document);
     assert.equal(doc.querySelectorAll('.pair-screen .pick').length,2);
     assert(!find('.taste-form20,[data-visit=leave]'));
     assert.match(find('.pair-intro').textContent,/文艺 MBTI.*文艺人格/s);
@@ -477,6 +525,7 @@ async function requiredSetup() {
   await aiQuestionSelection();
   await personalizedSetup();
   await requiredSetup();
+  await returningReader();
   returnFromPortrait(null);
   returnFromPortrait({source:'conversation', trait:'form', title:'形式玩家'});
   await personalVisits();
