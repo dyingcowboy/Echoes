@@ -32,6 +32,68 @@ class FullTextSelection(unittest.TestCase):
                     "https://creativecommons.org.fake.example.org/licenses/by/4.0/"):
             self.assertFalse(editorial.open_license(url))
 
+    def test_search_finds_urls_only_and_follows_the_publishers_full_text_link(self):
+        url="https://press.example.org/story"
+        step={"goal":"The beginning","query":"first novel","primary":False,"sites":[],"full_text":True}
+        provider=Mock()
+        provider.search.return_value=[{"url":url,"snippet":"Index only","content":"By Wrong Author\n\nIndex only"}]
+        candidates=editorial.search_candidates(step,provider,set())
+        self.assertEqual([s["url"] for s in candidates],[url])
+        self.assertNotIn("Index only",json.dumps(candidates))
+        candidate=candidates[0]
+        candidate.update(excerpt="Old preview",blocks=["Stale","Body"],passages=["Stale"])
+        teaser=b'<article><p>A short summary.</p><a href="/full">Read full article</a></article>'
+        answer="I found my first novel in a conversation on the train."
+        page=f"""<article><h1>An interview</h1><p>How did you begin?</p>
+        <div class="advertisement"><p>Try it today.</p></div><p>{answer}</p>
+        <aside><a class="post-excerpt" href="/other">Read more</a></aside></article>"""
+        with patch.object(source,"public_resource",side_effect=[
+                (url,"text/html",teaser,"utf-8"),("https://press.example.org/full","text/html",page.encode(),"utf-8")]) as fetch:
+            editorial.hydrate(candidate,step,provider)
+        self.assertEqual([c.args[0] for c in fetch.call_args_list],[url,"https://press.example.org/full"])
+        self.assertEqual(candidate["names"],["An interview"])
+        self.assertEqual(candidate["blocks"],["How did you begin?",answer])
+        self.assertEqual(candidate["passages"],[answer])
+        self.assertEqual(candidate["excerpt"],"")
+        provider.fetch.assert_not_called()
+
+    def test_incomplete_html_and_stale_checkpoints_never_supply_evidence(self):
+        url="https://press.example.org/story"
+        step={"goal":"The beginning","query":"first novel","full_text":True}
+        intro="<p>It all began in the summer of 1948.</p>"
+        preview=intro+"<p>I found my first novel in a conversation on the train.</p>"
+        pages=[preview,"<main><article></article>"+preview+"</main>",
+               '<article><h2>A story from the train station.</h2><h3>Another story from the bus stop.</h3></article>',
+               '<article>'+intro+'<div class="ad"><p>Try it today.</p></div></article>']
+        for tail in ('<a href="/2">Continue reading →</a>', '<a href="/more">下一页</a>',
+                     '<button><span>加载更多</span></button>', '<button aria-label="Read more"></button>',
+                     '<a href="https://other.example.org/full">Read full article</a>',
+                     '<div class="paywall">Login</div>', '<div>Subscribe to read the full story</div>',
+                     '<p>登录后可阅读全文</p>'):
+            pages.append("<article>"+preview+tail+"</article>")
+        for html in pages:
+            with self.subTest(page=html), patch.object(source,"public_resource",
+                    return_value=(url,"text/html",html.encode(),"utf-8")) as fetch:
+                candidate={"url":url,"title":"A story","blocks":["Stale"],"passages":["Stale"],"excerpt":"Index"}
+                editorial.hydrate(candidate,step,None)
+                fetch.assert_called_once()
+                self.assertNotIn("blocks",candidate)
+                self.assertEqual(candidate["passages"],[])
+                self.assertEqual(candidate["excerpt"],"")
+
+    def test_distinct_search_links_to_the_same_article_do_not_compete(self):
+        base="https://press.example.org/"
+        candidates=[{"url":base+"record","title":"Record"},{"url":base+"story","title":"Story"}]
+        step={"goal":"The beginning","query":"first novel","full_text":True}
+        def page(url,**kwargs):
+            html=f"""<link rel="license" href="https://creativecommons.org/licenses/by/4.0/">
+            <article><h1>A story</h1><p>My first novel began in a conversation on the train.</p>
+            <p>Visited via {url}</p></article>"""
+            return base+"story","text/html",html.encode(),"utf-8"
+        with patch.object(source,"public_resource",side_effect=page),patch.object(editorial,"active",return_value=True):
+            editorial.prepare_candidates("issue","run",candidates,step,None,nullcontext,set())
+        self.assertEqual([s["url"] for s in candidates if s.get("blocks")],[base+"story"])
+
     def test_shared_subject_is_not_enough(self):
         url = "https://press.example.org/another-topic"
         info = {"question":"导演为何要拍下听的人？","taste":"影迷",

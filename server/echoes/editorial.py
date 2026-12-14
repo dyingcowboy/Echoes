@@ -11,7 +11,7 @@ from urllib.parse import urljoin, urlsplit
 from . import db
 from .media import clean_link, medium_of, enrich_choice
 from .provider import SourceUnavailable, current_issue, paragraphs
-from .source import public_page
+from .source import incomplete_text, public_page
 
 
 def clipped(value, limit):
@@ -126,6 +126,7 @@ def search_candidates(step, provider, prior_urls):
     if domain:
         query = query[:max(1,127-len(domain))]+" "+domain
     results = provider.search(query)
+    article_only = step.get("full_text") and step.get("medium","text")=="text"
     found = {}
     for row in results:
         if not isinstance(row, dict) or not isinstance(row.get("url"), str):
@@ -143,7 +144,7 @@ def search_candidates(step, provider, prior_urls):
             continue
         if url in prior_urls or url in found:
             continue
-        title = clipped(row.get("title"),360)
+        title = clipped(row.get("title"),360) or (host if article_only else "")
         if not title:
             continue
         source = {"url":url, "title":title, "publisher":clipped(row.get("site_name"),160).strip("» ") or host,
@@ -151,9 +152,12 @@ def search_candidates(step, provider, prior_urls):
                   "excerpt":clipped(row.get("snippet"),450)}
         if step.get("medium")=="text" and medium_of(url)!="text":
             continue
-        if step.get("medium","text")=="text" and not source["byline"]:
+        if article_only:
+            # Keep the URL and discovery metadata, never indexed prose as a checkpoint.
+            source["byline"]=source["excerpt"]=""
+        elif step.get("medium","text")=="text" and not source["byline"]:
             source["byline"]=source_byline(row.get("content") or "")
-        if step.get("search_edition"):
+        if step.get("search_edition") and not article_only:
             # The invited build has no background fetch. Reuse the same search response.
             extracts = passages(clipped(row.get("content"), 12000), step["query"])
             if extracts:
@@ -296,11 +300,7 @@ def full_article(blocks, metadata):
     # Search snippets, paywalls and multi-page fragments cannot stand in for a whole article.
     if metadata.get("incomplete") or len(blocks)<2 or blocks[-1].rstrip().endswith(("…","...")):
         return False
-    return not any(re.search(
-        r"subscribe to (?:continue|read|unlock)|(?:sign|log) in to (?:continue|read)|"
-        r"the rest of this (?:article|story) is|^(?:read more|continue reading|next page)\s*[→»…]*$|"
-        r"订阅后|登录后(?:阅读|查看)|剩余内容|付费解锁|^(?:下一页|展开全文|继续阅读)$", block, re.I)
-        for block in blocks)
+    return not any(incomplete_text(block) for block in blocks)
 
 
 def open_license(value):
@@ -334,6 +334,8 @@ def hydrate(source,step,provider,first_page=None):
     source.pop("blocks",None)
     source.pop("license",None)
     source.pop("questions",None)
+    if step.get("full_text"):
+        source["excerpt"]=""
     for key in ("date","image","caption","excerpt"):
         source.setdefault(key,"")
     source.setdefault("publisher",urlsplit(url).hostname)
@@ -343,7 +345,12 @@ def hydrate(source,step,provider,first_page=None):
             title,blocks,links,metadata=first_page.result() if attempt==0 and first_page else publication(url)
         except db.Problem:
             break
-        next_url=same_publication_link(url,links,r"^(?:read online(?: now| in your browser)?|read now|在线阅读(?:本书)?|阅读全文)$")
+        url=metadata.get("resolved_url",url)
+        host=urlsplit(url).hostname
+        if step.get("sites") and not any(host==site or host.endswith("."+site) for site in step["sites"]):
+            break
+        next_url=same_publication_link(url,links,r"^(?:read online(?: now| in your browser)?|read now|"
+                                      r"read (?:the )?full (?:article|story|text)|在线阅读(?:本书)?|阅读全文)\s*[→»]*$")
         work=step.get("work","")
         if not next_url and work and work.isascii() and work.casefold() not in (title or "").casefold():
             next_url=same_publication_link(url,links,"^"+re.escape(work.strip())+r"\b")
@@ -358,13 +365,14 @@ def hydrate(source,step,provider,first_page=None):
             name=source["title"] if source["title"].casefold() in body[:12000].casefold() else urlsplit(url).path.rsplit("/",1)[-1] or urlsplit(url).hostname
         source["url"],source["names"] = url,[name]
         gate=re.search(r"(?:^|[|:—–-]\s*)(?:sign[ -]?in|log[ -]?in|captcha|access denied|verify you are human|登录|身份验证)(?:$|\s+to\b|\s*[|:—–-])",name,re.I)
-        if not gate:
+        complete=full_article(blocks,metadata)
+        if not gate and (complete or not step.get("full_text")):
             quotes=article_quotes(blocks,step["query"]+" "+step["goal"])
             source["passages"]=list(quotes)
             source["questions"]={q:prompt for q,prompt in quotes.items() if prompt}
             source["byline"]=metadata.get("byline") or source_byline(body)
             source["publisher"]=metadata.get("publisher") or source["publisher"]
-            if source["passages"] and full_article(blocks,metadata):
+            if source["passages"] and complete:
                 source["blocks"]=blocks
                 source["license"]=metadata.get("license") or ""
         break
@@ -673,7 +681,7 @@ def prepare_candidates(issue,run,candidates,step,provider,transaction,prior):
                 if source["url"] in prior or fingerprint in prior:
                     source.pop("blocks")
                     continue
-                prior.add(fingerprint)
+                prior.update((source["url"],fingerprint))
         return True
     finally:
         pool.shutdown(wait=False,cancel_futures=True)

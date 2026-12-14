@@ -57,8 +57,16 @@ class Element:
     tei: bool = False
 
 
+def incomplete_text(value):
+    return bool(re.search(
+        r"subscribe to (?:continue|read|unlock)|(?:sign|log) in to (?:continue|read)|"
+        r"the rest of this (?:article|story) is|订阅后|登录后(?:方可|可|才能)?(?:继续)?(?:阅读|查看)|剩余内容|付费解锁|"
+        r"^(?:read more|read (?:the )?full (?:article|story|text)|continue reading|next page|load more|"
+        r"下一页|展开全文|继续阅读(?:全文)?|阅读全文|加载更多)\s*[→»…>.]*$", value.strip(), re.I))
+
+
 class ArticleHTML(HTMLParser):
-    hidden_tags = {"nav","footer","aside","script","style","noscript","form","dialog","template","button","svg"}
+    hidden_tags = {"nav","footer","aside","script","style","noscript","form","dialog","template","svg"}
     void = {"area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"}
 
     def __init__(self):
@@ -71,6 +79,7 @@ class ArticleHTML(HTMLParser):
         self.restricted = False
         self.incomplete = False
         self.articles = 0
+        self.body_rank = -1
         self.verse = False
         self.tei_roots = 0
         self.tei_editions = set()
@@ -82,14 +91,17 @@ class ArticleHTML(HTMLParser):
         classes = set((attrs.get("class") or "").split())
         parent = self.stack[-1] if self.stack else None
         hidden = ((parent and parent.hidden) or tag in self.hidden_tags or "hidden" in attrs or
-                  classes.intersection({"noprint","printfooter","social-share","related-posts","comments"}) or
+                  classes.intersection({"noprint","printfooter","social-share","related-posts","comments",
+                                        "ad","advertisement","ad-slot"}) or
                   attrs.get("aria-hidden") == "true" or "hidden" in classes or
                   re.search(r"display\s*:\s*none|visibility\s*:\s*hidden", attrs.get("style") or "", re.I) or
                   {"select-none","no-morph-link"}.issubset(classes))
         if parent and parent.tei and classes & {"tei-milestone","tei-note","tei-note-trigger","tei-pb"}:
             hidden = True
         if (tag in ("link","a") and "next" in (attrs.get("rel") or "").lower().split()
-                or classes.intersection({"paywall","article-truncated","subscriber-only"})):
+                or classes.intersection({"paywall","article-truncated","subscriber-only"})
+                or not hidden and (classes.intersection({"article-preview","post-excerpt"})
+                                   or attrs.get("aria-label") and incomplete_text(attrs["aria-label"]))):
             self.incomplete = True
         if tag == "meta":
             name = (attrs.get("property") or attrs.get("name") or attrs.get("itemprop") or "").lower()
@@ -103,7 +115,7 @@ class ArticleHTML(HTMLParser):
         if tag in self.void:
             return
         rank = parent.rank if parent else 0
-        if tag == "main":
+        if tag == "main" or attrs.get("role") == "main":
             rank = max(rank,1)
         if tag == "article":
             if not hidden:
@@ -126,6 +138,8 @@ class ArticleHTML(HTMLParser):
                 kind = tag
             elif tag == "a" and attrs.get("href"):
                 kind = "link"
+            elif tag == "button" or attrs.get("role") == "button":
+                kind = "control"
             elif tei and (classes & {"tei-p","tei-ab","tei-l"} or tag == "p"):
                 # When an anonymous text block contains explicitly marked lines
                 # or paragraphs, preserve these individual published boundaries.
@@ -165,11 +179,15 @@ class ArticleHTML(HTMLParser):
             return
         if self.stack[-1].hidden:
             return
+        if self.stack[-1].tag in ("div","span") and incomplete_text(value):
+            self.incomplete = True
         inside_block = False
         for element in reversed(self.stack):
             if element.text is not None:
                 if element.kind != "response" or not inside_block:
                     element.text.append(value)
+                if element.kind == "control":
+                    break
                 if element.kind in ("p","response"):
                     inside_block = True
 
@@ -183,8 +201,13 @@ class ArticleHTML(HTMLParser):
     def finish(self, element):
         if element.text is None:
             return
-        if element.kind == "link":
-            self.links.append((" ".join("".join(element.text[1:]).split()), element.text[0]))
+        if element.kind in ("link","control"):
+            link = element.kind == "link"
+            label = " ".join("".join(element.text[1:] if link else element.text).split())
+            if incomplete_text(label):
+                self.incomplete = True
+            if link:
+                self.links.append((label,element.text[0]))
             return
         raw = "".join(element.text)
         if element.kind == "schema":
@@ -194,6 +217,8 @@ class ArticleHTML(HTMLParser):
         value = " ".join(raw.split())
         if not value:
             return
+        if element.kind in ("p","pre","verse") or element.tag in ("dt","dd","blockquote"):
+            self.body_rank = max(self.body_rank,element.rank)
         if element.kind in ("title","h1"):
             previous = self.titles.get(element.kind)
             if not previous or previous[0] < element.rank:
@@ -212,6 +237,12 @@ class ArticleHTML(HTMLParser):
         while self.stack:
             self.finish(self.stack.pop())
         rank = max((r for r,_ in self.blocks),default=0)
+        # Headings and navigation alone, or paragraphs outside an empty article,
+        # must not be mistaken for the body of a publication.
+        if (self.articles and rank < 2) or (rank < 4 and self.body_rank < rank):
+            self.incomplete = True
+        if not rank and not self.verse and "h1" not in self.titles and "title" not in self.titles:
+            self.incomplete = True
         first = self.titles.get("title" if self.verse or self.tei_roots else "h1")
         title = (first or self.titles.get("title") or self.titles.get("h1") or (0,None))[1]
         gate = title and re.match(r"^(?:access denied|just a moment|403 forbidden|sign in|log in)(?:[.!…|: -]|$)",title,re.I)
@@ -372,6 +403,8 @@ def public_page(raw_url, *, include_links=False, metadata=None):
         url, mime, raw, charset = public_resource(raw_url, accept="text/html, text/plain;q=0.9",
             mime_types=("text/html","application/xhtml+xml","text/plain"), limit=2_000_000)
         content = decode_page(raw, mime, charset)
+        if metadata is not None:
+            metadata["resolved_url"] = url
         if mime == "text/plain":
             result = (None, text_blocks(content))
             return (*result, []) if include_links else result
