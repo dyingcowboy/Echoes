@@ -12,6 +12,7 @@ if(output){
   mkdirSync(dir,{recursive:true});
   const asset = name=>readFileSync(join(__dirname,'../roam-reading/assets',name));
   const html = readFileSync(source,'utf8')
+    .replace('<script src="../roam-reading/stories.js"></script>',()=>'<script>'+readFileSync(join(__dirname,'../roam-reading/stories.js'),'utf8')+'</script>')
     .replace('<script src="../roam-reading/assets/cues.js"></script>',()=>'<script>'+asset('cues.js')+'</script>')
     .replace('../roam-reading/assets/cover.png','data:image/png;base64,'+asset('cover.png').toString('base64'))
     .replace('../roam-reading/assets/guide.mp3','data:audio/mpeg;base64,'+asset('guide.mp3').toString('base64'));
@@ -25,47 +26,105 @@ async function check(browser,width,height,target){
   page.on('request',r=>{if(r.url().startsWith('http'))errors.push(r.url())});
   page.setDefaultTimeout(5500);
   const q=s=>page.locator(s);
-  const click=s=>q(s).click();
+  const wait=()=>page.waitForFunction(()=>!document.querySelector('.flight,.turn-scene'));
+  const click=async s=>{await q(s).click();await wait()};
   async function screen(name) {
     await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(img=>img.decode()))});
     if(output&&[1360,390].includes(width)&&name)await page.screenshot({path:join(dir,name+'-'+width+'.png')});
     assert.equal(await page.evaluate(()=>Math.max(document.documentElement.scrollWidth,document.querySelector('#viewport').scrollWidth)-innerWidth),0,name+' overflow '+width);
-    if(await q('img').count())assert.match(await q('main figcaption').first().innerText(),/AI 生成/);
+    assert.doesNotMatch(await q('main').innerText(),/AI 生成|AI 试译|点击封面|导语|试读|试刊/);
   }
-  await page.goto(pathToFileURL(target).href+'?variant=A');
+  await page.goto(pathToFileURL(target).href);
   await screen('cover');
-  await click('.book');
-  await screen('article');
-  assert.match(await q('.extract').innerText(),/AI 试译/);
-  assert.match(await q('.extract a').getAttribute('href'),/gq-magazine.*text=/);
-  await click('.toggle');assert.ok(await q('.bridge').isHidden());
-  await click('.jump');assert.ok(await q('.bridge').isHidden());
-  await click('.toggle');assert.ok(await q('.bridge').isVisible());
-  await click('.jump');await screen('ending');
-  assert.equal(await q('.paired blockquote').count(),2);
-  await q('.paired').scrollIntoViewIfNeeded();
-  if(output&&width===1360)await page.screenshot({path:join(dir,'answers.png')});
-  await click('.contents');await click('#inner [data-go="0"]');
-  await click('main [data-go="C"]');
+  assert.equal(await q('header:visible,footer:visible,.toc:visible,.bar,.lead').count(),0);
+  assert.equal(await q('.book .spine').count(),1);
+  assert.equal(await q('.book strong').innerText(),'第三台摄影机');
+  if(width===1360){
+    const before=await q('.volume').evaluate(el=>getComputedStyle(el).transform);
+    await q('.book').hover({position:{x:60,y:72}});
+    await page.waitForTimeout(320);
+    assert.notEqual(await q('.volume').evaluate(el=>getComputedStyle(el).transform),before);
+    await screen('tilt');
+  }
+  await q('.book').click();
+  assert.ok(await q('.flight').count());
+  if(output&&width===1360){await page.waitForTimeout(340);await page.screenshot({path:join(dir,'hinge.png')})}
+  await wait();
+  await screen('index');
+  assert.equal(await q('.toc button').count(),6);
+  await click('.info');
+  assert.doesNotMatch(await q('dialog').innerText(),/AI 生成|AI 插画|AI 版画|AI 试译/);
+  assert.match(await q('dialog').innerText(),/诗歌和引语由 AI 译成中文/);
+  await click('#inner [data-go="C"]');
   await screen('lens');
   assert.equal(await q('.lab h1').evaluate(el=>getComputedStyle(el).color),'rgb(247, 237, 214)');
   for(const i of [1,2]){
     await click('[data-shot="'+i+'"]');await screen('lens'+i);
     assert.equal(await q('.frame').getAttribute('data-cam'),String(i));
   }
-  await click('.bar [data-shift="1"]');await q('.spread').waitFor();
-  await page.keyboard.press('ArrowRight');await screen('sources');
+  await click('.contents');await click('.info');await click('#inner [data-go="B"]');await screen('sources');
   assert.equal(await q('.source').count(),3);assert.equal(await q('.bridge').count(),0);
   assert.equal(await q('.source blockquote').count(),5);
   await page.reload();await q('.sources').waitFor();
-  await click('.source:first-of-type .textlink');
+  assert.match(await q('.source:first-of-type a').getAttribute('href'),/gq-magazine.*text=/);
+  await click('.contents');
   await click('.audiolink');await q('audio').waitFor();
   await page.waitForFunction(()=>document.querySelector('audio').readyState>=1);
   await click('[data-cue="5"]');
   await page.waitForFunction(()=>{const a=document.querySelector('audio');return !a.paused&&a.currentTime>=29.65});
   await screen('audio');await page.keyboard.press('Escape');await q('audio').waitFor({state:'detached'});
-  await click('.brand');await click('footer button');await screen();
-  await click('.close');await q('#sheet').waitFor({state:'hidden'});
+  await click('.toc [data-go="0"]');
+  assert.equal(await q('[data-mode="both"]').getAttribute('aria-pressed'),'true');
+  await screen('article');
+  if(width===390){
+    const anchor=q('[data-paragraph="2"]').first();
+    await anchor.evaluate(el=>window.scrollBy(0,el.getBoundingClientRect().top-75));
+    await click('[data-mode="en"]');
+    assert.ok(Math.abs(await anchor.evaluate(el=>el.getBoundingClientRect().top)-75)<5);
+    await click('[data-mode="both"]');
+  }
+  await click('.pager button:last-child');await wait();assert.equal(await q('.pages').getAttribute('data-index'),'1');
+  await page.keyboard.press('ArrowLeft');await wait();assert.equal(await q('.pages').getAttribute('data-index'),'0');
+  await click('.contents');await q('.catalogue').waitFor();
+  await page.goBack();await wait();assert.equal(await q('.pages').getAttribute('data-index'),'0');
+  await page.keyboard.press('Escape');await wait();await q('.book').waitFor();
+  await q('.book').focus();await page.keyboard.press('Enter');await q('.flight').waitFor();
+  await page.keyboard.press('Escape');await wait();await q('.book').waitFor();
+  await page.keyboard.press('ArrowRight');await wait();
+  await page.keyboard.press('ArrowRight');await wait();assert.equal(await q('.pages').getAttribute('data-index'),'0');
+  await page.keyboard.press('Escape');await wait();
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await q('.book').click();assert.equal(await q('.flight').count(),0);
+  await q('.pages').evaluate(el=>{
+    for(const [name,x] of [['pointerdown',230],['pointerup',74]]){
+      el.dispatchEvent(new PointerEvent(name,{pointerId:10,isPrimary:true,pointerType:'touch',clientX:x,clientY:190,bubbles:true}));
+    }
+  });
+  assert.equal(await q('.pages').getAttribute('data-index'),'0');
+  assert.equal(await q('.turn-scene').count(),0);
+  await click('.contents');
+  for(let i=0;i<6;i++){
+    await click('.toc [data-go="'+i+'"]');
+    assert.equal(await q('.pages').getAttribute('data-index'),String(i));
+    const pairs=await page.evaluate(i=>works[i].paragraphs,i);
+    assert.equal(pairs.length,[6,6,6,1,2,4][i]);
+    for(const lang of ['en','zh','both']){
+      await click('[data-mode="'+lang+'"]');
+      assert.equal(await q('[data-mode="'+lang+'"]').getAttribute('aria-pressed'),'true');
+      for(const l of ['en','zh']){
+        const values=await q('.passage p[lang="'+l+'"]').allTextContents();
+        assert.deepEqual(values,lang===l||lang==='both'?pairs.map(p=>p[l]):[]);
+      }
+      await screen([1,4].includes(i)?(i===1?'camera':'fog')+'-'+lang:null);
+    }
+    assert.match(await q('.references a').first().getAttribute('href'),/^https:\/\//);
+    if(width>880){
+      assert.equal(await page.evaluate(()=>[...document.querySelectorAll('.left .passage')].every((el,j)=>
+        Math.abs(el.offsetTop-document.querySelectorAll('.right .passage')[j].offsetTop)<2)),true);
+    }
+    await click('.contents');
+  }
+  await click('.brand');await q('.book').waitFor();
   assert.deepEqual(errors,[]);
   console.log(width,'OK',target===offline?'offline':'project');
   await page.close();
