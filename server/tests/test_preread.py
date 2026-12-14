@@ -197,6 +197,40 @@ class LocalPreRead(unittest.TestCase):
                 else:
                     self.assertEqual(result["status"], "insufficient")
 
+    def test_saved_issue_keeps_its_full_revision_until_the_issue_changes(self):
+        original = self.full()
+        self.c.execute("UPDATE edition_sources SET paragraph_id=%s,quote=%s",
+                       (db.stable_id(original, 2), self.lines[2]))
+        newer = db.store_article(self.c, self.url, "访谈", ["订正", *self.lines[1:]], "full")
+        self.respond(READ, CHOOSE)
+        result = preread.pick(self.request, self.body)
+        self.assertEqual(result["revision"], original)
+        body = preread.Source(version=0, request_id=self.body.request_id, revision=original,
+                              paragraph_ids=[p["id"] for p in result["paragraphs"]])
+        context = preread.source(self.request, body)
+        self.assertEqual([p["original"] for p in context["paragraphs"]], self.lines)
+        self.c.execute("UPDATE edition_sources SET paragraph_id=%s", (db.stable_id(newer, 2),))
+        self.reject(409, preread.source, body)
+
+    def test_preview_can_use_public_full_text_saved_later(self):
+        preview = db.store_article(self.c, self.url, "访谈", [self.lines[1]], "preview")
+        self.c.execute("UPDATE edition_sources SET paragraph_id=%s,quote=%s",
+                       (db.stable_id(preview, 0), self.lines[1]))
+        original = self.full()
+        self.respond(READ, CHOOSE)
+        self.assertEqual(preread.pick(self.request, self.body)["revision"], original)
+
+    def test_mismatched_or_private_source_is_excluded_before_model_call(self):
+        self.full()
+        for url, kind in [("https://example.org/other", "full"), (self.url, "supplied")]:
+            with self.subTest(kind=kind):
+                revision = db.store_article(self.c, url, "另一版", ["不应外发"], kind)
+                self.c.execute("UPDATE edition_sources SET paragraph_id=%s,quote='不应外发'",
+                               (db.stable_id(revision, 0),))
+                body = preread.Pick(version=0, request_id=uuid4())
+                self.assertEqual(preread.pick(self.request, body)["status"], "empty")
+                self.send.assert_not_called()
+
     def test_previous_selection_expires_on_revision_change_and_removal(self):
         self.full()
         self.respond(READ, CHOOSE, READ, CHOOSE)

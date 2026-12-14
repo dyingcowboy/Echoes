@@ -53,16 +53,20 @@ def save(request: Request, body: Preference):
 
 
 def _shelf(c):
-    # Only public full text may become an original. Never use a reader-supplied revision.
+    # Keep the issue's full revision. Only previews and unbound links may use a later import.
     return db.rows(c, """WITH recent AS (
-        SELECT DISTINCT ON (e.url) e.edition_id,s.saved_at,e.ordinal,e.url,e.title,e.byline,
+        SELECT DISTINCT ON (e.url) e.edition_id,s.saved_at,e.ordinal,e.url,e.title,e.byline,e.paragraph_id,
             left(coalesce(nullif(trim(e.quote),''),trim(e.excerpt)),600) AS preview
         FROM saved_editions s JOIN edition_sources e ON e.edition_id=s.edition_id
         WHERE e.checked AND e.kind NOT IN ('音频','视频')
         ORDER BY e.url,s.saved_at DESC,e.edition_id,e.ordinal
-    ) SELECT t.*, (SELECT r.id FROM revisions r WHERE r.article_id=a.id AND r.coverage='full'
-                   ORDER BY r.created_at DESC,r.id DESC LIMIT 1) AS revision
+    ) SELECT t.*, CASE WHEN bound.coverage='full' THEN bound.id
+        ELSE (SELECT r.id FROM revisions r WHERE r.article_id=a.id AND r.coverage='full'
+              ORDER BY r.created_at DESC,r.id DESC LIMIT 1) END AS revision
       FROM recent t LEFT JOIN articles a ON a.url=t.url
+      LEFT JOIN paragraphs p ON p.id=t.paragraph_id
+      LEFT JOIN revisions bound ON bound.id=p.revision_id AND bound.article_id=a.id
+      WHERE t.paragraph_id IS NULL OR bound.coverage IN ('full','preview')
       ORDER BY t.saved_at DESC,t.edition_id,t.ordinal LIMIT 3""")
 
 

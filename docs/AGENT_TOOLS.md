@@ -22,6 +22,7 @@
 | `GET /health` · `GET /initial-art/{key}` · `GET /initial-visit.html` | 本地健康状态和插图可公开读取。初访页含读者记录，需登录 |
 | [会话](../server/echoes/auth.py) · `POST /api/session` · `DELETE /api/session` | 登录签发会话，可更新自报 MBTI。退出撤销会话 |
 | [邀请版](../server/echoes/rooms.py) · `POST /api/invitations` · `POST /api/register` | 仅主人可发邀请，重发可能占用新名额。注册核验邀请码并绑定独立书房 |
+| [初访选题](../server/echoes/onboarding.py) · `POST /api/onboarding/select` | 计费。应用按读者确认的标记或已做的选择，请模型从题库挑选开场或加映题。选题不保存个人资料 |
 | [初访](../server/echoes/onboarding.py) · `POST /api/onboarding/setup` · `PUT /api/profile` | 首次保存选择，同一份可重交，已完成时拒绝不同选择。个人资料另行写入 |
 | [豆瓣](../server/echoes/douban.py) · `POST /api/onboarding/douban` | 外访，返回公开标记供选择，不自动保存 |
 | `POST /api/onboarding/follow-up` · `POST /api/onboarding/finish` | 计费。前者生成下一问，后者生成并保存文艺卡，相同输入命中已发行的卡时复用 |
