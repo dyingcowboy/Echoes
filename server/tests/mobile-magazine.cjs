@@ -11,6 +11,7 @@ const library={profile:{onboarding_complete:true,taste:'帕特森'},media:[],pla
   visits:[{id:'p1',revision:'essay',title:'读过的访谈',url:'https://example.org/essay',ordinal:0,questions:[]}],
   issues:[{id:'unread',title:'旧刊名',question:'旧问题',state:'ready'}]};
 let saved,exported,question;
+let dailyRequests=0;
 const issues=[], searches=[];
 w.scrollTo=()=>{};
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
@@ -28,7 +29,7 @@ w.fetch=async (route,options)=>{
   else if(route==='/api/issues'){issues.push(item);question=item.question;data={id:'new'};}
   else if(route==='/api/roam/search'){searches.push(item.query);data=[];}
   else if(route==='/api/issues/new')data={id:'new',state:'ready',title:'专题',question,sources:[]};
-  else if(route==='/api/daily')data={state:question?'ready':'failed',picks:[]};
+  else if(route==='/api/daily'){dailyRequests++;data={state:'ready',picks:[]};}
   else if(route==='/api/media/resolve')data={...item,byline:'Archive',title:'Interview',playback:'',provenance:'来源字幕',
     cues:[{start:1075,end:3004,text:'One',translation:''},{start:3004,end:4500,text:'Two',translation:''}]};
   else if(route==='/api/media/translate')data={translations:['一','二']};
@@ -43,15 +44,6 @@ async function wait(test){
     await new Promise(resolve=>setTimeout(resolve,10));
   }
   throw Error('State: '+d.body.textContent.slice(0,260));
-}
-function swipe(x,y){
-  const target=find('.daily-feature');
-  for(const [kind,pos] of [['touchstart',[200,100]],['touchend',[x,y]]]){
-    const ev=new w.Event(kind,{bubbles:true});
-    const points=[{clientX:pos[0],clientY:pos[1]}];
-    Object.assign(ev,{touches:kind==='touchend'?[]:points,changedTouches:points});
-    target.dispatchEvent(ev);
-  }
 }
 (async()=>{
   w.eval(bundle.replaceAll('import.meta.url','"https://echoes.test/assets/module.js"'));
@@ -105,7 +97,7 @@ function swipe(x,y){
     console.log('OK: cloud search, optional focus, skip, direct search, 120-character limit, no issue requests.');
     return;
   }
-  await wait(()=>find('.daily-feature'));
+  await wait(()=>find('#roam-query'));
   const typeQuery=text=>typeText('#roam-query',text);
   const motto=find('.roam-motto');
   assert.equal(motto.textContent,'让每一次好奇都有回响');
@@ -119,9 +111,12 @@ function swipe(x,y){
   assert.equal(find('.roam-media').hash,'#/media');
   assert.equal(find('.roam-search + .roam-media'),find('.roam-media'));
   assert.equal(find('.social-preview').textContent,'去别人的书房做客敬请期待');
-  assert.equal(find('details.social-preview, .daily-state'),null);
-  assert.doesNotMatch(d.body.textContent,/重新编选|暂时使用编辑选荐/);
-  assert.match(find('.pick-tag').textContent,/编辑选荐/);
+  const edition=find('.daily-edition');
+  assert.equal(edition.textContent.trim(),'今日精选');
+  assert.equal(edition.querySelector('button, a, time, img, article'),null);
+  assert.equal(find('.daily-index, [aria-roledescription="轮播"]'),null);
+  assert.equal(dailyRequests,0);
+  assert.equal(find('.read-again').hash,'#/read/essay/p1');
   typeQuery('旅行');
   await openFocus();
   typeText('#focus-detail','想搭一次夜车');
@@ -178,19 +173,12 @@ function swipe(x,y){
   assert.deepEqual(issues[2],{question:'阅读与散步',origin:null,previous_question:''});
   assert.deepEqual(searches,[]);
   w.location.hash='#/roam';
-  await wait(()=>find('.daily-feature'));
-  assert.equal(d.querySelectorAll('.pick-tabs button').length,3);
+  await wait(()=>find('#roam-query'));
   assert.ok(!d.body.textContent.includes('旧刊名'));
-  assert.match(find('.daily-credit').textContent,/Amy Taubin/);
-  swipe(175,325);swipe(69,106);
-  await wait(()=>find('output').textContent.includes('02'));
-  assert.match(find('.daily-credit').textContent,/SAG-AFTRA Foundation/);
-  find('.daily-edition').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
-  await wait(()=>find('output').textContent.includes('03'));
-  assert.match(find('.daily-credit').textContent,/Michael Koresky/);
-  find('[aria-label="上一则"]').click();
-  await wait(()=>find('output').textContent.includes('02'));
-  find('.open-pick').click();
+  assert.equal(dailyRequests,0);
+  typeQuery('https://youtu.be/z1AcLiAVeFc');
+  await wait(()=>find('.roam-search button'));
+  find('.roam-search button').click();
   await wait(()=>find('.media-tools'));
   assert.match(find('.media-title').textContent,/Archive/);
   find('.media-actions button.solid').click();
@@ -237,6 +225,6 @@ function swipe(x,y){
   w.location.hash='#/study/wiki';
   await wait(()=>find('.study-archive h1')?.textContent==='知识条目');
   assert.equal(find('.study-archive a').hash,'#/study');
-  console.log('OK: prompt, links, direct submit, focus, origin, skip, swipe, keyboard, source credits, bilingual exports, saved media, unread issue.');
+  console.log('OK: reserved daily space, no daily request, prompts, links, focus, skip, media exports, archive, reunion, legacy routes.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());
 

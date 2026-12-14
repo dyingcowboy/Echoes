@@ -1,14 +1,13 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Byline,creditText} from './credit';
-import {api,go,type Library,type Medium,type Run} from './data';
+import {go,type Library,type Medium} from './data';
 import {PressArt,pressSources} from './pressArt';
 import {Glyph} from './print';
-import {mediaLink,youtubeId} from './links';
+import {youtubeId} from './links';
 import {isPreview} from './preview';
 
 type Format='text'|Medium;
-type Pick={medium:Format;url:string;title:string;reason:string;publisher:string;original?:string;image?:string;caption?:string;byline?:string};
-type DailyResponse={state:'ready'|'running'|'failed';picks:Pick[]};
+type Pick={medium:Format;url:string;title:string;reason:string;publisher:string;byline?:string};
 const labels={text:'读',video:'看',audio:'听'};
 const typeNames={text:'文章',video:'视频',audio:'播客'};
 const words={text:'打开选读',video:'观看视频',audio:'收听节目'};
@@ -48,11 +47,18 @@ export function ProgramArt({url,image,caption,medium}:{url:string;image?:string;
   </span>;
 }
 
-export function Daily({library,run}:{library:Library;run:Run}){
-  const [response,setResponse]=useState<DailyResponse>({state:'running',picks:[]});
-  const [deferred,setDeferred]=useState<DailyResponse|null>(null);
-  const inUse=useRef(false);
-  const [index,setIndex]=useState(0),[pending,setPending]=useState('');
+export function Daily({library}:{library:Library}){
+  if(isPreview)return <PreviewEdition library={library}/>;
+  return <div className="roam-spread">
+    <section className="daily-edition daily-space" aria-labelledby="daily-title">
+      <h2 id="daily-title" className="edition-rule">今日精选</h2>
+    </section>
+    <aside className="roam-index"><ReadingLinks library={library}/></aside>
+  </div>;
+}
+
+function PreviewEdition({library}:{library:Library}){
+  const [index,setIndex]=useState(0);
   const touch=useRef<{x:number;y:number}|null>(null);
   const [day,setDay]=useState(dateLabel);
   useEffect(()=>{
@@ -60,45 +66,12 @@ export function Daily({library,run}:{library:Library;run:Run}){
     window.addEventListener('focus',today);
     return ()=>window.removeEventListener('focus',today);
   },[]);
-  useEffect(()=>{
-    if(isPreview)return;
-    let active=true,timer=0;
-    async function poll(){
-      try {
-        const r=await api<DailyResponse>('daily','POST');
-        if(!active)return;
-        if(inUse.current&&r.state==='ready'&&r.picks.length){
-          setDeferred(r);
-        }else setResponse(r);
-        if(r.state==='running')timer=window.setTimeout(()=>poll(),3500);
-      }catch{if(active)setResponse({state:'failed',picks:[]});}
-    }
-    inUse.current=false;
-    setDeferred(null);
-    setResponse({state:'running',picks:[]});
-    void poll();
-    return ()=>{active=false;clearTimeout(timer);};
-  },[day]);
-  const picks=editorPicks(library.profile?.taste||'').map(fallback=>response.picks.find(p=>p.medium===fallback.medium)||fallback);
-  const item=picks[index],last=library.visits[0];
-  function choose(delta:number){inUse.current=true;setIndex(i=>(i+delta+picks.length)%picks.length);}
+  const picks=editorPicks(library.profile?.taste||'');
+  const item=picks[index];
+  function choose(delta:number){setIndex(i=>(i+delta+picks.length)%picks.length);}
   function read(){
-    if(pending)return;
-    if(isPreview){
-      if(item.medium==='text')go('read/paterson');
-      else window.open(item.url,'_blank','noopener,noreferrer');
-      return;
-    }
-    inUse.current=true;
-    if(item.medium!=='text'){location.hash=mediaLink(item.url,item.medium,item.original||item.title,'',item.publisher,item.byline);return;}
-    setPending(item.url);
-    const here=location.hash;
-    run(async()=>{
-      try {
-        const out=await api<{revision:string}>('import','POST',{url:item.url});
-        if(location.hash===here)go('read/'+out.revision);
-      }finally{setPending('');}
-    });
+    if(item.medium==='text')go('read/paterson');
+    else window.open(item.url,'_blank','noopener,noreferrer');
   }
   return <div className="roam-spread">
     <section className="daily-edition" aria-label="今日推荐" aria-roledescription="轮播" tabIndex={0}
@@ -119,39 +92,44 @@ export function Daily({library,run}:{library:Library;run:Run}){
           const dx=e.changedTouches[0].clientX-start.x,dy=e.changedTouches[0].clientY-start.y;
           if(Math.abs(dx)>42&&Math.abs(dx)>Math.abs(dy)*1.4)choose(dx<0?1:-1);
         }}>
-        {item.medium==='text'&&(!item.original||item.image)?
-          <PressArt url={item.url} imageUrl={item.image} caption={item.caption} open={read}/>:
+        {item.medium==='text'?
+          <PressArt url={item.url} open={read}/>:
           <button className="program-open" onClick={read} aria-label={words[item.medium]}>
-            {item.medium==='text'?<span className="text-plate"><img src="/study.jpg" alt="书房版画"/></span>:
-              <ProgramArt url={item.url} image={item.image} caption={item.caption} medium={item.medium}/>}
+            <ProgramArt url={item.url} medium={item.medium}/>
           </button>}
         <article>
-          <div className="pick-tag">{labels[item.medium]} <i>／</i> {response.picks.includes(item)?'AI 为你编选':'编辑选荐'}</div>
-          <h1><button type="button" disabled={!!pending} onClick={read}>{item.title}</button></h1>
+          <div className="pick-tag">{labels[item.medium]} <i>／</i> 编辑选荐</div>
+          <h1><button type="button" onClick={read}>{item.title}</button></h1>
           <p>{item.reason}</p>
           <div className="daily-credit">
             <Byline item={item} medium={item.medium}/>
-            <button className="open-pick" onClick={read} disabled={!!pending}>{isPreview?(item.medium==='text'?'打开双语样文':'前往原站 ↗'):pending===item.url?'正在打开…':words[item.medium]} <Glyph name="arrow"/></button>
+            <button className="open-pick" onClick={read}>{item.medium==='text'?'打开双语样文':'前往原站 ↗'} <Glyph name="arrow"/></button>
           </div>
         </article>
       </div>
-      <div className="pick-tabs" aria-label="切换今日推荐">{picks.map((pick,i)=><button key={pick.medium} aria-pressed={i===index} onClick={()=>{inUse.current=true;setIndex(i);}}>
+      <div className="pick-tabs" aria-label="切换今日推荐">{picks.map((pick,i)=><button key={pick.medium} aria-pressed={i===index} onClick={()=>setIndex(i)}>
         <span>{labels[pick.medium]}</span>{typeNames[pick.medium]}</button>)}</div>
-      {deferred&&<button className="daily-state" onClick={()=>{setResponse(deferred);setDeferred(null);}}>今天的编选已备好，点击换上 →</button>}
     </section>
     <aside className="roam-index">
       <section className="daily-index"><h2>今日目录</h2>
-        {picks.map((pick,i)=><button key={pick.medium} aria-pressed={index===i} onClick={()=>{inUse.current=true;setIndex(i);}}>
+        {picks.map((pick,i)=><button key={pick.medium} aria-pressed={index===i} onClick={()=>setIndex(i)}>
           <i>0{i+1}</i><span><small>{typeNames[pick.medium]} · {creditText(pick,pick.medium)}</small><strong>{pick.title}</strong></span><Glyph name="next"/>
         </button>)}
       </section>
-      {last&&<section className="next-read"><h2>接着读</h2>
-        <a className="read-again" href={'#/read/'+last.revision+'/'+last.id}>
-          <PressArt url={last.url} thumbnail/>
-          <span><strong>{last.title}</strong><small>{creditText(last)} · 第 {last.ordinal+1} 段</small></span><Glyph name="arrow"/>
-        </a>
-      </section>}
-      <div className="social-preview"><strong>去别人的书房做客</strong><small>敬请期待</small></div>
+      <ReadingLinks library={library}/>
     </aside>
   </div>;
+}
+
+function ReadingLinks({library}:{library:Library}){
+  const last=library.visits[0];
+  return <>
+    {last&&<section className="next-read"><h2>接着读</h2>
+      <a className="read-again" href={'#/read/'+last.revision+'/'+last.id}>
+        <PressArt url={last.url} thumbnail/>
+        <span><strong>{last.title}</strong><small>{creditText(last)} · 第 {last.ordinal+1} 段</small></span><Glyph name="arrow"/>
+      </a>
+    </section>}
+    <div className="social-preview"><strong>去别人的书房做客</strong><small>敬请期待</small></div>
+  </>;
 }

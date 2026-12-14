@@ -18,11 +18,30 @@ async function wait(test){
   }
   throw Error(d.body.textContent.slice(0,240));
 }
+function swipe(x,y){
+  const target=find('.daily-feature');
+  for(const [kind,pos] of [['touchstart',[200,100]],['touchend',[x,y]]]){
+    const ev=new w.Event(kind,{bubbles:true});
+    const points=[{clientX:pos[0],clientY:pos[1]}];
+    Object.assign(ev,{touches:kind==='touchend'?[]:points,changedTouches:points});
+    target.dispatchEvent(ev);
+  }
+}
 (async()=>{
   w.eval(bundle.replaceAll('import.meta.url',JSON.stringify(w.location.origin+script)));
   await wait(()=>find('.open-pick'));
   assert.match(d.body.textContent,/试读版/);
   assert.equal(find('.roam-search'),null);
+  assert.equal(d.querySelectorAll('.pick-tabs button').length,3);
+  assert.match(find('.daily-credit').textContent,/Amy Taubin/);
+  swipe(175,325);swipe(69,106);
+  await wait(()=>find('output').textContent.includes('02'));
+  assert.match(find('.daily-credit').textContent,/SAG-AFTRA Foundation/);
+  find('.daily-edition').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+  await wait(()=>find('output').textContent.includes('03'));
+  assert.match(find('.daily-credit').textContent,/Michael Koresky/);
+  find('[aria-label="下一则"]').click();
+  await wait(()=>find('.open-pick').textContent.includes('双语样文'));
   find('[aria-label="下一则"]').click();
   await wait(()=>find('.open-pick').textContent.includes('前往原站'));
   find('[aria-label="上一则"]').click();

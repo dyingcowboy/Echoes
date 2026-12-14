@@ -43,6 +43,7 @@ main.page:has(.roam-page) {margin-top:16px}
 .roam-spread {display:grid;gap:14px}
 .roam-spread :is(section,aside) {min-width:0}
 .roam-spread h2 {color:var(--rust);font:700 18px/1.4 var(--serif);letter-spacing:.04em;margin:0}
+.daily-space {min-height:clamp(24rem,64svh,36rem)}
 .edition-rule {display:flex;align-items:center;justify-content:space-between;min-height:59px}
 .edition-rule time {font:14px var(--serif)}
 .press-art {margin:0}
@@ -140,7 +141,6 @@ a.byline:hover {text-decoration:underline}
 .pick-tabs span {margin-right:7px;font-weight:bold;color:var(--ink)}
 .pick-tabs button[aria-pressed=true] {background:transparent;box-shadow:inset 0 -2px var(--rust);color:var(--rust)}
 .pick-tabs button[aria-pressed=true] span {color:inherit}
-.daily-state {margin-top:12px;border:0;padding:0 6px;color:var(--rust);min-height:44px;font-size:13px}
 .daily-index {display:none}
 .daily-index button {border:0;border-radius:0;background:none;display:flex;align-items:center;gap:12px;
   color:var(--ink);padding:15px 0;width:100%;text-align:left;border-bottom:1px solid var(--line)}
@@ -153,8 +153,8 @@ a.byline:hover {text-decoration:underline}
 .daily-index button:is([aria-pressed=true],:hover) {background:none;color:var(--rust)}
 .daily-index button:is([aria-pressed=true],:hover) .glyph {opacity:1}
 .program-open {display:block;width:100%;padding:0;border:0;text-decoration:none;overflow:hidden;border-radius:0}
-.program-art,.text-plate {display:block;position:relative;aspect-ratio:1.72;overflow:hidden;background:#ede4d5}
-.program-art img,.text-plate img {display:block;width:100%;height:100%;object-fit:cover}
+.program-art {display:block;position:relative;aspect-ratio:1.72;overflow:hidden;background:#ede4d5}
+.program-art img {display:block;width:100%;height:100%;object-fit:cover}
 .program-art:has(.art-word) {display:flex;align-items:center;justify-content:center;background:#f3e8d8}
 .program-art:has(.art-word) img {height:100%;width:auto;max-width:56%;object-fit:cover;mix-blend-mode:multiply}
 .program-art .art-word {font:italic clamp(21px,6vw,42px) var(--latin);letter-spacing:-.035em;flex:1;text-align:center;color:var(--rust)}
@@ -186,7 +186,7 @@ a.byline:hover {text-decoration:underline}
   .pick-tabs {display:none}
   .edition-rule {justify-content:flex-start;gap:18px;margin-bottom:10px}
   .carousel-nav {margin-left:auto}
-  .program-art,.text-plate {aspect-ratio:1.93}
+  .program-art {aspect-ratio:1.93}
   .query-line button,.daily-credit .open-pick {font-size:16px}
 }
 .program-art img.loading-poster {position:absolute;opacity:0;pointer-events:none}

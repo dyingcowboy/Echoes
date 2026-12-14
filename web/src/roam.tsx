@@ -99,7 +99,7 @@ export function Roam({library, run, refresh}: {library: Library; run: Run; refre
       {isLink?'作为音视频打开':'粘贴音视频链接，提取字幕'}<Glyph name="arrow"/>
     </a>}
     {url && <ImportForm key={url} url={url} run={run}/>}</>}
-    <Daily library={library} run={run}/>
+    <Daily library={library}/>
   </div>;
 }
 
