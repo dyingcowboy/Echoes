@@ -46,6 +46,7 @@ async function api(page,method,path,data,status=200) {
     await first.getByText('注册并开始初访 →').click();
     const frame=first.frameLocator('iframe.survey');
     step='welcome';
+    await frame.getByRole('button',{name:'去挑卡片'}).click();
     await frame.locator('.pair-visit').waitFor();
     assert.equal(await frame.locator('button[data-pick]').count(),2);
     assert.equal(await frame.locator('[data-visit=leave]').count(),0);
@@ -65,6 +66,7 @@ async function api(page,method,path,data,status=200) {
     await pickChungking();
     await detail.waitFor();
     await first.reload();
+    await frame.getByRole('button',{name:'去挑卡片'}).click();
     await frame.locator('.pair-visit').waitFor();
     assert.equal(await first.locator('.masthead nav a[href="#/study"]').count(),0);
     assert.equal((await api(first,'GET','library')).profile.onboarding_complete,false);
@@ -120,8 +122,7 @@ async function api(page,method,path,data,status=200) {
     assert((await frame.locator('.setup-ask').textContent()).includes(initial.portrait.lead));
     await frame.locator('[data-setup=more]').click();
     step='onboarding';
-    await frame.locator('.mode-intro').waitFor();
-    await frame.locator('[data-visit=choices]').click();
+    assert.equal(await frame.locator('.mode-intro').count(),0);
     await frame.locator('[data-visit=pickedMark]').click();
     assert.match(await frame.locator('.intro-chat h1').textContent(),/测试唱片.*想听/);
     await frame.locator('[data-visit=back]').click();

@@ -118,23 +118,30 @@ function setupFields() {
   focusVisit('.setup-page h1');
 }
 
-function savedSetup() {
+// A returning reader can try another pair without replacing the original setup.
+function currentPair() {
+  if (view.setup?.detail) return view.setup;
   const saved = data.initial;
-  const first = pairGroups.flat().find(item=>item.id===saved.subject);
-  const detail = first.options.find(item=>item.id===saved.detail);
-  const {mark,encore} = saved;
+  const group = pairGroups.find(items=>items.some(item=>item.id===saved.subject));
+  const first = group.find(item=>item.id===saved.subject);
+  return {first, detail:first.options.find(item=>item.id===saved.detail), saved};
+}
+
+function savedSetup() {
+  const {first, detail, saved} = currentPair();
+  const {mark,encore} = saved || {};
 
   shell(`<section class="setup-page setup-saved">
-    <div class="pair-edition">文艺 MBTI　·　初始画像</div>
+    <div class="pair-edition">文艺 MBTI　·　${saved?'初始画像':'这一次的选择'}</div>
     ${setupSummary(first,detail,saved)}
-    <p class="setup-ask">${saved.portrait ? '下次，一起'+esc(saved.portrait.lead) : esc(detail.ask)}</p>
+    <p class="setup-ask">${saved?.portrait ? '下次，一起'+esc(saved.portrait.lead) : esc(detail.ask)}</p>
     ${encore ? `<div class="encore-note">
       ${pairArt(encore.detail)}
       <div><b>${encore.trait===saved.portrait.trait?'两次选择，彼此呼应':'另一面 · '+esc(encore.title)}</b>
         <p>在「${esc(encore.name)}」里，你选了「${esc(encore.interest)}」。</p>
       </div></div>` : ''}
     ${mark?`<p class="setup-extras">豆瓣 · ${esc(mark.status)}《${esc(mark.title)}》</p>`:''}
-    <p>这份初印象已存入书房。再聊几句，尤利西斯可以根据你的回答调整画像。</p>
+    ${saved?'<p>这份初印象已存入书房。再聊几句，尤利西斯可以根据你的回答调整画像。</p>':'<button type="button" data-setup="revise">← 改改选择</button>'}
     <div class="shelf-status setup-error" role="alert"></div>
     <div class="setup-buttons">
       <button type="button" data-setup="card" class="visit-primary">领取我的文艺人格卡 →</button>
@@ -171,13 +178,12 @@ async function submitSetup(button) {
   error.textContent = issue ? '尤利西斯正在写卡片…' : '正在保存…';
   try {
     if (issue) {
-      const saved = data.initial;
-      const group = pairGroups.find(items=>items.some(item=>item.id===saved.subject));
-      const first = group.find(item=>item.id===saved.subject);
+      const {first,detail} = currentPair();
+      const group = pairGroups.find(items=>items.includes(first));
       const chat = view.chat = {route:'cards',work:first.name,picks:[first.name]};
       await issueCard(chat, [
         {question:pairQuestion(group,null),choice:first.name,text:''},
-        {question:first.question,choice:saved.focus,text:''}
+        {question:first.question,choice:detail.name,text:''}
       ]);
     } else {
       const result = await postVisit('setup',body);
@@ -263,7 +269,8 @@ document.addEventListener('click',event=>{
         setupScreen();
       } else {
         draft.detail = draft.first.options[i];
-        setupFields();
+        if (data.needsSetup) setupFields();
+        else savedSetup();
       }
     };
     if (window.matchMedia?.('(prefers-reduced-motion:no-preference)').matches) setTimeout(choose,220);
@@ -271,6 +278,7 @@ document.addEventListener('click',event=>{
     return;
   }
   switch(button.dataset.setup) {
+    case 'start': setupScreen(); break;
     case 'swap': draft.group=(draft.group+1)%draft.deck.length; setupScreen(); break;
     case 'aiStart': case 'bonus':
       if (unreadSetupId(button.closest('.setup-page'))) return;
@@ -289,11 +297,11 @@ document.addEventListener('click',event=>{
     case 'back': draft.first=null; setupScreen(); break;
     case 'extras': setupFields(); break;
     case 'revise':
-      if (unreadSetupId(button.closest('.setup-page'))) return;
+      if (data.needsSetup && unreadSetupId(button.closest('.setup-page'))) return;
       draft.encore=null; draft.detail=null; setupScreen(); break;
     case 'clear': changeSetupMark(null); break;
     case 'save': case 'card': submitSetup(button); break;
-    case 'more': view.stage='works'; delete view.replyMode; meet(); break;
+    case 'more': view.stage='topics'; view.replyMode='choices'; meet(); break;
     case 'enter': go(view.welcome21?'home':'study'); break;
   }
 });

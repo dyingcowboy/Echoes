@@ -15,18 +15,27 @@ function leaveVisit() {
   return visitButton('leave',view.welcome21?'先去漫游':'回到书房');
 }
 
-function chooseReplyMode() {
+function welcomeVisit() {
   shell(`<div class="visit-edition"><section class="mode-intro">
     <div class="visit-window"><img src="/study.jpg" alt="书房窗前，黑猫尤利西斯坐在书桌上等你" width="1450" height="966"></div>
     <div class="visit-letter"><p class="visit-kicker">初次见面</p>
       <h1 tabindex="-1">你好，<br>我是尤利西斯。</h1>
-      <p>我住在这间书房里。一直很好奇，散场以后，大家会带走电影里的哪一幕。</p>
-      <p>挑部电影、一本书，或一首歌，跟我聊一两句吧。我会写张文艺卡送给你。</p>
-      <div class="reply-modes">
-        <button type="button" data-visit="words"><strong>多聊两句</strong><span>我想用自己的话说</span></button>
-        <button type="button" data-visit="choices"><strong>挑几个答案</strong><span>给我一些选项就好</span></button>
-      </div>
-      <div class="visit-foot">${leaveVisit()}<small>随时可以换种聊法</small></div>
+      <p>窗边那只黑猫就是我，你在回响的阅读伙伴。我陪你挑书，也陪你聊散场后还惦记的那一幕。</p>
+      <p>挑两张卡，看看你的文艺 MBTI。</p>
+      <button type="button" class="visit-ticket" data-setup="start">
+        <svg class="ticket-art" viewBox="0 0 56 46" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round">
+          <path d="M4 11L28 4L38 37L13 43Z" fill="#ef995d"/>
+          <path d="M20 4L48 9L42 42L15 37Z" fill="#fff1c9"/>
+          <path d="M24 9L43 13L40 31L20 27Z" fill="#215b49"/>
+          <path d="M32 12Q32 19 39 21Q32 20 29 27Q30 20 24 18Q31 19 32 12" fill="#ffcf5a" stroke="none"/>
+          <path d="M21 32L33 34M49 3L52 1M51 8H55"/>
+        </svg>
+        <span>去挑卡片</span>
+        <svg class="ticket-arrow" viewBox="0 0 44 22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M2 12Q21 10 40 11M31 3L41 11L30 19"/>
+        </svg>
+      </button>
+      ${view.welcome21?'':leaveVisit()}
     </div></section></div>`, 'narrow');
   focusVisit('.mode-intro h1');
 }
@@ -36,24 +45,15 @@ function firstVisitPrint() {
     <figcaption>谢谢做这张图的豆瓣用户 <a href="https://www.douban.com/people/14188082/status/2532037238/" target="_blank" rel="noopener noreferrer">@mui</a> ·
     <a href="https://rmd2.aeriszhu.com/" target="_blank" rel="noopener noreferrer">参考站</a><br>如有侵权，请联系删除。</figcaption></figure>`;
 }
-// The released catalogue supplies the artwork, labels and the rounds following this page.
-function tagsScreen20(q) {
-  const featured = ['auteur', 'women', 'score', 'city', 'doc', 'rock'];
-  const other = Object.keys(tasteTags20).filter(id => !featured.includes(id));
-  const selected = new Set(q.tags20 || []);
-  function interest(id) {
-    const tag = tasteTags20[id], work = starterWorks[tag.ids[0]];
-    return `<label class="interest-tile"><input type="checkbox" name="taste20" value="${id}" ${selected.has(id) ? 'checked' : ''}>
-      <span class="interest-body"><img src="${esc(work.image)}" alt="" loading="lazy">
-      <span class="interest-word"><strong>${esc(tag.label)}</strong><small>${esc(work.title)}</small></span><b aria-hidden="true"></b></span></label>`;
-  }
-  const domains = Object.entries(areas18).map(([id, [label]]) =>
-    `<label><input type="checkbox" name="area" value="${id}" ${q.areas.includes(id) ? 'checked' : ''}> ${esc(label)}</label>`).join('');
-  return `<div class="visit-edition visit-sources">
-    <div class="visit-foot">${visitButton('mode','← 换种聊法')}${leaveVisit()}</div>
+function chooseTopic() {
+  const {first} = currentPair();
+  shell(`<div class="visit-edition visit-sources">
+    <div class="visit-foot">${visitButton('summary','← 回看画像')}${leaveVisit()}</div>
     <section class="visit-topic">${byUlysses()}
       <h2 tabindex="-1">最近，哪部作品让你想找个人聊聊？</h2>
+      ${visitButton('pickedPair','接着聊'+esc(pairTitle(first))+' →')}
       ${data.initial?.mark ? visitButton('pickedMark','接着聊我'+esc(data.initial.mark.status)+'的《'+esc(data.initial.mark.title)+'》 →') : ''}
+      ${data.portrait?.source==='douban' && data.portrait.entries?.length ? visitButton('continueShelf','从以前的豆瓣标记里挑') : ''}
       <form class="own-title">
         <div class="visit-field"><input name="title" aria-label="作品名" required maxlength="100" autocomplete="off"
           placeholder="书名、电影名或歌名" value="${esc(view.manualTitle||'')}">
@@ -70,33 +70,8 @@ function tagsScreen20(q) {
           </form>
         </div>
       </details>
-    </section>
-    ${data.initial ? '' : `<section class="visit-interests"><form class="starter-form taste-form20"><fieldset>
-      <legend id="interest-start" tabindex="-1">没想好？我们一起挑。</legend>
-      <p>点几个感兴趣的方向，我每次拿三张卡给你看。</p>
-      <div class="interest-grid">${featured.map(interest).join('')}</div>
-      <details class="visit-more" ${other.some(id => selected.has(id)) ? 'open' : ''}><summary>更多兴趣</summary><div class="interest-grid">${other.map(interest).join('')}</div></details>
-      <details class="visit-more" ${q.areas.length?'open':''}><summary>按领域挑选</summary><div class="visit-domains">${domains}</div></details>
-    </fieldset><p class="match-count20" aria-live="polite" data-matched20></p>
-    <div class="visit-actions"><button type="submit" class="visit-primary">看看第一组 →</button>
-      ${action('survey18/any','随便看看','chat-link')}</div>
-    </form>${surveyCredits19([...new Set(Object.values(tasteTags20).map(t => t.ids[0]))])}</section>`}</div>`;
-}
-
-function surveyScreen() {
-  const q = survey18();
-  shell(coverSurvey(), 'narrow');
-  if (q.stage === 'areas') {
-    if (!data.initial) describeFilter20(document.querySelector('.taste-form20'));
-    focusVisit('.visit-topic h2');
-    return;
-  }
-  const form = document.querySelector('.starter-form');
-  const heading = form.querySelector('legend,h2');
-  form.classList.add('visit-round');
-  form.insertAdjacentHTML('beforebegin',byUlysses(q.stage==='works'?'一起挑作品':'再选一条线索'));
-  if (heading) heading.tabIndex=-1;
-  focusVisit('.visit-round legend,.visit-round h2');
+    </section></div>`, 'narrow');
+  focusVisit('.visit-topic h2');
 }
 
 function beginShelf(entries) {
@@ -110,14 +85,7 @@ function beginShelf(entries) {
   meet();
 }
 
-function beginFromCards(record, survey) {
-  const ids = [...new Set([...(record.broadPicks19 || []), record.starterId, record.nextWork].filter(Boolean))];
-  survey.focusPick = record.nextWork;
-  beginChat({route:'cards', starter:record.starterId, work:starterWorks[record.starterId].title,
-    picks:ids.map(id => starterWorks[id]?.title).filter(Boolean),
-    tags:(survey.tags20 || []).map(tag => tasteTags20[tag].label), direction:record.reason,
-    note:[record.occasion, record.starterNote].filter(Boolean).join(' · ')});
-}
+
 
 function beginChat(topic) {
   const old = view.chat;
@@ -375,12 +343,7 @@ function changePrompt() {
 }
 
 function rememberSources() {
-  const form = document.querySelector('.taste-form20');
   view.manualTitle=document.querySelector('.own-title input')?.value ?? view.manualTitle;
-  if (!form) return;
-  const q=survey18();
-  q.tags20=selectedFilters20(form,'taste20');
-  q.areas=selectedFilters20(form,'area');
 }
 
 document.addEventListener('click', event => {
@@ -395,8 +358,13 @@ document.addEventListener('click', event => {
   const chat=view.chat, form=document.querySelector('.chat-reply');
   if (form?.getAttribute('aria-busy')==='true') return;
   switch (button.dataset.visit) {
-    case 'mode':
-      rememberSources(); delete view.replyMode; meet(); break;
+    case 'summary':
+      rememberSources(); savedSetup(); break;
+    case 'pickedPair': {
+      const {first,detail} = currentPair();
+      beginChat({route:'cards',work:first.name,picks:[first.name],direction:detail.interest});
+      break;
+    }
     case 'choices':
     case 'words':
       if (form) rememberReply(form);
@@ -413,7 +381,7 @@ document.addEventListener('click', event => {
       beginChat({route:'douban',mark,work:mark.title});
       break;
     }
-    case 'continueShelf': delete view.replyMode; beginShelf(data.portrait.entries); break;
+    case 'continueShelf': view.replyMode='choices'; beginShelf(data.portrait.entries); break;
     case 'flip': flipCard(button); break;
     case 'share': shareCard(characterKey(data.portrait)); break;
     case 'returnCard': {
@@ -426,10 +394,10 @@ document.addEventListener('click', event => {
       rememberReply(form);
       if (chat.step) {chat.step=0; chatScreen();}
       else if (chat.route==='douban' && chat.entries) {view.stage='chooseWork'; chooseWork();}
-      else {view.stage='works'; meet();}
+      else {view.stage='topics'; meet();}
       break;
     case 'startOver':
-      delete view.chat; view.stage='works'; meet(); break;
+      delete view.chat; view.stage=view.setup?.detail || data.initial ? 'topics' : 'works'; meet(); break;
     case 'leave': go(view.welcome21?'home':'study'); break;
   }
 });
@@ -460,7 +428,7 @@ async function issueCard(chat, replies) {
   if (view.chat!==chat) return;
   if (data.portrait && data.portrait.conversationKey!==card.conversationKey) (data.portraitHistory18??=[]).push(data.portrait);
   data.portrait=card; view.draft={...card}; view.stage='result'; view.cardFace='sealed';
-  delete view.chat; delete view.survey18; delete view.manualTitle;
+  delete view.chat; delete view.setup; delete view.manualTitle;
   meet();
   focusVisit('.culture-flip');
 }
@@ -474,7 +442,7 @@ document.addEventListener('submit', async event => {
   const chat=view.chat, early=event.submitter?.dataset.visit==='finishEarly';
   if (form.matches('.own-title')) {
     const title=form.querySelector('input').value.trim().replace(/^《(.*)》$/,'$1').trim();
-    if (!title) {status.textContent='写个作品名，或者从下面的卡片里挑。'; return;}
+    if (!title) {status.textContent='请写一个作品名。'; return;}
     rememberSources();
     const starter=Object.keys(starterWorks).find(id=>starterWorks[id].title===title);
     beginChat({route:'manual',work:title,starter});

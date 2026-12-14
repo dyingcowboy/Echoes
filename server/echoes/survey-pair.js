@@ -92,7 +92,7 @@ function pairScreen(draft) {
     : first
     ? '<button type="button" data-setup="back">← 上一题</button>'
     : `<button type="button" data-setup="swap">↻ 换一组</button>
-       <button type="button" data-setup="extras">从豆瓣带来一部作品（选填）</button>`;
+       ${data.needsSetup ? '<button type="button" data-setup="extras">从豆瓣带来一部作品（选填）</button>' : ''}`;
   return `<section class="pair-visit pair-screen">
     <div class="pair-intro">
       <div class="pair-progress">${previous || '<span class="pair-edition">回响　文艺 MBTI</span>'}<span>${draft.bonus?bonusLabel:first?'02 / 02':'01 / 02'}</span></div>
