@@ -29,9 +29,11 @@
 ## GitHub Actions 发布
 
 1. 在获准公开的源码分支上提交并推送，经 [Echoes CI](../../.github/workflows/ci.yml) 两项检查通过后按授权合入 `main`。测试使用临时 PG17、Chrome 和模拟上游。主线的邀请版包保留 7 天，PR 和功能分支不上传可发布包。
-2. 等待 `main` 的两项检查成功。更新云端时执行 `gh workflow run preview.yml --ref main`，或在 [Actions](https://github.com/dyingcowboy/Echoes/actions/workflows/preview.yml) 选择 `main` 运行。只看差异时加 `-f dry_run=true`。包过期时先用 `gh workflow run ci.yml --ref main` 重跑检查。
+2. 推送到 `main` 后，两项检查都成功就自动更新邀请预览。自动发布只接受本仓库当前主线的推送检查，核对触发运行编号。PR、其他分支和手动启动的 CI 不自动发布。重跑主线推送产生的 CI 仍会触发自动发布。
 3. [发布工作流](../../.github/workflows/preview.yml) 只使用当前仓库、主线和精确源码提交匹配的成功运行。验证归档摘要和文件清单，在独立索引中生成树。检测到分支变化就停止，内容相同跳过推送。仅发布任务有 Git 写权限，仅快进 `codex/echoes-preview`。不执行下载包中的程序或云端迁移。GitHub 无需保存 Vercel、Neon、读者或模型凭据。
 4. 在任务摘要查看源码、前一版提交、包树和新部署提交。验证任务核对指定提交的 Vercel 回执、部署分支和固定入口匿名保护。回执超时先查 [Vercel 项目](https://vercel.com/echoes23/echoes) 和实际分支。推送已成功时可重跑验证。登录后的界面与真实 AI 效果仍需用合成账号复查。
+
+**暂停和手动发布**　只同步源码或准备回退时，先将 GitHub 仓库 Actions 变量 `ECHOES_AUTO_PREVIEW` 设为 `false`，检查[发布队列](https://github.com/dyingcowboy/Echoes/actions/workflows/preview.yml)中已启动的任务。删除该变量后，下次主线推送恢复自动发布。手动预演用 `gh workflow run preview.yml --ref main -f dry_run=true`，手动发布用 `gh workflow run preview.yml --ref main`。包过期时先用 `gh workflow run ci.yml --ref main` 重跑检查。
 
 **结构变更**　改动建表或迁移文件后发布会停止。先在一次性数据库测试，核对目标、备份和兼容性。完成云端迁移或确认变更无需迁移后，执行 `python3 deploy/phase4/package.py --schema-digest > deploy/phase4/schema.sha256`，审查并提交记录后重跑 CI。不要仅为通过发布而刷新摘要。
 
