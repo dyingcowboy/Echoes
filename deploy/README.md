@@ -2,7 +2,7 @@
 
 ## Git 分支预览
 
-2026-12-14 · [当前邀请制版本](phase4/README.md) · [固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/) · [初访问卷](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/#/welcome)。多人版复测使用第四阶段的构建脚本。0.116.0 由 `bb98928` 构建，合并后在 `3e73c7b` 干净克隆重建，132 个文件与部署提交 `d251856` 一致。[不可变 Preview](https://echoes-6vvd57p68-echoes23.vercel.app/) 已通过真实浏览器复测，未发布 Production。
+2026-12-14 · [当前邀请制版本](phase4/README.md) · [固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/) · [初访问卷](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/#/welcome)。多人版复测使用第四阶段的构建脚本。邀请版由 `codex/cloud-editions` 的 `1e277f3` 构建，132 个文件与部署提交 `de65c84` 一致。[不可变 Preview](https://echoes-oyww2fvmc-echoes23.vercel.app/) 已通过固定入口的检索成刊、上架、续读、手记和隔离复测，未发布 Production。
 
 | 交付目标 | 生效的配置 | 验收依据 |
 | --- | --- | --- |
