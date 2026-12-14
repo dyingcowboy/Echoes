@@ -1,6 +1,21 @@
 # 初访图像来源
 
-供「夜还长」本地样张试读，2026-12-14 核对。图像取自 Wikimedia Commons 文件页提供的原图或缩略图，保留文件内容，页面按卡框居中或按主体位置显示局部。照片沿用各自的署名和许可，分发时保留本页。影视题以真实街景借景，未将照片当作剧照或拍摄地证明。人物题中，汪曾祺用高邮文游台展厅的名片与茶具实拍。道具题使用实物照或真实文献扫描件。题词和情境为试写。
+供「夜还长」本地样张试读，2026-12-14 核对。题词和情境为试写。本版使用四张影视封面和十五张实拍或扫描件。
+
+## 影视封面（posters）
+
+首题保留完整画幅，次题角标和题词沿用选中的同一张图。以下图片取自发行方、电影节或播放平台的作品页，仅用于本地设计评审。尚未确认公开分发授权。
+
+| 本地文件 | 作品页 | 来源与版本 |
+| --- | --- | --- |
+| chungking.jpg | [《重庆森林》](https://www.criterion.com/films/226-chungking-express) | Criterion 收藏版 · [原图](https://images.criterion.com/films/2e4a085f40d596d24e8d171a92bc2567/8BbreVEmhjgBpsnjSy0hb0d2rUp0Ic_large.jpg) |
+| wulin.jpg | [《武林外传》](https://www.iqiyi.com/a_19rrk2hct9.html) | 爱奇艺剧集封面 · [原图](https://pic5.iqiyipic.com/image/20231109/65/80/a_50133980_m_601_m15_579_772.jpg) |
+| paris.jpg | [《午夜巴黎》](https://www.festival-cannes.com/en/f/midnight-in-paris/) | 戛纳电影节收录的法文海报 · [原图](https://img.festival-cannes.com/eyJidWNrZXQiOiJtZWRpYSIsImtleSI6InVwbG9hZHNcLzIwMjNcLzAzXC83NzExMy5qcGciLCJlZGl0cyI6eyJyZXNpemUiOnsid2lkdGgiOjE2MDAsImZpdCI6ImNvdmVyIn19fQ%3D%3D) |
+| diner.jpg | [《深夜食堂》](https://www.bilibili.com/bangumi/media/md28222719/) | 哔哩哔哩日剧第一季封面 · [原图](https://i0.hdslb.com/bfs/bangumi/391a87d831570ec81bdcf1625125652050462a73.jpg) |
+
+## 照片与文献（photos）
+
+图像取自 Wikimedia Commons 文件页提供的原图或缩略图，保留文件内容，页面按卡框居中或按主体位置显示局部。照片沿用各自的署名和许可，分发时保留本页。表中四张影视街景留作前版记录，本版不再显示。人物题中，汪曾祺用高邮文游台展厅的名片与茶具实拍。道具题使用实物照或真实文献扫描件。
 
 | 本地文件 | 原文件名 | 画面和出处 | 作者 | 来源页所列许可或标记 |
 | --- | --- | --- | --- | --- |

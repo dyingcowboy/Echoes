@@ -15,21 +15,29 @@ async function check(browser) {
   })
   const picks = page.locator('.pick')
   const press = text => page.getByRole('button',{name:text}).click()
-  const photos = new Set()
+  const artwork = new Set()
+  const covers = new Map([
+    ['《重庆森林》','chungking'], ['《武林外传》','wulin'],
+    ['《午夜巴黎》','paris'], ['《深夜食堂》','diner']
+  ])
   async function checkPair(){
     const items = await picks.evaluateAll(cards => Promise.all(cards.map(async card => {
       const img = card.querySelector('img')
       await img.decode()
       return {text:card.innerText.trim(), name:card.querySelector('strong').innerText,
-        source:img.getAttribute('src'), width:img.naturalWidth}
+        source:img.getAttribute('src'), width:img.naturalWidth, height:img.naturalHeight, fit:getComputedStyle(img).objectFit}
     })))
     assert.equal(items.length,2)
     assert.notEqual(items[0].source,items[1].source)
-    for(const {text,name,source,width} of items){
+    for(const {text,name,source,width,height,fit} of items){
       assert.equal(text,name)
-      assert.match(source,/^photos\/[a-z-]+\.jpg$/)
+      if(covers.has(name)){
+        assert.equal(source,'posters/'+covers.get(name)+'.jpg')
+        assert(height > width)
+        assert.equal(fit,'contain')
+      }else assert.match(source,/^photos\/[a-z-]+\.jpg$/)
       assert(width > 0)
-      photos.add(source)
+      artwork.add(source)
     }
     return items
   }
@@ -54,7 +62,7 @@ async function check(browser) {
           navigation: document.querySelector('nav').getBoundingClientRect().top
         }))
         assert(!layout.overflow, [width,variant,stage].join(' '))
-        if(width !== 320 && stage === 'open') assert(layout.choicesEnd < layout.navigation,JSON.stringify({width,variant,layout}))
+        if(stage === 'open') assert(layout.choicesEnd < layout.navigation,JSON.stringify({width,variant,layout}))
         if(stage === 'letter') break
         if(variant === 'C') await page.locator('.stage .art').first().click()
         else await picks.first().click()
@@ -72,6 +80,7 @@ async function check(browser) {
     if(i%2===0) await snap('pair-'+i/2)
     await picks.nth(i%2).click()
     await page.locator('.crumb').waitFor()
+    assert.equal(await page.locator('.crumb img').getAttribute('src'),selected.source)
     assert.equal(await picks.count(),2)
     for(let j=0;j<2;j++){
       const detail = (await checkPair())[j]
@@ -88,7 +97,8 @@ async function check(browser) {
     assert.equal(await picks.count(),2)
   }
   assert.equal(results.size,16)
-  assert.equal(photos.size,19)
+  assert.equal(artwork.size,19)
+  assert.equal([...artwork].filter(src => src.startsWith('posters/')).length,covers.size)
   await page.goto(start+'?variant=C')
   await page.locator('.stage .art').nth(1).click()
   assert.match(await page.locator('.crumb').innerText(),/武林外传/)
@@ -125,7 +135,7 @@ async function check(browser) {
   await phone.reload()
   assert.equal(await phone.locator('.pick').count(),2)
   assert.deepEqual(errors,[])
-  console.log('OK · 3 layouts × 3 viewports, 16 branches, 19 photos, back, skip, keyboard, motion, offline, touch')
+  console.log('OK · 3 layouts × 3 viewports, 16 branches, 4 posters + 15 photos, back, skip, keyboard, motion, offline, touch')
 }
 chromium.launch({channel:'chrome'}).then(async browser => {
   try { await check(browser) } finally { await browser.close() }

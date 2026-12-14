@@ -29,12 +29,15 @@ h1,h2,p{margin:0}
 h1{font-size:clamp(36px,4vw,50px);letter-spacing:-.025em;line-height:1.3;margin:20px 0 16px;text-wrap:balance;outline:0}
 .letter p{color:var(--quiet);line-height:1.8;text-wrap:pretty}
 .choices{display:grid;gap:13px}
-.pick{position:relative;display:grid;grid-template-columns:1fr clamp(184px,28vh,254px);align-items:center;
+.movies{--poster-width:clamp(144px,21vh,200px)}
+.pick{position:relative;display:grid;grid-template-columns:1fr var(--poster-width,clamp(184px,28vh,254px));align-items:center;
   text-align:left;border:1px solid var(--rule);background:#fffaf088;isolation:isolate;box-shadow:0 2px 0 #60442b10}
 .copy{padding:12px 5%;text-align:center}
 .copy strong{font-size:clamp(23px,2.3vw,30px);line-height:1.45}
 .art{display:block;position:relative;overflow:hidden;min-width:0;width:100%;aspect-ratio:1}
 .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.art.poster{aspect-ratio:3/4}
+.poster img{object-fit:contain}
 [data-photo="wong"] img,[data-photo="murakami"] img{object-position:50% 25%}
 [data-photo="chang"] img{object-position:50% 48%}
 [data-photo="wang"] img{object-position:25% 50%}
@@ -54,8 +57,9 @@ nav span{min-width:90px;text-align:center;letter-spacing:.06em}
 .letter,.end{grid-column:1/-1;text-align:center;max-width:540px;margin:auto}
 .letter{background:#fffaf077;border:1px solid var(--rule);padding:28px clamp(20px,4vw,42px);box-shadow:0 4px 0 #6f59351a}
 .letter .label,.end .label{justify-content:center}
-.pair{display:flex;justify-content:center;margin:25px 0 14px}
+.pair{display:flex;justify-content:center;align-items:center;margin:25px 0 14px}
 .pair .art{width:36%;border:5px solid #fffaee;box-shadow:0 3px 9px #1e1b1340;transform:rotate(-6deg)}
+.pair .poster{width:27%}
 .pair .art+.art{transform:rotate(7deg);margin-left:-5%}
 .letter h1{font-size:clamp(29px,4vw,42px);margin:12px 0}
 .letter .source{font-size:14px;color:var(--quiet);margin:18px 0 0}
@@ -78,6 +82,9 @@ nav span{min-width:90px;text-align:center;letter-spacing:.06em}
 [data-variant=B] .choices{width:min(100%,86vh);justify-self:center}
 [data-variant=B] .actions{width:min(100%,86vh);justify-self:center}
 [data-variant=B] .actions{grid-column:1}
+@media(min-width:731px){
+  [data-variant=B] .movies,[data-variant=B] .movies+.actions{width:min(100%,68vh)}
+}
 [data-variant=B] .letter{background:#142f2c}
 [data-variant=B] .pick.chosen:after{color:#102724}
 /* C 左页试翻局部，右页是可以直接点的目录。 */
@@ -107,14 +114,15 @@ nav span{min-width:90px;text-align:center;letter-spacing:.06em}
   .intro,[data-variant=B] .intro,[data-variant=C] .intro{padding:0 0 clamp(18px,3.8vh,36px)}
   .intro h1,[data-variant=C] .intro h1{font-size:clamp(26px,7.6vw,36px);margin:8px 0 5px}
   .choices{gap:14px}
-  .pick{grid-template-columns:minmax(0,1fr) min(47vw,23vh,215px)}
+  .movies{--poster-width:min(42vw,19vh,190px)}
+  .pick{grid-template-columns:minmax(0,1fr) var(--poster-width,min(47vw,23vh,215px))}
   .copy{padding:8px 3%}
   .copy strong{font-size:clamp(18px,5.6vw,26px)}
   .actions{margin-top:10px}
   .letter{padding:22px 17px}
   .letter .ask{font-size:16px}
   [data-variant=B] .choices{width:100%;grid-template-columns:1fr}
-  [data-variant=B] .pick{display:grid;grid-template-columns:min(47vw,23vh,215px) minmax(0,1fr);gap:0}
+  [data-variant=B] .pick{display:grid;grid-template-columns:var(--poster-width,min(47vw,23vh,215px)) minmax(0,1fr);gap:0}
   [data-variant=B] .pick .art{grid-area:1/1}
   [data-variant=B] .copy{padding:8px 3%}
   [data-variant=C] .stage{display:flex;gap:4px;padding:4px;margin-bottom:20px;box-shadow:0 3px 0 var(--rule)}
@@ -130,7 +138,9 @@ nav span{min-width:90px;text-align:center;letter-spacing:.06em}
   .crumb .art,.pair{animation:keep .38s ease-out}
   .cat{transform-origin:50% 95%;animation:listen .65s ease-out .4s}
   .art:after{content:"";position:absolute;inset:0;pointer-events:none}
-  .pick .art img{animation:settle 3s ease-out}
+  .pick .art:not(.poster) img{animation:settle 3s ease-out}
+  .pick .poster img{animation:develop .55s ease-out}
+  @keyframes develop{from{opacity:.6;transform:scale(.965)}}
   .pick.chosen .art:after{background:linear-gradient(115deg,transparent 25%,#ffe8b280 51%,transparent 76%);animation:glint .24s}
   @keyframes unfold{from{opacity:.4;transform:translateY(7px)}}
   @keyframes keep{from{opacity:.3;transform:translateY(14px) rotate(4deg)}}
@@ -151,12 +161,12 @@ nav span{min-width:90px;text-align:center;letter-spacing:.06em}
 </nav>
 <script>
 const films = [
-  {image:'hong-kong', name:'重庆森林', question:'只能带走一样，选哪件？',
+  {image:'chungking', name:'重庆森林', question:'只能带走一样，选哪件？',
     options:[
       ['tape','那盘磁带','单曲循环的共犯','店员还没按下播放键，你已经替她把带子倒好了。','一首歌反复放，听到第几遍，才开始替人说话？'],
       ['pineapple','凤梨罐头','过期日收藏家','你给失恋找了个截止日期，还顺手带走了夜宵。','要是罐头上没印日期，那个人还得等多久？']
     ]},
-  {image:'inn', name:'武林外传', question:'打烊后，还想听哪一声？',
+  {image:'wulin', name:'武林外传', question:'打烊后，还想听哪一声？',
     options:[
       ['bowl','碗筷碰响','散场后的常客','江湖大事可以明天再说。那张桌子，你倒是已经挪出一个空位了。','为什么电视剧里的一桌人，能把屏幕外的人也叫去吃饭？'],
       ['abacus','算盘一拨','江湖会计','有人来客栈打听武林秘籍，你想先查查消失的两文钱。','大侠开始操心房钱的时候，武侠怎么就成了喜剧？']
@@ -166,7 +176,7 @@ const films = [
       ['vinyl','一张爵士唱片','借宿在 B 面的人','都穿越到巴黎了，你还惦记着把那张唱片翻个面。','旧唱片上的沙沙声，修掉以后，巴黎还是那座巴黎吗？'],
       ['draft','一页手稿','删节号侦探','名作就在桌上摊着。你偏要看看墨迹底下那一句。','要是能读到作家删掉的一页，你会先翻谁的废纸篓？']
     ]},
-  {image:'tokyo', name:'深夜食堂', question:'等菜时，想听谁聊聊？',
+  {image:'diner', name:'深夜食堂', question:'等菜时，想听谁聊聊？',
     options:[
       ['seats','迟到的客人','隔壁桌编剧','菜还没上，隔壁桌的身世你已经编好了三版。','如果他只是在等人，那个人会走进来吗？'],
       ['ledger','记账的老板','人情账本保管员','你翻开一本账，先数的是哪几个人好久没出现了。','一间小店是从什么时候开始，变成一个人的老地方的？']
@@ -201,7 +211,11 @@ const versions = {A:'票根',B:'放映厅',C:'对页'}
 let variant = new URLSearchParams(location.search).get('variant')
 if (!Object.hasOwn(versions,variant)) variant = 'A'
 let round = 0, first, last, skipped = false, pending
-const art = key => `<span class="art" data-photo="${key}"><img src="photos/${key}.jpg" alt=""></span>`
+function art(key){
+  const poster = films.some(film => film.image === key)
+  const src = (poster ? 'posters/' : 'photos/') + key + '.jpg'
+  return `<span class="art${poster ? ' poster' : ''}" data-photo="${key}"><img src="${src}" alt=""></span>`
+}
 const title = item => films.includes(item) ? '《'+item.name+'》' : item.name
 const action = (id,text) => `<button data-action="${id}" class="${id}">${text}</button>`
 const actions = (a,b) => `<div class="actions">${a}${b}</div>`
@@ -210,11 +224,12 @@ const again = action('again','再试一次 ↗')
 function question(){
   const deck = pairs[round]
   const choices = first ? first.options : deck.map(item => [item.image,title(item)])
-  const prompt = first ? first.question : films.includes(deck[0]) ? '夜还长，去哪儿？' : '想和谁吃顿夜宵？'
+  const movies = !first && films.includes(deck[0])
+  const prompt = first ? first.question : movies ? '今晚，想看哪一部？' : '想和谁吃顿夜宵？'
   const intro = first ? `<div class="crumb">${art(first.image)}${title(first)}</div>` : ''
   return `<div class="stage" aria-hidden="true">${choices.map(([i])=>art(i)).join('')}</div>
     <section class="intro">${intro}<h1 tabindex="-1">${prompt}</h1></section>
-    <div class="choices" style="--count:${choices.length}">${choices.map(([i,name],n)=>
+    <div class="choices${movies ? ' movies' : ''}" style="--count:${choices.length}">${choices.map(([i,name],n)=>
       `<button class="pick" data-pick="${n}"><span class="copy"><strong>${name}</strong></span>${art(i)}</button>`).join('')}</div>
     ${actions(first ? back : action('swap','↻ 换一组'), action('skip','先跳过 →'))}`
 }
