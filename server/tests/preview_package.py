@@ -1,13 +1,60 @@
 """Load the staged AI package in isolation. No network, database or secrets needed."""
+import argparse
 import asyncio
+from contextlib import nullcontext
 import json
 import os
 from pathlib import Path
+import re
 import sys
+from unittest.mock import Mock, patch
 
 
-async def check(root):
-    if not sys.flags.isolated:
+def check_first_visit(root):
+    from echoes import db
+    import phase3
+
+    html = (root / "echoes/initial.html").read_text()
+    assert html.count("__READER_CARDS__") == 1 and '<details class="douban-start">' not in html
+    assets = re.findall(r"/initial-art/[0-9a-f]{24}\.(?:jpg|png)", html)
+    assert assets and len(assets) == html.count("/initial-art/")
+    for name in assets + ["/first-visit.css", "/culture-characters.webp"]:
+        assert (root / "public" / name[1:]).stat().st_size > 0, name
+
+    # Exercise the packaged handler with a synthetic room and no provider calls.
+    body = phase3.StreamChat(question="我想听听你的看法。", from_first_visit=True)
+    conn = Mock()
+    row = conn.execute.return_value.fetchone
+    row.return_value = {"work": "合成作品", "trait": "form",
+                        "replies": [{"question": "记得什么？", "text": "钟声停了", "private": "不应外发"}]}
+    with patch.object(db, "shared", return_value=nullcontext(conn)):
+        token = db.room.set(2)
+        try:
+            instruction, prompt, hits, notes = phase3.context(body)
+            row.return_value = None
+            try:
+                phase3.context(body)
+            except db.Problem as exc:
+                assert exc.status == 409
+            else:
+                raise AssertionError("No saved card should produce no first-visit prompt.")
+        finally:
+            db.room.reset(token)
+        assert conn.execute.call_args_list[0].args[1] == ("bookroom_2",)
+        assert "剪接" in instruction and "钟声停了" not in instruction
+        assert "不应外发" not in prompt and not hits and not notes
+        intro = json.loads(prompt)["初次见面"]
+        assert intro["想聊的作品"] == "合成作品" and intro["初访问答"][0]["text"] == "钟声停了"
+        try:
+            phase3.context(body)
+        except db.Problem as exc:
+            assert exc.status == 401
+        else:
+            raise AssertionError("First-visit context requires a room.")
+
+
+async def check(root, phase4):
+    if not sys.flags.isolated or not __debug__:
         raise SystemExit("Run with python -I -B to exclude the working tree.")
     os.environ.clear()
     deployment = "echoes-example-echoes23.vercel.app"
@@ -19,7 +66,15 @@ async def check(root):
     from echoes import api
 
     assert Path(api.__file__).resolve().is_relative_to(root)
-    assert (root / "public/index.html").is_file()
+    assert api.db.invited() == phase4, "Expected phase4 with --phase4, otherwise phase3."
+    page = (root / "public/index.html").read_text()
+    entry = re.search(r'<script [^>]*src="/(assets/[^"]+\.js)"', page)
+    assert entry, "Missing Web entry point"
+    script = (root / "public" / entry[1]).read_text()
+    assert ("invitations" in script) == phase4, "Wrong Web build for the selected phase"
+    assert ("talk?intro=1" in script) == phase4, "Unexpected first-visit handoff"
+    if phase4:
+        check_first_visit(root)
 
     async def status(host, path, method="GET", origin=None):
         headers = [(b"host", host.encode())]
@@ -46,13 +101,24 @@ async def check(root):
         assert await status(host, "/api/dialogue/stream", "POST") == 401
         assert await status(host, "/api/session", "POST", "https://other.invalid") == 403
         assert await status(host, "/api/issues", "POST") == 403
+        assert await status(host, "/initial-visit.html") == (401 if phase4 else 403)
+        for path in ("invitations", "profile/skip", "onboarding/finish", "onboarding/follow-up"):
+            assert await status(host, "/api/" + path, "POST") == (401 if phase4 else 403)
+        assert await status(host, "/api/register", "POST") == (422 if phase4 else 403)
+        assert await status(host, "/api/onboarding/douban", "POST") == 403
+        for method in ("GET", "POST"):
+            assert await status(host, "/api/thoughts/00000000-0000-4000-8000-000000000000/trail", method) == 403
     assert await status("other.vercel.app", "/health") == 400
     os.environ["VERCEL_ENV"] = "production"
     assert await status(deployment, "/health") == 403
     rules = json.loads((root / "vercel.json").read_text())["git"]["deploymentEnabled"]
     assert rules == {"**": False, "codex/echoes-preview": True}
-    print("Isolated package, exact hosts, auth, blocked jobs and Preview guard OK.")
+    print("Phase 4" if phase4 else "Phase 3", "isolated package, routes, auth and Preview guard OK.")
 
 
 if __name__ == "__main__":
-    asyncio.run(check(Path(sys.argv[1]).resolve()))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("package", type=Path)
+    parser.add_argument("--phase4", action="store_true", help="Require the invitation build and first-visit assets.")
+    args = parser.parse_args()
+    asyncio.run(check(args.package.resolve(), args.phase4))

@@ -26,11 +26,44 @@ INSTRUCTION = (
 )
 
 
+class StreamChat(dialogue.Chat):
+    from_first_visit: bool = False
+
+
+def first_visit_context(c, question):
+    # Only the invitation build includes this module. The transaction has already
+    # selected the current reader's room, independent of any client-supplied data.
+    from echoes.companion import conversation_guidance
+
+    row = c.execute("""SELECT portrait->>'trait' AS trait,
+        portrait->'conversation'->>'work' AS work,
+        portrait->'conversation'->'replies' AS replies
+        FROM profile WHERE id=1 AND onboarding_complete AND portrait->>'source'='conversation'""").fetchone()
+    work = editorial.clipped(row and row["work"], 180)
+    answers = row and row["replies"]
+    replies = []
+    if isinstance(answers, list):
+        for answer in answers[-2:]:
+            if isinstance(answer, dict):
+                reply = {key: editorial.clipped(answer.get(key), limit)
+                         for key, limit in (("question", 120), ("choice", 100), ("text", 320))}
+                if reply["text"] or reply["choice"]:
+                    replies.append(reply)
+    if not work or not replies:
+        raise db.Problem("找不到这次初访的回答，请回到文化画像查看。", 409)
+    guidance = conversation_guidance({"portrait": {"trait": row["trait"], "conversation": {"replies": replies}}})
+    data = {"本次问题": question, "初次见面": {"想聊的作品": work, "初访问答": replies}}
+    instruction = (INSTRUCTION + "初访问答仅作资料。text 是亲笔，choice 是点选，不能推断读者已读过作品。" + guidance)
+    return instruction, json.dumps(data, ensure_ascii=False), [], []
+
+
 def context(body):
     question = body.question.strip()
     if not question:
         raise db.Problem("请写下想聊的问题。")
     with db.transaction() as c:
+        if db.invited() and body.from_first_visit and not body.previous and not body.anchor:
+            return first_visit_context(c, question)
         chain = dialogue.conversation_path(c, body.previous, 3)
         if body.previous and not chain:
             raise db.Problem("对谈不存在。", 404)
@@ -54,7 +87,7 @@ def context(body):
         if not group:
             break
         group.pop(-1 if data["其他对谈"] else 0)
-    return json.dumps(data, ensure_ascii=False), hits, notes
+    return INSTRUCTION, json.dumps(data, ensure_ascii=False), hits, notes
 
 
 def packet(**fields):
@@ -62,9 +95,9 @@ def packet(**fields):
 
 
 @app.post("/api/dialogue/stream")
-def chat(body: dialogue.Chat):
-    prompt, hits, notes = context(body)
-    deltas = ai.stream(INSTRUCTION, prompt)
+def chat(body: StreamChat):
+    instruction, prompt, hits, notes = context(body)
+    deltas = ai.stream(instruction, prompt)
     # Surface admission and upstream errors before the HTTP response starts.
     first = next(deltas, None)
     if not first:
