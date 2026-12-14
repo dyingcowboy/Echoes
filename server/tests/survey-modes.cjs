@@ -271,7 +271,212 @@ async function personalVisits() {
   console.log('Passed adaptive prompts, revised answers, early finish, private card, fallback, late response, selected mark and retry.');
 }
 
+async function personalizedSetup() {
+  const calls = [], selections = [];
+  const entries = [
+    {title:'盗梦空间',status:'看过'}, {title:'变形记',status:'想读'},
+    {title:'看不出风格的专辑',status:'想听'}, {title:'重庆森林',status:'想看'},
+    {title:'梵高传',status:'读过'}, {title:'片单外的作品',status:'看过'},
+    {title:'书架上的另一本',status:'读过'}, {title:'一张唱片',status:'听过'}
+  ];
+  const dom=new JSDOM(template.replace('__READER_CARDS__',JSON.stringify({needsSetup:true})),{
+    url:'https://echoes.test/initial-visit.html',runScripts:'dangerously', beforeParse(win) {
+      win.scrollTo=win.HTMLElement.prototype.scrollIntoView=()=>{};
+      win.fetch=async(path,options)=>{
+        if(path.endsWith('douban')) return {ok:true,json:async()=>({entries})};
+        if(path.endsWith('select')) {
+          selections.push(JSON.parse(options.body));
+          return {ok:false,json:async()=>({detail:'额度不足'})};
+        }
+        calls.push(JSON.parse(options.body));
+        return {ok:false,json:async()=>({detail:'连接中断'})};
+      };
+    }});
+  try {
+    const find=selector=>dom.window.document.querySelector(selector);
+    const click=key=>find('[data-setup="'+key+'"]').click();
+    const pick=i=>find('[data-pick="'+i+'"]').click();
+    async function chooseMark(i) {
+      find('#setup-id').value='sample';
+      find('.setup-import').requestSubmit(); await nextTurn();
+      find('[data-mark="'+i+'"]').click();
+    }
+    const choices = [
+      [0,/星际穿越/],[1,/卡夫卡/],[2,/草地音乐节|黑胶市集/],
+      [5,/重庆森林|王家卫|午夜巴黎|千禧曼波|花样年华/],
+      [6,/卡夫卡|张爱玲|汪曾祺/],[7,/草地音乐节|黑胶市集/],[3,/重庆森林/]
+    ];
+    for (const [i,expect] of choices) {
+      click('extras'); await chooseMark(i); click('save');
+      assert.match(find('.pair-screen').textContent,expect);
+      assert(find('.pair-source').textContent.includes(entries[i].title));
+    }
+    pick(0); pick(0);
+    find('#setup-id').value='pending';
+    click('bonus'); assert.match(find('.setup-error').textContent,/还没有读取/);
+    await chooseMark(4);
+    assert.equal(selections.length,0);
+    click('bonus'); await nextTurn();
+    assert.doesNotMatch(find('.pair-progress').textContent,/AI/);
+    assert.match(find('.pair-crumb').textContent,/星月夜/);
+    click('swapBonus');
+    assert.doesNotMatch(find('.pair-crumb').textContent,/星月夜|重庆森林/);
+    click('cancelBonus'); click('bonus'); pick(1);
+    assert.match(find('.encore-pick').textContent,/看冷暖色/);
+    click('bonus'); pick(0);
+    assert.match(find('.encore-pick').textContent,/星光里的孤独/);
+    click('dropBonus'); assert(!find('.encore-pick'));
+    click('bonus'); pick(1);
+    click('save'); await nextTurn();
+    assert.deepEqual(selections,[{choice:{subject:'chungking',detail:'tape'},mark:entries[4]}]);
+    assert.deepEqual(calls[0],{subject:'chungking',detail:'tape',mark:entries[4],
+      encore:{subject:'starry',detail:'hong-kong'}});
+    click('revise'); pick(1);
+    assert(!find('.encore-pick'));
+    click('clear'); click('save'); await nextTurn();
+    assert.deepEqual(calls[1],{subject:'chungking',detail:'pineapple',mark:null});
+  } finally {dom.window.close();}
+}
+
+async function aiQuestionSelection() {
+  const requests=[], mark={title:'独立唱片',status:'想听'};
+  let timeout;
+  const dom=new JSDOM(template.replace('__READER_CARDS__',JSON.stringify({needsSetup:true})),{
+    url:'https://echoes.test/initial-visit.html',runScripts:'dangerously',beforeParse(win) {
+      win.scrollTo=win.HTMLElement.prototype.scrollIntoView=()=>{};
+      const timer=win.setTimeout;
+      win.setTimeout=(fn,ms,...args)=>ms===3000 ? (timeout=fn,0) : timer(fn,ms,...args);
+      win.fetch=async(path,options)=>{
+        if(path.endsWith('douban')) return {ok:true,json:async()=>({entries:[mark,{title:'未选书',status:'想读'}]})};
+        assert.equal(path,'/api/onboarding/select');
+        return new Promise(resolve=>requests.push({body:JSON.parse(options.body),signal:options.signal,
+          deliver:subject=>resolve({ok:true,json:async()=>({subject})})}));
+      };
+    }});
+  try {
+    const find=selector=>dom.window.document.querySelector(selector);
+    const click=key=>find('[data-setup="'+key+'"]').click();
+    const pick=i=>find('[data-pick="'+i+'"]').click();
+    click('extras');
+    find('#setup-id').value='private-reader';
+    find('.setup-import').requestSubmit(); await nextTurn();
+    find('[data-mark="0"]').click();
+    assert.equal(requests.length,0);
+    click('aiStart');
+    assert.deepEqual(requests[0].body,{choice:null,mark});
+    requests[0].deliver('chungking'); await nextTurn();
+    assert.match(find('.pair-source').textContent,/AI 选题.*独立唱片/);
+    assert.match(find('.pair-choices').textContent,/重庆森林/);
+    pick(0); pick(0);
+    click('bonus');
+    assert.deepEqual(requests[1].body,{choice:{subject:'chungking',detail:'tape'},mark});
+    click('revise');
+    assert(requests[1].signal.aborted);
+    pick(1);
+    click('bonus');
+    requests[1].deliver('starry'); await nextTurn();
+    assert(find('.pair-wait'));
+    requests[2].deliver('kafka'); await nextTurn();
+    assert.match(find('.pair-progress').textContent,/卡夫卡.*AI 加映/);
+    click('cancelBonus'); click('bonus');
+    assert.equal(requests.length,3);
+    assert.match(find('.pair-progress').textContent,/卡夫卡/);
+    click('cancelBonus'); click('clear'); click('bonus');
+    assert.equal(requests[3].body.mark,null);
+    find('.pair-wait button').click();
+    const fallback = find('.pair-progress').textContent;
+    assert.doesNotMatch(fallback,/AI/);
+    requests[3].deliver('kafka'); await nextTurn();
+    assert.equal(find('.pair-progress').textContent,fallback);
+    click('cancelBonus'); click('revise'); pick(0); click('bonus');
+    timeout();
+    assert(requests[4].signal.aborted);
+    assert.doesNotMatch(find('.pair-progress').textContent,/AI/);
+    console.log('AI opening, scoped selection, cancellation, memoization, manual and timeout fallbacks passed.');
+  } finally {dom.window.close();}
+}
+
+async function requiredSetup() {
+  const calls = [];
+  const dom = new JSDOM(template.replace('__READER_CARDS__',JSON.stringify({needsSetup:true,portrait:null})),{
+    url:'https://echoes.test/initial-visit.html?start=portrait',runScripts:'dangerously',
+    beforeParse(win) {
+      win.scrollTo=win.HTMLElement.prototype.scrollIntoView=()=>{};
+      win.fetch=async (path,options)=>{
+        const body=JSON.parse(options.body);
+        calls.push({path,body});
+        const count=calls.filter(call=>call.path===path).length;
+        let value;
+        if (path.endsWith('douban')) value=count===1 ? {detail:'这个主页没有公开标记'} : {entries:[
+          {medium:'book',title:'不应外发',status:'读过'},{medium:'movie',title:'重慶森林',status:'想看'}]};
+        else if (path.endsWith('setup')) value=count===1 ? {detail:'保存失败'} :
+          {initial:{...body,name:'重庆森林',focus:'凤梨罐头',interest:'追问过期那天的结局',
+            portrait:{title:'故事追踪者',lead:'找那些把倒计时藏在日常小物里的故事。'}}};
+        else if (path.endsWith('finish')) value=count===1 ? {detail:'暂时不能写卡'} : sampleCard(body);
+        return {ok:!value.detail,json:async()=>value};
+      };
+    }});
+  try {
+    const doc=dom.window.document;
+    const find=selector=>doc.querySelector(selector);
+    const click=key=>find('[data-setup="'+key+'"]').click();
+    const pick=i=>find('[data-pick="'+i+'"]').click();
+    assert.equal(doc.querySelectorAll('.pair-screen .pick').length,2);
+    assert(!find('.taste-form20,[data-visit=leave]'));
+    assert.match(find('.pair-intro').textContent,/文艺 MBTI.*文艺人格/s);
+    const first = find('.pair-choices').textContent;
+    const seen = new Set();
+    for(let i=0;i<12;i++) {
+      seen.add(find('.pair-choices').textContent);
+      click('swap');
+    }
+    assert.equal(seen.size,12);
+    assert.equal(find('.pair-choices').textContent,first);
+    pick(0); click('back');
+    assert.equal(find('.pair-choices').textContent,first);
+    click('extras');
+    const account=find('#setup-id');
+    account.value='https://untrusted.invalid';
+    find('.setup-import').requestSubmit();
+    assert.equal(calls.length,0);
+    account.value='reader-88';
+    find('.setup-import').requestSubmit(); await nextTurn();
+    assert.match(find('.setup-import [role=status]').textContent,/没有公开/);
+    find('.setup-import').requestSubmit(); await nextTurn();
+    assert.deepEqual(calls[1].body,{account:'reader-88'});
+    find('[data-mark="1"]').click();
+    assert(!find('[name=tags]'));
+    click('save'); pick(0);
+    assert.match(find('[data-pick="0"]').textContent,/听一首歌里的心事/);
+    assert.match(find('[data-pick="1"]').textContent,/追问过期那天的结局/);
+    pick(0);
+    assert.match(find('.setup-review h1').textContent,/单曲循环/);
+    click('revise'); pick(1);
+    assert(!find('[name=tags]'));
+    assert.match(find('.setup-mark').textContent,/重慶森林/);
+    click('save');click('save'); await nextTurn();
+    assert.equal(calls.length,3);
+    assert.match(find('.setup-error').textContent,/保存失败/);
+    click('save'); await nextTurn();
+    assert.deepEqual(calls[3],{path:'/api/onboarding/setup',body:{
+      subject:'chungking',detail:'pineapple',mark:{title:'重慶森林',status:'想看'}}});
+    assert.equal(find('.setup-saved h1').textContent,'故事追踪者');
+    assert.match(find('.setup-saved').textContent,/初始画像.*追问过期那天的结局.*倒计时/s);
+    click('card'); await nextTurn();
+    assert(find('[data-setup=enter]:not(:disabled)'));
+    click('card'); await nextTurn();
+    assert.equal(calls[5].path,'/api/onboarding/finish');
+    assert.deepEqual(calls[5].body.replies.map(r=>r.choice),['重庆森林','凤梨罐头']);
+    assert.doesNotMatch(JSON.stringify(calls.slice(2)),/reader-88|不应外发|单曲循环|过期日收藏家/);
+    assert(find('.culture-flip'));
+    console.log('Required pairs, personality, edits, selective Douban import, retry and deferred card passed.');
+  } finally {dom.window.close();}
+}
+
 (async () => {
+  await aiQuestionSelection();
+  await personalizedSetup();
+  await requiredSetup();
   returnFromPortrait(null);
   returnFromPortrait({source:'conversation', trait:'form', title:'形式玩家'});
   await personalVisits();

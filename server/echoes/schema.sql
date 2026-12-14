@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS reader_sessions (
     expires_at timestamptz NOT NULL
 );
 ALTER TABLE profile ADD COLUMN IF NOT EXISTS onboarding_complete boolean NOT NULL DEFAULT false;
+ALTER TABLE profile ADD COLUMN IF NOT EXISTS initial_preferences jsonb;
 ALTER TABLE profile ADD COLUMN IF NOT EXISTS self_reported_mbti text;
 
 CREATE TABLE IF NOT EXISTS media_items (

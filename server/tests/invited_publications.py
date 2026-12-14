@@ -38,7 +38,13 @@ def publication(url, **kwargs):
 
 def generate(instruction, user_text, **kwargs):
     if not current_issue.get():
-        return json.dumps(dict(character=2, greeting="测试问候"))
+        payload = json.loads(user_text)
+        if "候选" in payload:
+            assert "sample_reader" not in user_text and "未选的作品" not in user_text
+            key = "starry" if "已选" in payload["线索"] else "chungking"
+            assert key in payload["候选"]
+            return json.dumps({"subject": key})
+        return json.dumps(dict(character=2,greeting="测试问候"))
     data = json.loads(user_text)
     if "steps" in instruction:
         return json.dumps({"title":data["question"],"steps":[

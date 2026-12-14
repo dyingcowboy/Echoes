@@ -80,19 +80,19 @@ def public_marks(account):
             if result.status == 404:
                 raise db.Problem("找不到这个豆瓣账号，请检查个人主页里的 ID。", 422)
             if result.status != 200:
-                raise db.Problem("豆瓣暂未开放这个主页。可以稍后再试，或从兴趣卡开始。", 422)
+                raise db.Problem("豆瓣暂未开放这个主页。可以稍后再试，或留空继续。", 422)
             raw = result.read(1_000_001)
             if len(raw) > 1_000_000:
                 raise db.Problem("这个豆瓣主页暂时无法读取。", 422)
     except (OSError, HTTPException) as exc:
-        raise db.Problem("暂时连不上豆瓣，可以重试或从兴趣卡开始。", 503) from exc
+        raise db.Problem("暂时连不上豆瓣，可以重试或留空继续。", 503) from exc
     finally:
         conn.close()
     parser = PublicShelves()
     parser.feed(raw.decode("utf-8", "replace"))
     entries = parser.shelves()
     if not entries:
-        raise db.Problem("这个主页没有可读取的公开书影音标记。可检查 ID，或从兴趣卡开始。", 422)
+        raise db.Problem("这个主页没有可读取的公开书影音标记。可检查 ID，或留空继续。", 422)
     return entries
 
 
