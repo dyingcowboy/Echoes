@@ -92,7 +92,6 @@ jobs:
           DEPLOYED: ${{ needs.publish.outputs.commit }}
         run: |
           set -euo pipefail
-          target="https://echoes-git-codex-echoes-preview-echoes23.vercel.app/"
           for attempt in {1..36}; do
             status=$(gh api "repos/$GITHUB_REPOSITORY/commits/$DEPLOYED/statuses" --jq \
               '[.[] | select(.context == "Vercel" and .creator.login == "vercel[bot]" and (.target_url | startswith("https://vercel.com/echoes23/echoes/")))] | first | .state // "pending"')
@@ -105,6 +104,8 @@ jobs:
           [[ "$status" == success ]] || { echo "::error::No successful Vercel receipt"; exit 1; }
           current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/codex/echoes-preview" --jq '.object.sha')
           [[ "$current" == "$DEPLOYED" ]]
-          code=$(curl -sS --max-time 20 --retry 2 -o /dev/null -w '%{http_code}' "$target")
-          [[ "$code" == 302 ]] || { echo "::error::Unexpected anonymous status $code"; exit 1; }
-          echo "[Protected Preview]($target) · $DEPLOYED · Vercel success · anonymous $code" >> "$GITHUB_STEP_SUMMARY"
+          for target in "https://echoesroom.vercel.app/" "https://echoes-git-codex-echoes-preview-echoes23.vercel.app/"; do
+            code=$(curl -sS --max-time 20 --retry 2 -o /dev/null -w '%{http_code}' "$target")
+            [[ "$code" == 302 ]] || { echo "::error::Unexpected anonymous status $code on $target"; exit 1; }
+            echo "[Protected Preview]($target) · $DEPLOYED · Vercel success · anonymous $code" >> "$GITHUB_STEP_SUMMARY"
+          done
