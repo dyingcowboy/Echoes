@@ -1,12 +1,11 @@
 """Local pre-reading. Keep permissions, material and receipts outside the model."""
-import os
 from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
-from . import agent, auth, db
+from . import agent, auth, db, runtime
 
 
 router = APIRouter(prefix="/api/pre-read")
@@ -42,11 +41,7 @@ class Source(Version):
 
 
 def _current(c, request, version=None):
-    token = request.cookies.get(auth.COOKIE)
-    if (os.getenv("ECHOES_PHASE2") == "1" or db.invited() or db.room.get() != 0 or not token
-            or not c.execute("SELECT 1 FROM reader_sessions WHERE digest=%s AND expires_at>now()",
-                             (auth.session_digest(token),)).fetchone()):
-        raise db.Problem("请重新登录本地书房。", 401)
+    auth.require_local(c, request)
     settings = db.one(c, "SELECT preference,version FROM preread_preference WHERE id=1")
     if version is not None and settings["version"] != version:
         raise db.Problem("平时的选法已更改，请重新读取。", 409)
@@ -111,53 +106,53 @@ def pick(request: Request, body: Pick):
     request_id = str(body.request_id)
     with db.transaction() as c:
         preference = _current(c, request, body.version)
-        shelf = _shelf(c)
         # Commit before any external call. An interrupted request must not silently spend again.
         if not c.execute("""INSERT INTO preread_requests(id) VALUES(%s)
                             ON CONFLICT DO NOTHING RETURNING id""", (request_id,)).fetchone():
             raise db.Problem("这次预读已提交过，未重复调用。", 409)
 
-    steps = [f"查看书架，找到 {len(shelf)} 篇候选。"]
+    shelf, steps = [], []
+    observations = {}
+
+    def find_saved_items(c):
+        shelf.extend(_shelf(c))
+        steps.append(f"查看书架，找到 {len(shelf)} 篇候选。")
+        return [{"ref": i, "title": item["title"][:140],
+                 "access": "full" if item["revision"] else "preview" if item["preview"] else "link"}
+                for i, item in enumerate(shelf, 1)]
+
+    def check(c):
+        _current(c, request, body.version)
+        if shelf and _shelf(c) != shelf:
+            raise _changed()
+
+    def read(c, ref):
+        item = shelf[ref - 1]
+        if item["revision"]:
+            rows = _passages(c, item["revision"])
+            if rows:
+                observations[ref] = rows
+                steps.append(f"核对《{item['title']}》的 {len(rows)} 个原段。")
+                return {"ref": ref, "paragraphs": [
+                    {"ordinal": p["ordinal"], "original": p["original"]} for p in rows]}
+        steps.append(f"《{item['title']}》仅能查到预览。" if item["preview"]
+                     else f"《{item['title']}》没有可核对的原段。")
+        return {"ref": ref, "preview": item["preview"]}
+
+    run = runtime.Run("preread", {"find_saved_items": find_saved_items, "read_passage": read}, check)
+    catalog = run.read("find_saved_items")
     if not shelf:
         return {"status": "empty", "steps": steps}
-    catalog = [{"ref": i, "title": item["title"][:140],
-                "access": "full" if item["revision"] else "preview" if item["preview"] else "link"}
-               for i, item in enumerate(shelf, 1)]
     if all(entry["access"] == "link" for entry in catalog):
         return {"status": "links", "steps": steps,
                 "links": [{"title": item["title"], "url": item["url"]} for item in shelf]}
 
-    def check(c):
-        _current(c, request, body.version)
-        if _shelf(c) != shelf:
-            raise _changed()
-
-    def decide(context):
-        with db.transaction() as c:
-            check(c)
-        return agent.deepseek(request.app.state.provider, context)
-
-    observations = {}
-
-    def read(ref):
-        item = shelf[ref - 1]
-        with db.transaction() as c:
-            check(c)
-            if item["revision"]:
-                rows = _passages(c, item["revision"])
-                if rows:
-                    observations[ref] = rows
-                    steps.append(f"核对《{item['title']}》的 {len(rows)} 个原段。")
-                    return {"ref": ref, "paragraphs": [
-                        {"ordinal": p["ordinal"], "original": p["original"]} for p in rows]}
-            steps.append(f"《{item['title']}》仅能查到预览。" if item["preview"]
-                         else f"《{item['title']}》没有可核对的原段。")
-            return {"ref": ref, "preview": item["preview"]}
-
     focus = body.focus.strip() or preference["preference"]
-    selection = agent.select(catalog, focus, decide, read)
-    with db.transaction() as c:
-        check(c)
+    selection = agent.select(catalog, focus,
+        lambda context: run.model(lambda: agent.deepseek(request.app.state.provider, context)),
+        lambda ref: run.read("read_passage", ref))
+
+    def complete(c):
         if selection is None:
             return {"status": "insufficient", "steps": steps}
         item = shelf[selection.ref - 1]
@@ -174,6 +169,8 @@ def pick(request: Request, body: Pick):
         steps.append(f"已核对版本 {item['revision'][:8]} 的第 {positions} 段。")
         return {"status": "ready", **credit, "revision": item["revision"],
                 "paragraphs": chosen, "steps": steps}
+
+    return run.finish(complete)
 
 
 @router.post("/source")

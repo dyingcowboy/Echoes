@@ -1,9 +1,10 @@
 from contextlib import nullcontext
 import json
+import secrets
 import unittest
 from unittest.mock import Mock, patch
 
-from echoes import db, dialogue
+from echoes import auth, db, dialogue
 from echoes.companion import conversation_guidance
 
 
@@ -21,6 +22,8 @@ class ConversationGuidance(unittest.TestCase):
             "portrait": card, "初访问答": [reply], "自报 MBTI": None, "想聊的作品": "一次访谈",
         }
         request = Mock()
+        self.addCleanup(db.room.reset, db.room.set(0))
+        request.cookies = {auth.COOKIE: secrets.token_urlsafe(32)}
         model = request.app.state.provider.generate
         model.return_value = '{"answer":"好。","connection":null}'
         with patch.object(db, "transaction", return_value=nullcontext(conn)), \

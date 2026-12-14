@@ -1,0 +1,66 @@
+# 回响 · Agent 工具与产品接口
+
+**本地模型只能主动请求 `read_passage`。** 另外三项由应用按任务调用。四项都只读取当前书房，工具本身不调用外部服务。模型拿不到数据库连接、会话凭证或通用 HTTP 客户端。见[架构边界](AGENT_ARCHITECTURE.md#后端能力怎样开放)。
+
+| 任务 | 内部能力 | 发起方 | 可用依据与限制 |
+| --- | --- | --- | --- |
+| [藏刊预读](../server/echoes/preread.py) | `find_saved_items` | 应用 | 最近上架的藏刊中最多三篇不同的文字来源。模型仅见本轮编号、题名和可读范围 |
+| [选段](../server/echoes/agent.py) | `read_passage` | 模型提议，应用核准 | 只接受本轮可读且未读取的编号。返回原文段号和文字或明确标识的预览。只有链接、手动粘贴的私人版本不能用作预读原段 |
+| [普通对谈](../server/echoes/dialogue.py) | `recall_reading` | 应用 | 最多两篇已读材料各一段，相关手记及署名、有效修订。接续指定思想时才取该条续写 |
+| 普通对谈 | `recall_conversation` | 应用 | 初访线索、当前对谈前文、相关旧问题及联想反馈。兴趣和旧提问不证明读过原文 |
+
+## 产品接口
+
+**以下路由都不直接开放给模型。** 表中操作由应用处理。登录和邀请注册可匿名发起，其余 `/api/` 请求与初访页面由[服务端会话](../server/echoes/api.py)绑定书房。书房编号由服务端确定，删除、改偏好、分享邀请和保存思想须由读者操作。
+
+无特别标注的读取可以重查，写入先核对现状再决定是否重试。「外访」表示请求外部站点，「计费」表示可能消耗[服务额度](../server/echoes/provider.py)。未注明外访或计费的操作只使用本地数据。超时不证明操作失败，已预留的费用按[账本](../server/echoes/db.py)核对。
+
+### 身份与初访
+
+| 接口 | 数据、凭据与重试 |
+| --- | --- |
+| `GET /health` · `GET /initial-art/{key}` · `GET /initial-visit.html` | 本地健康状态和插图可公开读取。初访页含读者记录，需登录 |
+| [会话](../server/echoes/auth.py) · `POST /api/session` · `DELETE /api/session` | 登录签发会话，可更新自报 MBTI。退出撤销会话 |
+| [邀请版](../server/echoes/rooms.py) · `POST /api/invitations` · `POST /api/register` | 仅主人可发邀请，重发可能占用新名额。注册核验邀请码并绑定独立书房 |
+| [初访](../server/echoes/onboarding.py) · `POST /api/onboarding/setup` · `PUT /api/profile` | 首次保存选择，同一份可重交，已完成时拒绝不同选择。个人资料另行写入 |
+| [豆瓣](../server/echoes/douban.py) · `POST /api/onboarding/douban` | 外访，返回公开标记供选择，不自动保存 |
+| `POST /api/onboarding/follow-up` · `POST /api/onboarding/finish` | 计费。前者生成下一问，后者生成并保存文艺卡，相同输入命中已发行的卡时复用 |
+
+### 漫游与阅读
+
+| [接口](../server/echoes/api.py) | 数据、凭据与重试 |
+| --- | --- |
+| `GET /api/library` · `GET /api/study/topics` · `GET /api/budget` | 读书房索引、已读主题和本地额度记录。模型无权读取整库或改预算 |
+| `POST /api/issues` · `GET /api/issues/{issue}` | [手动编刊](../server/echoes/editorial.py)可外访、计费。按问题、起点、前问及品味复用刊号，凭刊号查进度与已核实来源 |
+| `POST /api/issues/{issue}/{operation}` · `POST /api/daily` | 暂停或恢复已有任务，恢复可计费。[当日推荐](../server/echoes/daily.py)按请求领取，重试可能再次外访、计费 |
+| `PUT /api/issues/{issue}/shelf` · `DELETE /api/issues/{issue}/shelf` | 依刊号上架或取下。上架要求已有核实材料，重复上架不改时间 |
+| `POST /api/import` · `POST /api/import/text` · `GET /api/articles/{revision}` | 链接导入会外访，补取预览可计费。粘贴导入保留私人来源标识。按版本回查原段和可读范围 |
+| `PUT /api/visits/{paragraph}` · `DELETE /api/visits/{paragraph}` | 写足迹，可更新刊内进度。撤回还会移除对应标记、问题和陈列，不能由预读触发 |
+| `PUT /api/marks/{paragraph}` · `DELETE /api/marks/{paragraph}` | 按段落设置或清除标记，取消标记保留足迹 |
+| `POST /api/translations/{paragraph}` | 按段落读取缓存，未命中才调用模型计费并保存译文 |
+| `PUT /api/room/decor` · `PUT /api/room/{spot}/{paragraph}` · `DELETE /api/room/{spot}` | 保存布置，摆放已读原段或撤下。位置冲突先刷新 |
+
+### 对谈、预读与思想
+
+| [接口](../server/echoes/dialogue.py) | 数据、凭据与重试 |
+| --- | --- |
+| `POST /api/dialogue/recall` · `GET /api/dialogue/{turn}` | 只读相关段落和手记，或按轮次查已存对谈与出处 |
+| `POST /api/dialogue` | 本地对谈可流式回复，计费。应用保存完整回复与引用，可记录关联段落的提问。断线先查历史 |
+| `PUT /api/dialogue/{turn}/feedback` · `PUT /api/dialogue/{turn}/keep` | 更新联想反馈或主动收藏有依据的联想。已收藏时返回原手记编号 |
+| [预读](../server/echoes/preread.py) · `GET /api/pre-read` · `PUT /api/pre-read` | 读写平时的选法，修改或清除须匹配当前版本 |
+| `POST /api/pre-read` · `POST /api/pre-read/source` | 挑选可计费，登记请求编号，拒绝重复提交。回查核对同一请求、选法版本、在架来源、原文版本和段落，不写足迹 |
+| `PUT /api/notes/{note}` · `DELETE /api/notes/{note}` · `PUT /api/thoughts/{key}` | 按编号保存、删除手记，或修订思想与个人补记 |
+| `GET /api/thoughts/{key}/trail` · `POST /api/thoughts/{key}/trail` | 读写续写记录。同一条目编号可重交相同内容，冲突时重新读取 |
+| `GET /api/wiki` · `GET /api/wiki/{article}` · `PUT /api/wiki/{article}` · `DELETE /api/wiki/{article}` | 按文章查已读依据与变更。修订、撤回都会追加版本，不自动重放 |
+
+### 影音与预览版
+
+| 接口 | 数据、凭据与重试 |
+| --- | --- |
+| [影音](../server/echoes/media.py) · `POST /api/media/resolve` · `POST /api/media/subtitles` | 前者外访解析来源，后者本地解析字幕。无时间轴时无片段依据 |
+| `POST /api/media/translate` | 按编号返回字幕译文，重复提交可再次计费 |
+| `PUT /api/media` · `GET /api/media/{key}` · `DELETE /api/media/{key}` | 按链接保存影音，按编号回查或删除。重存可更新已有时间轴 |
+| [预览专用](../deploy/phase3/app.py) · `POST /api/dialogue/stream` · `GET /api/ai/usage` | 另行处理流式对谈，计费并保存完整轮次。用量接口读预览账本 |
+| `POST /api/roam/search` · `POST /api/roam/sample` | 检索或抓取固定样文可计费。邀请版可写入检索刊物，重试前先查往期 |
+
+部署时还受[基础版](../deploy/phase2/app.py)、[AI 版](../deploy/phase3/app.py)和[邀请版](../deploy/phase4/app.py)各自的路由清单限制。本地预读未向预览版开放。

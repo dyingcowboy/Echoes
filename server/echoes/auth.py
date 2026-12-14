@@ -44,6 +44,16 @@ def session_digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
+def require_local(conn, request):
+    """Recheck the local reader inside the transaction that uses their data."""
+    token = request.cookies.get(COOKIE)
+    if (os.getenv("ECHOES_PHASE2") == "1" or db.invited() or db.room.get() != 0
+            or not token or len(token) != 43 or not conn.execute(
+                "SELECT 1 FROM reader_sessions WHERE digest=%s AND expires_at>now() FOR SHARE",
+                (session_digest(token),)).fetchone()):
+        raise db.Problem("请重新登录本地书房。", 401)
+
+
 def authenticated(token):
     if not token or len(token) != 43:
         return False

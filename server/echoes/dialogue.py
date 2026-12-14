@@ -3,6 +3,7 @@ import json
 import re
 import unicodedata
 from pathlib import Path
+from time import monotonic
 from typing import Literal
 from uuid import UUID, uuid4
 
@@ -299,8 +300,9 @@ def wiki_edits(conn, article_ids):
         FROM wiki_changes WHERE article_id=ANY(%s) ORDER BY article_id,id DESC""", (article_ids,))
 
 
-def reply_events(chunks, save):
-    raw = sent = ""
+def reply_events(chunks, save, *, before_delta=None):
+    raw = sent = pending = ""
+    next_flush = 0
     try:
         for chunk in chunks:
             raw += chunk
@@ -311,8 +313,19 @@ def reply_events(chunks, save):
                 continue
             answer = partial.get("answer") if isinstance(partial, dict) else None
             if isinstance(answer, str) and answer.startswith(sent) and len(answer) > len(sent):
-                yield json.dumps({"delta": answer[len(sent):]}, ensure_ascii=False) + "\n"
+                pending = answer[len(sent):]
+                if before_delta:
+                    # Send the first words immediately, then check the session per visible batch.
+                    if monotonic() < next_flush:
+                        continue
+                    before_delta()
+                    next_flush = monotonic() + 0.2
+                yield json.dumps({"delta": pending}, ensure_ascii=False) + "\n"
                 sent = answer
+                pending = ""
+        if pending:
+            before_delta()
+            yield json.dumps({"delta": pending}, ensure_ascii=False) + "\n"
         yield json.dumps({"turn": save(raw)}, ensure_ascii=False) + "\n"
     except db.Problem as exc:
         yield json.dumps({"error": str(exc)}, ensure_ascii=False) + "\n"
@@ -322,45 +335,93 @@ def reply_events(chunks, save):
         chunks.close()
 
 
-@router.post("/dialogue")
-def chat(body: Chat, request: Request, stream: bool = False):
+def _recall_conversation(conn, body):
     from .companion import conversation_guidance
 
     question = body.question.strip()
-    if not question:
-        raise db.Problem("请写下想聊的问题。")
-    with db.transaction() as conn:
-        intro = conn.execute("""SELECT self_reported_mbti AS "自报 MBTI",
+    intro = conn.execute("""SELECT self_reported_mbti AS "自报 MBTI",
                          portrait->'conversation'->>'work' AS "想聊的作品",
                          portrait->'conversation'->'replies' AS "初访问答",
                          initial_preferences AS "初访选择", portrait
                          FROM profile WHERE id=1""").fetchone()
-        guidance = conversation_guidance(intro)
-        if intro:
-            intro.pop("portrait", None)
-        hits, notes, thread = dialogue_evidence(conn, body)
-        edits = wiki_edits(conn, [hit["article_id"] for hit in hits])
-        chain = conversation_path(conn, body.previous, 4)
-        if body.previous and not chain:
-            raise db.Problem("找不到想接着聊的对谈。", 404)
-        previous = chain[-1] if chain else None
-        old_questions = related_questions(db.rows(conn,"SELECT id,question FROM conversations ORDER BY created_at DESC"),
-                                          question, {r["id"] for r in chain})
-        roam_questions = related_questions(db.rows(conn,"SELECT id,question FROM editions ORDER BY created_at DESC"), question)
-        feedback = db.rows(conn, """SELECT left(t.question,240) AS "当时的问题", left(c.thought,320) AS "联想",
+    guidance = conversation_guidance(intro)
+    if intro:
+        intro.pop("portrait", None)
+    chain = conversation_path(conn, body.previous, 4)
+    if body.previous and not chain:
+        raise db.Problem("找不到想接着聊的对谈。", 404)
+    previous = chain[-1] if chain else None
+    old_questions = related_questions(db.rows(conn,"SELECT id,question FROM conversations ORDER BY created_at DESC"),
+                                      question, {r["id"] for r in chain})
+    roam_questions = related_questions(db.rows(conn,"SELECT id,question FROM editions ORDER BY created_at DESC"), question)
+    feedback = db.rows(conn, """SELECT left(t.question,240) AS "当时的问题", left(c.thought,320) AS "联想",
             CASE c.reader_rating WHEN 'inspired' THEN '有启发' ELSE '没感觉' END AS "读者反馈"
             FROM connections c JOIN conversations t ON t.id=c.turn_id WHERE c.reader_rating IS NOT NULL
             ORDER BY c.rated_at DESC,c.turn_id LIMIT 6""")
-    context = {
+    return guidance, {
         "本次问题": question, "上一轮": previous, "初次见面": intro,
         "这次对谈再往前": [{"读者":r["question"],"尤利西斯":r["answer"][:600]} for r in chain[:-1]],
         "以前对谈时读者说过": old_questions, "漫游时读者追过的问题": roam_questions,
         "近期尤里卡反馈": feedback,
+    }
+
+
+def _recall_reading(conn, body):
+    hits, notes, thread = dialogue_evidence(conn, body)
+    return hits, notes, thread, wiki_edits(conn, [hit["article_id"] for hit in hits])
+
+
+def _check_reading(conn, body, reading):
+    hits, notes, thread, edits = reading
+    stale = db.Problem("阅读记录或手记有变，请重新提问。", 409)
+    if hits:
+        # Lock the selected visits before save_reply can refresh the anchor.
+        current = db.rows(conn, """SELECT p.id,p.revision_id,p.original,r.title FROM visits v
+            JOIN paragraphs p ON p.id=v.paragraph_id JOIN revisions r ON r.id=p.revision_id
+            WHERE p.id=ANY(%s) ORDER BY p.id FOR UPDATE OF v""", ([h["id"] for h in hits],))
+        if ({(r["id"], r["revision_id"], r["original"], r["title"]) for r in current} !=
+                {(h["id"], h["revision"], h["original"], h["title"]) for h in hits}
+                or wiki_edits(conn, [h["article_id"] for h in hits]) != edits):
+            raise stale
+    if notes:
+        ids = [n["id"] for n in notes]
+        rows = db.rows(conn, "SELECT id FROM notes WHERE id=ANY(%s) FOR UPDATE", (ids,))
+        if len(rows) != len(ids):
+            raise stale
+        conn.execute("SELECT note_id FROM thought_details WHERE note_id=ANY(%s) FOR SHARE", (ids,))
+        _, current_notes, current_thread = dialogue_evidence(conn, body)
+        if current_notes != notes or current_thread != thread:
+            raise stale
+
+
+@router.post("/dialogue")
+def chat(body: Chat, request: Request, stream: bool = False):
+    from . import auth, runtime
+
+    question = body.question.strip()
+    if not question:
+        raise db.Problem("请写下想聊的问题。")
+    reading = None
+
+    def check(conn):
+        auth.require_local(conn, request)
+        if reading is not None:
+            _check_reading(conn, body, reading)
+
+    run = runtime.Run("dialogue", {
+        "recall_conversation": lambda c: _recall_conversation(c, body),
+        "recall_reading": lambda c: _recall_reading(c, body),
+    }, check)
+    guidance, context = run.read("recall_conversation")
+    previous = context["上一轮"]
+    reading = run.read("recall_reading")
+    hits, notes, thread, edits = reading
+    context.update({
         "已读材料": [{"篇名": v["title"], "原句": numbered_sentences(v["original"], i)}
                   for i, v in enumerate(hits)],
         "已保存记忆": [{"署名": n["author"], "摘句": n["body"]} for n in notes],
         "读者修订的条目": [e["summary"] for e in edits if not e["withdrawn"]]
-    }
+    })
     if thread:
         context["读者从书房接续的思想"] = thread
         context["接续方式"] = ("从这条思想接着聊，以读者本轮表达和最新自述为准。"
@@ -394,18 +455,27 @@ def chat(body: Chat, request: Request, stream: bool = False):
 
     def save(raw):
         answer, candidate = generated_reply(raw, hits, reader_lines)
-        return save_reply(body, turn, answer, hits, notes, candidate)
+        return run.finish(lambda c: save_reply(body, turn, answer, hits, notes, candidate, conn=c))
 
     if stream:
-        chunks = provider.stream_json(instruction, prompt, max_tokens=1400)
-        return StreamingResponse(reply_events(chunks, save), media_type="application/x-ndjson",
+        def chunks():
+            yield from run.model(lambda: provider.stream_json(instruction, prompt, max_tokens=1400))
+
+        def check_stream():
+            with db.transaction() as conn:
+                auth.require_local(conn, request)
+
+        return StreamingResponse(reply_events(chunks(), save, before_delta=check_stream),
+                                 media_type="application/x-ndjson",
                                  headers={"Cache-Control": "no-store, no-transform"})
-    return save(provider.generate(instruction, prompt, max_tokens=1400))
+    return save(run.model(lambda: provider.generate(instruction, prompt, max_tokens=1400)))
 
 
-def save_reply(body, turn, answer, hits, notes, candidate=None):
+def save_reply(body, turn, answer, hits, notes, candidate=None, *, conn=None):
+    from contextlib import nullcontext
+
     question = body.question.strip()
-    with db.transaction() as conn:
+    with (db.transaction() if conn is None else nullcontext(conn)) as conn:
         if body.anchor and any(hit["id"] == body.anchor for hit in hits):
             db.visit(conn, body.anchor, question)
         conn.execute("INSERT INTO conversations(id,question,answer,created_at,previous_id) VALUES(%s,%s,%s,%s,%s)",

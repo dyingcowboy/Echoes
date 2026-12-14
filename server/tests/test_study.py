@@ -6,12 +6,13 @@ Test records live in a new schema inside one transaction, rolled back on exit.
 from contextlib import contextmanager
 import json
 import os
+import secrets
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from echoes import api, companion, db, dialogue
+from echoes import api, auth, companion, db, dialogue
 
 
 class ReplyChecks(unittest.TestCase):
@@ -139,6 +140,11 @@ class StudyChecks(unittest.TestCase):
                 sentences = [next(iter(c["原句"])) for c in message["已读材料"]]
                 return json.dumps({"answer":"两处光影在移动。","connection":{"score":2,"thought":"两处影子的移动显出时间。","sentences":sentences}})
             request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(provider=SimpleNamespace(generate=reply))))
+            self.addCleanup(db.room.reset, db.room.set(0))
+            token = secrets.token_urlsafe(32)
+            request.cookies = {auth.COOKIE: token}
+            conn.execute("INSERT INTO reader_sessions VALUES(%s,now()+interval '1 hour')",
+                         (auth.session_digest(token),))
             question = dialogue.Chat(question="对比这两篇，影子的方向",anchor=passages[0])
             turn = dialogue.chat(question, request)
             self.assertEqual(turn["notes"][0]["body"],"我想看看影子的方向。")

@@ -2,6 +2,7 @@
 from contextlib import nullcontext
 import json
 import os
+import secrets
 from pathlib import Path
 import sqlite3
 from types import SimpleNamespace
@@ -9,7 +10,7 @@ import unittest
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
-from echoes import db, dialogue
+from echoes import auth, db, dialogue
 
 
 class ThoughtRecallTests(unittest.TestCase):
@@ -188,6 +189,11 @@ class ThoughtPersistenceTests(unittest.TestCase):
             dialogue.append_trail(key, dialogue.TrailEntry(id=uuid4(), body=f"续写{i}"))
         model = Mock(return_value='{"answer":"我们接着聊。","connection":null}')
         request = SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(provider=SimpleNamespace(generate=model))))
+        self.addCleanup(db.room.reset, db.room.set(0))
+        token = secrets.token_urlsafe(32)
+        request.cookies = {auth.COOKIE: token}
+        self.c.execute("INSERT INTO reader_sessions VALUES(%s,now()+interval '1 hour')",
+                       (auth.session_digest(token),))
         turn = dialogue.chat(dialogue.Chat(question="再聊聊", thought_id=key), request)
         thread = json.loads(model.call_args.args[1])["读者从书房接续的思想"]
         self.assertEqual(thread["读者续写（从早到晚）"], ["续写1", "续写2", "续写3"])
