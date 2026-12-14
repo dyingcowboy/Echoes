@@ -2,7 +2,6 @@ import React,{useEffect,useRef,useState} from 'react';
 import {api,go,sourceName,type Library,type Run} from './data';
 import {Glyph} from './print';
 import {TalkCompanion} from './talkCompanion';
-import {useTalkVoice} from './talkVoice';
 import {cloudAI,cloudTest,invitedPreview,isPreview,physicalEditions} from './preview';
 import {talkTurnLink,ThoughtEntryForm} from './thoughtTrail';
 import {streamReply} from './cloudAI';
@@ -36,13 +35,10 @@ function Citations({notes}:{notes:Memory[]}){
     <blockquote>{n.body}</blockquote>{n.available===false?<small>原记录已移除</small>:<a href={'#/study/note/'+n.id}>回到同一条思想记录 ↗</a>}</article>)}</>;
 }
 
-function Icon({name}:{name:'phone'|'hangup'|'mic'|'send'|'more'|'stop'|'sidebar'}){
+function Icon({name}:{name:'send'|'more'|'sidebar'}){
   const paths={
-    phone:'M4.7 3.1a1.7 1.7 0 0 1 2.6.3l2.2 3.7a1.7 1.7 0 0 1-.2 2L8 10.6a15 15 0 0 0 5.4 5.4l1.5-1.3a1.7 1.7 0 0 1 2-.2l3.7 2.2a1.7 1.7 0 0 1 .3 2.6l-1.1 1.1c-1.3 1.3-3.5 1.2-5.6.3A22 22 0 0 1 3.3 9.8c-.9-2.1-1-4.3.3-5.6ZM14 3a8.4 8.4 0 0 1 7 7m-7-3a4.8 4.8 0 0 1 3 3',
-    hangup:'M2 13c0-3 5-5 10-5s10 2 10 5v1a1.6 1.6 0 0 1-1.6 1.6h-3A1.4 1.4 0 0 1 16 14.2V12a14 14 0 0 0-8 0v2.2a1.4 1.4 0 0 1-1.4 1.4h-3A1.6 1.6 0 0 1 2 14Z',
     sidebar:'M5 4h14a2.5 2.5 0 0 1 2.5 2.5v11A2.5 2.5 0 0 1 19 20H5a2.5 2.5 0 0 1-2.5-2.5v-11A2.5 2.5 0 0 1 5 4ZM9 4v16',
-    mic:'M9 6a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0ZM5 11v1a7 7 0 0 0 14 0v-1M12 19v3m-3 0h6',
-    send:'M12 19V5m-6 6 6-6 6 6',more:'M4 12h1m6.5 0h1m6.5 0h1',stop:'M7 7h10v10H7Z'
+    send:'M12 19V5m-6 6 6-6 6 6',more:'M4 12h1m6.5 0h1m6.5 0h1'
   };
   return <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
     strokeWidth={name==='more'?3:1.7} strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
@@ -161,13 +157,11 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
       viewport.removeEventListener('scroll',update);
     };
   },[]);
-  const voice=useTalkVoice(text=>{setQuestion(draft=>draft+(draft?' ':'')+text);editor.current?.focus();},
-    text=>sendMessage(text,true));
   const draft=params.get('q') || '',openMoment=params.get('moment')==='1';
   useEffect(()=>{
     if(previous && internalTurn.current===previous){internalTurn.current='';return;}
     let active=true;
-    voice.end();voice.clearNotice();setLocal(false);setMatches(null);setPendingLine('');
+    setLocal(false);setMatches(null);setPendingLine('');
     setQuestion(draft);setTurn(null);setRevealed(openMoment);setJustArrived(false);
     setLoading(Boolean(previous));if(options.current)options.current.open=false;
     if(previous)run(async()=>{try{
@@ -187,10 +181,10 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
   },[revealed,turn?.id]);
   function newConversation(){
     if(location.hash!=='#/talk'){go('talk');return;}
-    voice.end();voice.clearNotice();setLocal(false);setMatches(null);setQuestion('');
+    setLocal(false);setMatches(null);setQuestion('');
     editor.current?.focus();
   }
-  async function sendMessage(prompt:string, spoken=false){
+  async function sendMessage(prompt:string){
     if(pending || loading || missingThought || !prompt || prompt.length>500)return null;
     const sentFrom=location.hash;
     setPending(true);setPendingLine(prompt);setPartial('');
@@ -203,7 +197,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
         : await streamReply(body,setPartial,cloudAI?'/api/dialogue/stream':'/api/dialogue?stream=true');
       if(location.hash!==sentFrom)return null;
       setTurn(next);internalTurn.current=next.id;setJustArrived(Boolean(next.candidate));setRevealed(false);
-      setMatches(null);if(!spoken)setQuestion('');
+      setMatches(null);setQuestion('');
       const target=new URLSearchParams(params);target.delete('q');target.delete('intro');target.delete('moment');target.set('turn',next.id);
       go('talk'+(anchor?'/'+anchor:'')+'?'+target);
       run(refresh);
@@ -212,7 +206,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
   }
   function submit(){
     const prompt=question.trim();
-    if(!prompt || pending || loading || missingThought || voice.phase!=='idle' || prompt.length>500)return;
+    if(!prompt || pending || loading || missingThought || prompt.length>500)return;
     if(!local){run(async()=>{await sendMessage(prompt);});return;}
     setPending(true);
     run(async()=>{try{setMatches(await api('dialogue/recall','POST',{
@@ -237,11 +231,6 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
         }}/>
       <PartnerPicker/>
       <div className="partner-controls">
-        <button className={voice.inCall?'call-button hangup':'call-button'} type="button"
-          aria-label={voice.inCall?'挂断通话':'和尤利西斯语音通话'} title={voice.inCall?'挂断通话':'语音通话'}
-          disabled={!voice.inCall && (pending || local || loading || missingThought || voice.phase==='dictating')}
-          onClick={()=>voice.inCall?voice.end():voice.start('call')}>
-          <Icon name={voice.inCall?'hangup':'phone'}/></button>
         <details ref={options} className="partner-options" onBlur={e=>{
           if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false;
         }} onKeyDown={e=>{
@@ -249,7 +238,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
         }}>
           <summary aria-label="更多对谈选项" title="更多对谈选项"><Icon name="more"/></summary>
           <div className="talk-menu">
-            <label><input type="checkbox" checked={local} disabled={pending || voice.phase!=='idle'} onChange={e=>{
+            <label><input type="checkbox" checked={local} disabled={pending} onChange={e=>{
               setLocal(e.target.checked);setMatches(null);if(options.current)options.current.open=false;editor.current?.focus();
             }}/>只查我的书房</label>
             <a href="#/study/wiki">查阅知识条目 ↗</a>
@@ -267,7 +256,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
         {excerpt.slice(0,150)}{(excerpt.length>150 || (thought.latest_thought?.length===55)) && '…'}</blockquote>
     </section>}
     {!previous && !origin && !thought && !missingThought && !turn && !pendingLine && !matches && <div className="partner-welcome">
-      <TalkCompanion listening={voice.phase==='listening' || voice.phase==='dictating'}/>
+      <TalkCompanion listening={false}/>
       <p className="partner-greeting">今天想聊点什么？</p>
     </div>}
     {loading && <p role="status">正在翻到那次对谈…</p>}
@@ -304,14 +293,8 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
           <button onClick={()=>{setRevealed(false);momentButton.current?.focus();}}>这次跳过</button></div>}
       </section>}
     <div className="talk-footer">
-      {(voice.notice || voice.phase!=='idle') && <p className="voice-status" role="status">{voice.notice || {
-        idle:'',dictating:'正在听写…',listening:'通话中 · 正在听你说',waiting:'通话中 · 尤利西斯在想',speaking:'通话中 · 尤利西斯在说话'
-      }[voice.phase]} {voice.inCall && <button type="button" onClick={voice.end}>挂断</button>}</p>}
       {local && <button className="local-mode" onClick={()=>{setLocal(false);setMatches(null);}}>只查我的书房 ×</button>}
       <form className="message-box" onSubmit={e=>{e.preventDefault();submit();}}>
-        <button type="button" className="mic-button" aria-label={voice.phase==='dictating'?'结束听写':'语音输入'} title="语音输入"
-          disabled={pending || loading || missingThought || voice.inCall || local} onClick={()=>voice.phase==='dictating'?voice.finishDictation():voice.start('dictation')}>
-          <Icon name={voice.phase==='dictating'?'stop':'mic'}/></button>
         <textarea ref={editor} aria-label="写下你的问题" value={question} maxLength={500} rows={1}
           disabled={missingThought} readOnly={Boolean(pendingLine)} onChange={e=>setQuestion(e.target.value)}
           placeholder={local?'在书房里找…':thought?'接着上次的想法聊…':'和尤利西斯说说…'}
@@ -323,7 +306,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
             // Keep the mobile dock from moving the button before the click lands.
             if(document.activeElement===editor.current)e.preventDefault();
           }}
-          disabled={pending || loading || missingThought || voice.phase!=='idle' || !question.trim() || question.length>500}><Icon name="send"/></button>
+          disabled={pending || loading || missingThought || !question.trim() || question.length>500}><Icon name="send"/></button>
       </form>
       {question.length>500 && <small>请缩短到 500 字以内再发送。</small>}
     </div>

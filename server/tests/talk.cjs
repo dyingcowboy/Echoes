@@ -1,4 +1,4 @@
-// Check the built client with a private in-memory transcript and simulated browser voice input.
+// Check the built client with a private in-memory transcript and a speech-capable browser.
 const {JSDOM}=require('jsdom');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
@@ -65,10 +65,7 @@ async function send(text,id){
   assert.ok(find('.partner-picker[open] button[aria-current]'));
   assert.match(find('.partner-picker button:disabled').textContent,/其他书房.*敬请期待/);
   find('.partner-picker button[aria-current]').click();
-  find('.call-button').click();
-  await wait(()=>find('.call-button[aria-label="挂断通话"]') && find('[data-listening=true]'));
-  find('.call-button').click();
-  await wait(()=>find('.call-button[aria-label="和尤利西斯语音通话"]'));
+  assert.equal(find('.call-button,.mic-button,.voice-status'),null);
   await openHistory();
   assert.equal(find('.talk-drawer nav a'),null);
   find('[aria-label="关闭侧边栏"]').click();
@@ -101,5 +98,5 @@ async function send(text,id){
   await wait(()=>find('.partner-welcome'));
   assert.ok(!find('.partner-welcome a') && find('.eureka-button').disabled);
   assert.equal(library.turns.length,2);
-  console.log('OK: animated companion, voice controls, roles, chat history, gated Eureka, revisit and new chat.');
+  console.log('OK: animated companion, text-only controls, roles, chat history, gated Eureka, revisit and new chat.');
 })().catch(error=>{console.error(error);process.exitCode=1;}).finally(()=>w.close());

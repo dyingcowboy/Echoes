@@ -18,17 +18,14 @@
 .partner-header h1 .glyph {transform:rotate(90deg);width:16px;color:var(--soft)}
 .talk-sheet .partner-header h1 {font:700 clamp(21px,4.5vw,26px)/1.35 var(--serif);margin:0}
 .partner-controls {gap:4px;margin-left:auto;margin-right:-9px}
-.partner-controls .call-button,.partner-options>summary {
+.partner-options>summary {
   display:grid;place-items:center;width:44px;height:44px;padding:0;
   border:none;border-radius:50%;color:inherit;cursor:pointer;
 }
-.partner-controls .call-button:disabled {cursor:default}
-.partner-controls .call-button svg {width:22px;height:22px}
-.partner-controls .call-button.hangup {color:white;background:var(--rust)}
 .partner-options {position:relative}
 .partner-options[open]>summary {background:#eeeae1}
 @media (hover:hover) {
-  .call-button:enabled:not(.hangup):hover,.partner-options>summary:hover {background:#eeeae1}
+  .partner-options>summary:hover {background:#eeeae1}
 }
 .partner-options>summary::marker,.partner-options>summary::-webkit-details-marker{content:'';display:none}
 .talk-menu{position:absolute;z-index:5;top:calc(100% + .35rem);right:0;width:min(18rem,calc(100vw - 3rem));max-height:65dvh;overflow:auto;padding:.4rem .85rem;background:#fffcf5;border:1px solid #d8cebd;border-radius:12px;box-shadow:0 12px 35px #352b1e21;font-size:.92rem}
@@ -128,9 +125,9 @@
   border-radius:27px;background:#fffefa;padding:5px;margin:0;
 }
 .talk-sheet form.message-box:focus-within {border-color:var(--blue)}
-.talk-sheet .message-box textarea{min-height:44px;max-height:10rem;field-sizing:content;resize:none;flex:1;min-width:0;border:0;outline:0;background:none;padding:.52rem .25rem;line-height:1.65}
-.message-box .mic-button,.message-box .send-button{width:44px;height:44px;padding:0;border:0;display:grid;place-items:center;border-radius:50%;flex:none}
-.mic-button{color:#555e52}.message-box .send-button{background:#2b4a3e;color:#fff8e6}
+.talk-sheet .message-box textarea{min-height:44px;max-height:10rem;field-sizing:content;resize:none;flex:1;min-width:0;border:0;outline:0;background:none;padding:.52rem .25rem .52rem .85rem;line-height:1.65}
+.message-box .send-button{width:44px;height:44px;padding:0;border:0;display:grid;place-items:center;border-radius:50%;flex:none}
+.message-box .send-button{background:#2b4a3e;color:#fff8e6}
 .message-box .send-button:disabled{background:#eae7db;color:#746e60;opacity:1}
-.talk-sheet .voice-status,.local-mode{font-size:.85rem;color:#515c50}
-.voice-status button,.local-mode{padding:.15em .55em;border:0;text-decoration:underline}
+.local-mode{font-size:.85rem;color:#515c50}
+.local-mode{padding:.15em .55em;border:0;text-decoration:underline}
