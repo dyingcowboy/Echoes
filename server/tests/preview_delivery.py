@@ -82,6 +82,13 @@ def exercise(root, package):
     git("checkout", "-q", "--detach", main)
     run(first, error="Stale main")
     assert tip() == first
+    # A workflow-only main push must still verify the existing deployment.
+    main = tip("refs/heads/main")
+    git("checkout", "-q", "--detach", main)
+    output = root / "github-output"
+    env["GITHUB_OUTPUT"] = str(output)
+    run(first)
+    assert tip() == first and output.read_text().strip() == f"commit={first}"
     print("Preview delivery: fast-forward, dry run, no-op, malformed package, schema and stale refs passed.")
 
 
