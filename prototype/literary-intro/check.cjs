@@ -5,6 +5,15 @@ const {pathToFileURL} = require('node:url')
 const {chromium} = require('playwright')
 const start = pathToFileURL(path.join(__dirname,'index.html')).href
 
+function luminance(rgb) {
+  assert.match(rgb,/^rgb\(\d+, \d+, \d+\)$/, 'Expected an opaque color, got '+rgb)
+  const [r,g,b] = rgb.match(/\d+/g).map(channel => {
+    const c = Number(channel)/255
+    return c <= .04045 ? c/12.92 : ((c+.055)/1.055)**2.4
+  })
+  return .2126*r + .7152*g + .0722*b
+}
+
 async function check(browser) {
   const page = await browser.newPage({reducedMotion:'reduce'})
   const errors = []
@@ -15,7 +24,8 @@ async function check(browser) {
   })
   const picks = page.locator('.pick')
   const press = text => page.getByRole('button',{name:text}).click()
-  const artwork = new Set()
+  const artwork = new Map()
+  let minimumContrast = Infinity
   const covers = new Map([
     ['《重庆森林》','chungking'], ['《武林外传》','wulin'],
     ['《午夜巴黎》','paris'], ['《深夜食堂》','diner']
@@ -24,12 +34,21 @@ async function check(browser) {
     const items = await picks.evaluateAll(cards => Promise.all(cards.map(async card => {
       const img = card.querySelector('img')
       await img.decode()
-      return {text:card.innerText.trim(), name:card.querySelector('strong').innerText,
+      const title = card.querySelector('strong')
+      return {text:card.innerText.trim(), name:title.innerText, color:getComputedStyle(title).color,
+        background:getComputedStyle(card).backgroundColor, singleLine:title.offsetHeight <= parseFloat(getComputedStyle(title).lineHeight)+1,
         source:img.getAttribute('src'), width:img.naturalWidth, height:img.naturalHeight, fit:getComputedStyle(img).objectFit}
     })))
     assert.equal(items.length,2)
     assert.notEqual(items[0].source,items[1].source)
-    for(const {text,name,source,width,height,fit} of items){
+    assert.notEqual(items[0].background,items[1].background)
+    for(const {text,name,source,width,height,fit,background,color,singleLine} of items){
+      assert(singleLine, 'Wrapped title '+name)
+      const [dark,light] = [color,background].map(luminance).sort((a,b)=>a-b)
+      const contrast = (light+.05)/(dark+.05)
+      assert(contrast >= 4.5, name+' contrast '+contrast)
+      minimumContrast = Math.min(contrast,minimumContrast)
+      if(artwork.has(source)) assert.equal(background,artwork.get(source))
       assert.equal(text,name)
       if(covers.has(name)){
         assert.equal(source,'posters/'+covers.get(name)+'.jpg')
@@ -37,7 +56,7 @@ async function check(browser) {
         assert.equal(fit,'contain')
       }else assert.match(source,/^photos\/[a-z-]+\.jpg$/)
       assert(width > 0)
-      artwork.add(source)
+      artwork.set(source,background)
     }
     return items
   }
@@ -54,7 +73,15 @@ async function check(browser) {
         return [...document.images].every(img => img.naturalWidth > 0) && !document.getAnimations().length
       }))
       await checkPair()
-      if(width !== 320) await snap(variant+'-'+width)
+      if(variant === 'C' && width <= 730){
+        const tiles = await picks.evaluateAll(cards => cards.map(card => ({
+          cover:card.querySelector('img').getBoundingClientRect().toJSON(),
+          title:card.querySelector('strong').getBoundingClientRect().toJSON()
+        })))
+        assert(tiles[0].cover.right < tiles[1].cover.left)
+        for(const {cover,title} of tiles) assert(cover.bottom <= title.top)
+      }
+      await snap(variant+'-'+width)
       for(const stage of ['open','choice','letter']){
         const layout = await page.evaluate(() => ({
           overflow: document.documentElement.scrollWidth > innerWidth,
@@ -64,8 +91,9 @@ async function check(browser) {
         assert(!layout.overflow, [width,variant,stage].join(' '))
         if(stage === 'open') assert(layout.choicesEnd < layout.navigation,JSON.stringify({width,variant,layout}))
         if(stage === 'letter') break
-        if(variant === 'C') await page.locator('.stage .art').first().click()
-        else await picks.first().click()
+        if(stage === 'choice') await checkPair()
+        if(variant === 'C' && width > 730) await page.locator('.stage .art').first().click()
+        else await page.locator('.pick .art').first().click()
         await page.locator(stage === 'open' ? '.crumb' : '.letter').waitFor()
       }
       assert.match(await page.locator('.letter').innerText(), /单曲循环/)
@@ -81,14 +109,16 @@ async function check(browser) {
     await picks.nth(i%2).click()
     await page.locator('.crumb').waitFor()
     assert.equal(await page.locator('.crumb img').getAttribute('src'),selected.source)
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.crumb .art')).borderColor),selected.background)
     assert.equal(await picks.count(),2)
     for(let j=0;j<2;j++){
       const detail = (await checkPair())[j]
       await picks.nth(j).click()
       await page.locator('.letter').waitFor()
       assert.equal(await page.locator('.source').innerText(),selected.name+'　×　'+detail.name)
-      assert.deepEqual(await page.locator('.pair img').evaluateAll(imgs => imgs.map(img => img.getAttribute('src'))),
-        [selected.source,detail.source])
+      assert.deepEqual(await page.locator('.pair .art').evaluateAll(tiles => tiles.map(tile =>
+        [tile.querySelector('img').getAttribute('src'),getComputedStyle(tile).borderColor])),
+        [[selected.source,selected.background],[detail.source,detail.background]])
       results.add(await page.locator('h1').innerText())
       if(i===0 && j===1) await snap('letter')
       await press('上一题')
@@ -98,9 +128,9 @@ async function check(browser) {
   }
   assert.equal(results.size,16)
   assert.equal(artwork.size,19)
-  assert.equal([...artwork].filter(src => src.startsWith('posters/')).length,covers.size)
+  assert.equal([...artwork.keys()].filter(src => src.startsWith('posters/')).length,covers.size)
   await page.goto(start+'?variant=C')
-  await page.locator('.stage .art').nth(1).click()
+  await page.locator('.pick strong').nth(1).click()
   assert.match(await page.locator('.crumb').innerText(),/武林外传/)
   await page.emulateMedia({reducedMotion:'no-preference'})
   await page.goto(start)
@@ -135,6 +165,7 @@ async function check(browser) {
   await phone.reload()
   assert.equal(await phone.locator('.pick').count(),2)
   assert.deepEqual(errors,[])
+  console.log('Minimum text contrast',minimumContrast.toFixed(2))
   console.log('OK · 3 layouts × 3 viewports, 16 branches, 4 posters + 15 photos, back, skip, keyboard, motion, offline, touch')
 }
 chromium.launch({channel:'chrome'}).then(async browser => {
