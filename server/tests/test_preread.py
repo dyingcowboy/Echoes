@@ -1,0 +1,234 @@
+"""The model proposes references. Only the current local shelf may supply the words."""
+from contextlib import nullcontext
+from io import BytesIO
+import json
+import os
+import secrets
+from types import SimpleNamespace
+import unittest
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+from fastapi import Request
+from pydantic import ValidationError
+
+from echoes import agent, auth, db, preread
+from echoes.provider import Provider
+
+
+READ = {"action": "read_passage", "refs": [1]}
+CHOOSE = {"action": "choose", "ref": 1, "ordinals": [1, 2]}
+PREVIEW = {"action": "preview", "ref": 1}
+
+
+class Decisions(unittest.TestCase):
+    def test_only_seen_adjacent_originals_are_selectable(self):
+        catalog = [{"ref": 1, "access": "full"}, {"ref": 2, "access": "link"}]
+        for bad in [CHOOSE, {**READ, "refs": [True]}, {**READ, "refs": [1, 1]},
+                    {**READ, "refs": [2]}, {"action": "write"}, None]:
+            with self.subTest(bad=bad), self.assertRaises(db.Problem):
+                agent.select(catalog, "", lambda _: bad, self.fail)
+        for bad in [READ, PREVIEW, {**CHOOSE, "ref": 2}, {**CHOOSE, "original": "invented"},
+                    *({**CHOOSE, "ordinals": x} for x in [[1, 3], [2, 1], [1, 1], [4], [True], []])]:
+            with self.subTest(bad=bad), self.assertRaises(db.Problem):
+                agent.select(catalog, "", Mock(side_effect=[READ, bad]),
+                             lambda ref: {"ref": ref, "paragraphs": [{"ordinal": i} for i in (1, 2, 3)]})
+
+    def test_policy_cannot_add_an_ordinal_to_its_observations(self):
+        def forge(context):
+            if not context["材料"]:
+                return READ
+            context["材料"][0]["paragraphs"].append({"ordinal": 2})
+            return CHOOSE
+        with self.assertRaises(db.Problem):
+            agent.select([{"ref": 1, "access": "full"}], "", forge,
+                         lambda ref: {"ref": ref, "paragraphs": [{"ordinal": 1}]})
+
+    def test_bounded_loop_can_inspect_three_then_abstain(self):
+        catalog = [{"ref": n, "access": "preview"} for n in (1, 2, 3)]
+        decide = Mock(side_effect=[{**READ, "refs": [n]} for n in (1, 2, 3)] + [{"action": "stop"}])
+        self.assertIsNone(agent.select(catalog, "", decide, lambda ref: {"ref": ref, "preview": "摘录"}))
+        self.assertEqual(decide.call_count, 4)
+
+    def test_no_client_selected_room_or_unbounded_focus(self):
+        for extra in [{"room": 3}, {"focus": "长" * 121}, {"version": True}, {"focus": "\x00"}]:
+            with self.assertRaises(ValidationError):
+                preread.Pick(**{"version": 0, "request_id": uuid4(), **extra})
+
+
+@unittest.skipUnless(os.getenv("DATABASE_URL"), "requires disposable PostgreSQL")
+class LocalPreRead(unittest.TestCase):
+    def setUp(self):
+        import psycopg
+        from psycopg.rows import dict_row
+        self.enterContext(patch.dict(os.environ, ECHOES_PHASE2="0", ECHOES_INVITED_PREVIEW="0"))
+        c = self.c = self.enterContext(psycopg.connect(os.environ["DATABASE_URL"], row_factory=dict_row))
+        self.enterContext(c.transaction(force_rollback=True))
+        schema = "preread_" + uuid4().hex
+        c.execute("CREATE SCHEMA " + schema)
+        c.execute("SET LOCAL search_path TO " + schema)
+        db.migrate(c)
+        preread.migrate(c)
+        self.enterContext(patch.object(db, "transaction", lambda: nullcontext(c)))
+        self.addCleanup(db.room.reset, db.room.set(0))
+        token = secrets.token_urlsafe(32)
+        c.execute("INSERT INTO reader_sessions VALUES(%s,now()+interval '1 hour')",
+                  (auth.session_digest(token),))
+        provider = Provider({"DEEPSEEK_API_KEY": secrets.token_urlsafe(16), "DEEPSEEK_MODEL": "deepseek-v4-flash"},
+                            transaction=db.transaction)
+        provider.opener = Mock()
+        self.send = provider.opener.open
+        self.send.side_effect = AssertionError("unexpected model call")
+        self.request = Request({"type": "http", "app": SimpleNamespace(state=SimpleNamespace(provider=provider)),
+                                "headers": [(b"cookie", f"{auth.COOKIE}={token}".encode())]})
+        self.url = "https://example.org/interview"
+        c.execute("INSERT INTO editions(id,question,introduction,created_at) VALUES('issue','私人问题','','today')")
+        c.execute("INSERT INTO saved_editions VALUES('issue','today')")
+        c.execute("""INSERT INTO edition_sources(edition_id,ordinal,url,title,excerpt,reason)
+                     VALUES('issue',0,%s,'访谈','','')""", (self.url,))
+        self.lines = ["开头", "问：在等谁？", "答：等你问我这句话。", "结尾"]
+        self.body = preread.Pick(request_id=uuid4(), version=0)
+
+    def full(self):
+        return db.store_article(self.c, self.url, "访谈", self.lines, "full")
+
+    def respond(self, *actions):
+        self.send.side_effect = [BytesIO(json.dumps({
+            "choices": [{"finish_reason": "stop", "message": {"content": json.dumps(a) if a else ""}}],
+            "usage": {"prompt_tokens": 100, "completion_tokens": 10}
+        }).encode()) for a in actions]
+
+    def reject(self, status, fn, *args):
+        with self.assertRaises(db.Problem) as caught:
+            fn(self.request, *args)
+        self.assertEqual(caught.exception.status, status)
+
+    def test_preference_change_temporary_override_and_clear(self):
+        self.full()
+        def change(version, text):
+            return preread.save(self.request, preread.Preference(version=version, preference=text))
+        change(0, "神话")
+        change(1, "接话")
+        self.reject(409, preread.save, preread.Preference(version=1, preference="过去"))
+        self.reject(409, preread.pick, self.body)
+        self.respond(READ, CHOOSE, READ, {**CHOOSE, "ordinals": [3]})
+        for focus, expected in [("", self.lines[1:3]), ("只看结尾", self.lines[3:])]:
+            result = preread.pick(self.request, preread.Pick(version=2, request_id=uuid4(), focus=focus))
+            self.assertEqual([p["original"] for p in result["paragraphs"]], expected)
+        prompts = [json.loads(json.loads(call.args[0].data)["messages"][1]["content"])
+                   for call in self.send.call_args_list]
+        self.assertEqual([p["选法"] for p in prompts], ["接话", "接话", "只看结尾", "只看结尾"])
+        self.assertEqual(prompts[0]["材料"], [])
+        for private in ["神话", "私人问题", self.url]:
+            self.assertNotIn(private, str(prompts))
+        self.assertEqual(preread.settings(self.request), {"version": 2, "preference": "接话"})
+        self.assertEqual(change(2, ""), {"version": 3, "preference": ""})
+
+    def test_pick_across_three_articles_depends_on_actual_tool_results(self):
+        self.full()
+        for n, text in enumerate(["神话如何改编", "场景为什么被删", "不应发送的第四篇"], 1):
+            url = f"https://example.org/essay-{n}"
+            db.store_article(self.c, url, text, [text], "full")
+            self.c.execute("""INSERT INTO edition_sources(edition_id,ordinal,url,title,excerpt,reason)
+                              VALUES('issue',%s,%s,%s,'','')""", (n, url, text))
+
+        def match(provider, context):
+            self.assertNotIn("第四篇", str(context))
+            if not context["材料"]:
+                return {**READ, "refs": [entry["ref"] for entry in context["目录"]]}
+            for item in context["材料"]:
+                for p in item["paragraphs"]:
+                    if context["选法"] in p["original"]:
+                        return {"action": "choose", "ref": item["ref"], "ordinals": [p["ordinal"]]}
+            return {"action": "stop"}
+
+        with patch.object(agent, "deepseek", side_effect=match):
+            for version, focus in enumerate(["神话", "被删", "不存在"], 1):
+                preread.save(self.request, preread.Preference(version=version - 1, preference=focus))
+                result = preread.pick(self.request, preread.Pick(request_id=uuid4(), version=version))
+                if version < 3:
+                    self.assertIn(focus, result["paragraphs"][0]["original"])
+                    self.assertEqual(result["url"], f"https://example.org/essay-{version}")
+                else:
+                    self.assertEqual(result["status"], "insufficient")
+
+    def test_previous_selection_expires_on_revision_change_and_removal(self):
+        self.full()
+        self.respond(READ, CHOOSE, READ, CHOOSE)
+        for action in ["replace", "remove"]:
+            pick = preread.Pick(request_id=uuid4(), version=0)
+            result = preread.pick(self.request, pick)
+            body = preread.Source(version=0, request_id=pick.request_id, revision=result["revision"],
+                                  paragraph_ids=[p["id"] for p in result["paragraphs"]])
+            if action == "replace":
+                db.store_article(self.c, self.url, "访谈", self.lines + ["订正"], "full")
+            else:
+                self.c.execute("DELETE FROM saved_editions")
+            self.reject(409, preread.source, body)
+
+    def test_source_requires_exact_receipt_and_unchanged_text_without_writing_progress(self):
+        revision = self.full()
+        self.respond(READ, CHOOSE)
+        result = preread.pick(self.request, self.body)
+        self.assertEqual(result["status"], "ready")
+        self.reject(409, preread.pick, self.body)
+        ids = [db.stable_id(revision, n) for n in (1, 2)]
+        body = preread.Source(version=0, request_id=self.body.request_id, revision=revision, paragraph_ids=ids)
+        context = preread.source(self.request, body)
+        self.assertEqual([p["original"] for p in context["paragraphs"]], self.lines)
+        for change in [{"request_id": uuid4()}, {"paragraph_ids": ids[::-1]}, {"paragraph_ids": ids[:1]},
+                       {"revision": db.stable_id("other")}]:
+            self.reject(409, preread.source, body.model_copy(update=change))
+        self.c.execute("UPDATE paragraphs SET original=original||'!' WHERE id=%s", (ids[0],))
+        self.reject(409, preread.source, body)
+        self.assertEqual(self.send.call_count, 2)
+        self.assertEqual(db.one(self.c, "SELECT committed FROM budget")["committed"], 560)
+        for table in ["visits", "edition_progress", "marks", "notes", "conversations"]:
+            self.assertEqual(db.rows(self.c, "SELECT * FROM " + table), [])
+
+    def test_link_preview_and_empty_shelf_never_turn_into_an_original(self):
+        db.store_article(self.c, self.url, "访谈", ["手动粘贴"], "supplied")
+        self.assertEqual(preread.pick(self.request, self.body)["status"], "links")
+        self.c.execute("UPDATE edition_sources SET excerpt='仅有简介'")
+        self.respond(READ, PREVIEW)
+        pick = preread.Pick(version=0, request_id=uuid4())
+        result = preread.pick(self.request, pick)
+        self.assertEqual(result["preview"], "仅有简介")
+        self.assertNotIn("paragraphs", result)
+        self.assertNotIn("手动粘贴", self.send.call_args.args[0].data.decode())
+        self.c.execute("DELETE FROM saved_editions")
+        self.assertEqual(preread.pick(self.request, preread.Pick(version=0, request_id=uuid4()))["status"], "empty")
+        self.assertEqual(self.send.call_count, 2)
+
+    def test_recheck_before_tool_and_before_returning_a_result(self):
+        self.full()
+        def corrected(*args):
+            self.c.execute("UPDATE preread_preference SET version=version+1")
+            return READ
+        with patch.object(agent, "deepseek", side_effect=corrected) as decide:
+            self.reject(409, preread.pick, self.body)
+            self.assertEqual(decide.call_count, 1)
+        def removed(provider, context):
+            if not context["材料"]:
+                return READ
+            self.c.execute("DELETE FROM saved_editions")
+            return CHOOSE
+        with patch.object(agent, "deepseek", side_effect=removed):
+            self.reject(409, preread.pick, preread.Pick(version=1, request_id=uuid4()))
+
+    def test_room_and_session_are_rechecked(self):
+        db.room.set(1)
+        self.reject(401, preread.pick, self.body)
+        db.room.set(0)
+        self.c.execute("DELETE FROM reader_sessions")
+        self.reject(401, preread.pick, self.body)
+        self.send.assert_not_called()
+
+    def test_empty_model_reply_does_not_charge_twice_and_budget_is_respected(self):
+        self.full()
+        self.respond(None)
+        self.reject(502, preread.pick, self.body)
+        self.reject(409, preread.pick, self.body)
+        self.c.execute("UPDATE budget SET committed=20000000")
+        self.reject(409, preread.pick, preread.Pick(version=0, request_id=uuid4()))
+        self.assertEqual(self.send.call_count, 1)

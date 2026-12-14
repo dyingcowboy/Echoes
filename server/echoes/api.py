@@ -17,6 +17,10 @@ from . import auth, db, douban, dialogue, editorial, onboarding, media, daily
 from .provider import Provider, preview, settings
 from .source import RestrictedSource, public_page, short_excerpt, text_blocks
 
+LOCAL_PREREAD = os.getenv("ECHOES_PHASE2") != "1" and not db.invited()
+if LOCAL_PREREAD:
+    from . import preread
+
 
 @asynccontextmanager
 async def lifespan(app):
@@ -27,6 +31,8 @@ async def lifespan(app):
     with db.transaction() as c:
         db.migrate(c)
         dialogue.migrate(c)
+        if LOCAL_PREREAD:
+            preread.migrate(c)
         if os.getenv("ECHOES_PARALLEL_PREVIEW")!="1":
             c.execute("UPDATE jobs SET state='paused',error='服务已重启，可接着编选。' WHERE state='running'")
     app.state.provider=Provider(settings())
@@ -431,6 +437,8 @@ app.include_router(douban.router)
 app.include_router(onboarding.router)
 app.include_router(media.router)
 app.include_router(daily.router)
+if LOCAL_PREREAD:
+    app.include_router(preread.router)
 
 dist=Path(os.getenv("ECHOES_WEB_DIST", Path(__file__).resolve().parents[2]/"web"/"dist"))
 if dist.is_dir():
