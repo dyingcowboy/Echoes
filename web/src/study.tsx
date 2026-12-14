@@ -3,7 +3,7 @@ import {creditText} from './credit';
 import { api, go, sourceName, type Library, type Note, type Run, type Visit } from './data';
 import { TalkSources, type Conversation } from './talk';
 import { cloudTest, isPreview } from './preview';
-import { newThoughtId, ThoughtTrail, type ThoughtEditor } from './thoughtTrail';
+import { newThoughtId, talkTurnLink, ThoughtTrail, type ThoughtEditor } from './thoughtTrail';
 import './study.css';
 import {StudyCollections} from './collections';
 import {StudyScene} from './studyScene';
@@ -197,12 +197,12 @@ function NoteDetail({ library, record, refresh, run }: Common & { record: string
       {!editor && <button className="quiet" onClick={()=>setEditor('original')}>{editLabel}</button>}
     </section>}
     {ticket && <section><small>尤利西斯 · 当时的联想</small><blockquote>{note?.body}</blockquote>
-      {turn&&<><p>当时的问题 · {turn.question}</p><TalkSources turn={turn}/></>}
+      {turn&&<><p>当时的问题 · {turn.question}</p><TalkSources turn={turn} thoughtId={withTrail ? record : undefined}/></>}
       {withTrail && turn && turn.paragraphs.length>0 && Object.keys(turn.candidate?.quotes || {}).some(key=>key.startsWith('turn:')) &&
         <details><summary>当时聊到的原段</summary>
           {turn.paragraphs.map(p=><p key={p.id}><a href={paragraphUrl(p.revision,p.id)}>{p.title} · 第 {p.ordinal+1} 段 ↗</a></p>)}
         </details>}
-      {withTrail && <a href={'#/talk?turn='+note?.turn_id}>回到最初的对谈 ↗</a>}
+      {withTrail && note?.turn_id && <a href={talkTurnLink(note.turn_id,{thought:record})}>回到最初的对谈 ↗</a>}
     </section>}
     {note?.paragraph_id && note.revision && <section><h2>当时的原段</h2>{v&&<blockquote>{textOf(v)}</blockquote>}<a href={paragraphUrl(note.revision,note.paragraph_id)}>{note.title} · 回到原段 ↗</a></section>}
   </>;

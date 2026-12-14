@@ -33,6 +33,14 @@ type FormProps = {
   onCancel: () => void;
 };
 
+export function talkTurnLink(turn: string, options: {thought?: string; from?: string | null; moment?: boolean} = {}) {
+  const params = new URLSearchParams({turn});
+  if (options.thought) params.set('thought', options.thought);
+  if (options.from) params.set('from', options.from);
+  if (options.moment) params.set('moment', '1');
+  return '#/talk?' + params;
+}
+
 const trailPath = (noteId: string) => 'thoughts/' + noteId + '/trail';
 
 export function ThoughtEntryForm({noteId, turnId, onSaved, onCancel}: FormProps) {
@@ -94,7 +102,7 @@ export function ThoughtTrail({ noteId, children, editor, setEditor, refresh, run
       {entries?.map(entry => <li key={entry.id}>
         <small>我 · <time dateTime={entry.created_at}>{when.format(new Date(entry.created_at))}</time></small>
         <p className="thought-prose">{entry.body}</p>
-        {entry.turn_id && <a href={'#/talk?turn=' + entry.turn_id}>回到这次对谈 ↗</a>}
+        {entry.turn_id && <a href={talkTurnLink(entry.turn_id, {thought: noteId})}>回到这次对谈 ↗</a>}
       </li>)}
     </ol>
     {loadFailed ? <p role="alert">暂时读不到续写。<button onClick={() => setAttempt(n => n + 1)}>重试</button></p>

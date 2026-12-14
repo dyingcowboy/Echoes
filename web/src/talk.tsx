@@ -4,7 +4,7 @@ import {Glyph} from './print';
 import {TalkCompanion} from './talkCompanion';
 import {useTalkVoice} from './talkVoice';
 import {cloudAI,cloudTest,isPreview} from './preview';
-import {ThoughtEntryForm} from './thoughtTrail';
+import {talkTurnLink,ThoughtEntryForm} from './thoughtTrail';
 import {streamReply} from './cloudAI';
 import './talk.css';
 
@@ -16,13 +16,13 @@ export type Conversation = Exchange & {earlier:Exchange[];paragraphs:Source[];no
   saved_note:string|null;candidate:{thought:string;quotes:Record<string,string>;reader_rating:Rating}|null};
 
 
-export function TalkSources({turn}:{turn: Pick<Conversation,'paragraphs'|'candidate'> & {id?:string}}){
+export function TalkSources({turn,thoughtId}:{turn: Pick<Conversation,'paragraphs'|'candidate'> & {id?:string}; thoughtId?:string}){
   const lines=Object.entries(turn.candidate?.quotes || {}).filter(([key])=>key.startsWith('turn:'));
   const currentKey='turn:'+turn.id;
   lines.sort(([a],[b])=>Number(a===currentKey)-Number(b===currentKey));
   if(lines.length) return <div className="conversation-evidence">{lines.map(([key,quote])=>
     <article key={key}><small>我 · {key==='turn:'+turn.id?'这一轮':'上一轮'}</small><blockquote>{quote}</blockquote>
-      {key!=='turn:'+turn.id && <a href={'#/talk?turn='+key.slice(5)}>回到当时的对谈 ↗</a>}</article>)}</div>;
+      {key!=='turn:'+turn.id && <a href={talkTurnLink(key.slice(5),{thought:thoughtId})}>回到当时的对谈 ↗</a>}</article>)}</div>;
   let back=location.hash.slice(2);
   if(turn.candidate && back.startsWith('talk') && !new URLSearchParams(location.hash.split('?')[1]).has('moment'))back+=(back.includes('?')?'&':'?')+'moment=1';
   return <div className="conversation-evidence">{turn.paragraphs.map(p=><article key={p.id}>
@@ -161,12 +161,6 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
       viewport.removeEventListener('scroll',update);
     };
   },[]);
-  function turnLink(id:string, moment=false) {
-    const target=new URLSearchParams({turn:id});
-    if(from)target.set('from',from);
-    if(moment)target.set('moment','1');
-    return '#/talk?'+target;
-  }
   const voice=useTalkVoice(text=>{setQuestion(draft=>draft+(draft?' ':'')+text);editor.current?.focus();},
     text=>sendMessage(text,true));
   const draft=params.get('q') || '',openMoment=params.get('moment')==='1';
@@ -232,7 +226,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
   }
   return <div className="talk-sheet">
     <header className="partner-header">
-      <TalkHistory turns={library.turns} selected={previous} link={turnLink} onNew={newConversation}
+      <TalkHistory turns={library.turns} selected={previous} link={(turn,moment)=>talkTurnLink(turn,{from,moment})} onNew={newConversation}
         onSelect={moment=>{
           setRevealed(moment);
           if(moment)focusMoment();
@@ -275,7 +269,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
     </div>}
     {loading && <p role="status">正在翻到那次对谈…</p>}
     {turn?.earlier.map(item=><article className="chat-exchange" key={item.id}><Messages item={item}/>
-      <a className="earlier-link" href={turnLink(item.id)}>回看这一轮 ↗</a></article>)}
+      <a className="earlier-link" href={talkTurnLink(item.id,{thought:thought?.id,from})}>回看这一轮 ↗</a></article>)}
     {turn && <article className="chat-exchange" ref={currentMessage}><Messages item={turn}/>
       {(turn.notes.length>0 || turn.paragraphs.length>0) && <details className="talk-citation"><summary>聊到的原文与手记</summary>
         <Citations notes={turn.notes}/><TalkSources turn={{paragraphs:turn.paragraphs,candidate:null}}/></details>}
@@ -295,7 +289,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
       <span className="eureka-status" role="status">{justArrived?'尤里卡时刻已点亮':''}</span>
     </div>
       {turn?.candidate && revealed && <section className="moment" aria-label="本次尤里卡时刻" tabIndex={-1} ref={momentSection}>
-        <p>{turn.candidate.thought}</p><TalkSources turn={turn}/>
+        <p>{turn.candidate.thought}</p><TalkSources turn={turn} thoughtId={thought?.id}/>
         <div className="eureka-feedback" role="group" aria-label="这次联想对你有启发吗">
           <button disabled={pending} aria-pressed={turn.candidate.reader_rating==='inspired'} onClick={()=>rate('inspired')}>有启发</button>
           <button disabled={pending} aria-pressed={turn.candidate.reader_rating==='missed'} onClick={()=>rate('missed')}>没感觉</button>
