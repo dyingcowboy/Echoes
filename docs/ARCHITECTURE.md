@@ -1,6 +1,15 @@
 # 回响个人试用版技术选型
 
-2026-12-14 的[尤利西斯 Agent 系统架构设计书](AGENT_ARCHITECTURE.md)说明应用与 Agent 的分工、可恢复任务、记忆与技能、每日编刊及分阶段验收。文中方案待实现。
+2026-12-15 · 个人版和邀请版共用[预读决策](../server/echoes/agent.py)、[反馈记忆](../server/echoes/memory.py)、[选段规则](../server/echoes/skills.py)和[每日选读](../server/echoes/bulletin.py)。应用控制书房权限、费用和写入。预读时模型按编号选择原段。每日选读按规则筛选，独立于读者即时提问的全文编刊。
+
+| 入口 | 本地个人版 | 云端邀请版 |
+| --- | --- | --- |
+| 书房与任务 | 本机 PostgreSQL，单读者 | 每间书房独立 schema，登录和模型账本共用 |
+| 自动取材 | 启动后端时启动后台线程 | GitHub Actions 用受限角色定时运行，网页不常驻工作线程 |
+| 选段与预读 | 单读者额度 | 每次核对会话和书房，所有读者共享邀请版额度 |
+| 跨篇联想 | 有出处的对谈可点亮尤里卡 | 尚未开放 |
+
+见[尤利西斯 Agent 设计书](AGENT_ARCHITECTURE.md)、[当前工具边界](AGENT_TOOLS.md)和[部署验收](../deploy/phase4/README.md#每日选读与藏刊预读)。在全网自主寻找新来源和跨周长期追问仍待开发。
 
 2026-12-13 的[架构评审与演化建议](ARCHITECTURE_EVOLUTION.md)补充了当前本地和云端的差异、读者更正规则、DeepSeek Harness 提交案例及下一次部署的验收建议。
 

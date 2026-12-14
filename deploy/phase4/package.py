@@ -5,11 +5,17 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 BRANCH = "codex/echoes-preview"
+MODULES = (
+    "__init__ api auth companion daily db dialogue douban editorial media onboarding provider rooms source "
+    "agent bulletin channels discovery mcp_client memory preread runtime skills source_checks"
+).split()
 COPIES = {
+    **{f"echoes/{name}.py": f"server/echoes/{name}.py" for name in MODULES},
     "echoes/first-pairs.json": "server/echoes/first-pairs.json",
     "app.py": "deploy/phase4/app.py", "phase3.py": "deploy/phase3/app.py",
     "base.py": "deploy/phase2/app.py", "cloud.py": "deploy/phase3/cloud.py",
@@ -34,14 +40,20 @@ def schema_digest(root=ROOT):
     return digest.hexdigest()
 
 
+def stage_backend(folder):
+    if folder.is_symlink() or not folder.is_dir() or any(folder.iterdir()):
+        raise ValueError("Expected an empty package directory")
+    (folder / "echoes").mkdir()
+    for name, source in COPIES.items():
+        if (ROOT / source).is_symlink():
+            raise ValueError(f"Unexpected link: {source!r}")
+        shutil.copyfile(ROOT / source, folder / name)
+
+
 def validate(folder):
     if folder.is_symlink() or not folder.is_dir():
         raise ValueError("Expected a real package directory")
     copies = dict(COPIES)
-    modules = "__init__ api auth companion daily db dialogue douban editorial media onboarding provider rooms source"
-    modules += " agent bulletin channels discovery mcp_client memory preread runtime skills source_checks"
-    for name in modules.split():
-        copies[f"echoes/{name}.py"] = f"server/echoes/{name}.py"
     # Vite also copies web/public verbatim. Reject local files accidentally added there.
     tracked = subprocess.check_output(["git", "ls-files", "-z", "web/public"], cwd=ROOT).decode()
     for source in tracked.split("\0"):

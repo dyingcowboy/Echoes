@@ -1,17 +1,19 @@
 # 回响 · Agent 工具与产品接口
 
-**本地模型只能主动请求 `read_passage`。** 另外三项由应用按任务调用。四项都只读取当前书房，工具本身不调用外部服务。模型拿不到数据库连接、会话凭证或通用 HTTP 客户端。见[架构边界](AGENT_ARCHITECTURE.md#后端能力怎样开放)。
+**预读模型只能主动请求 `read_passage`。** 另外三项由应用按任务调用。两版共用预读工具，邀请版对谈沿用[独立流式入口](../deploy/phase3/app.py#L109)。下列四项只读当前书房，工具本身不调用外部服务。模型拿不到数据库连接、会话凭证或通用 HTTP 客户端。见[架构边界](AGENT_ARCHITECTURE.md#后端能力怎样开放)。
 
 | 任务 | 内部能力 | 发起方 | 可用依据与限制 |
 | --- | --- | --- | --- |
 | [藏刊预读](../server/echoes/preread.py) | `find_saved_items` | 应用 | 最近上架的藏刊中最多三篇不同的文字来源。模型仅见本轮编号、题名和可读范围 |
 | [选段](../server/echoes/agent.py) | `read_passage` | 模型提议，应用核准 | 只接受本轮可读且未读取的编号。返回原文段号和文字或明确标识的预览。只有链接、手动粘贴的私人版本不能用作预读原段 |
-| [普通对谈](../server/echoes/dialogue.py) | `recall_reading` | 应用 | 最多两篇已读材料各一段，相关手记及署名、有效修订。接续指定思想时才取该条续写 |
-| 普通对谈 | `recall_conversation` | 应用 | 初访线索、当前对谈前文、相关旧问题及联想反馈。兴趣和旧提问不证明读过原文 |
+| [本地对谈](../server/echoes/dialogue.py) | `recall_reading` | 应用 | 最多两篇已读材料各一段，相关手记及署名、有效修订。接续指定思想时才取该条续写 |
+| 本地对谈 | `recall_conversation` | 应用 | 初访线索、当前对谈前文、相关旧问题及联想反馈。兴趣和旧提问不证明读过原文 |
 
 ## 外部只读工具
 
-本地[每日选读](../server/echoes/bulletin.py)调用 [MCP 客户端](../server/echoes/mcp_client.py)。仅允许 `read_feed({url})`。每次只传一个从[当前跟踪名单](../server/echoes/discovery.py)或读者自选来源取得的公开 HTTPS 地址。兴趣匹配在本地完成，工具得不到读者画像、关键词、对谈、密钥和书房编号。只读公开内容，不登录、不下载整段音频。结果只作候选，无法改变工具权限。
+两版的[每日选读](../server/echoes/bulletin.py)由应用调用 [MCP 客户端](../server/echoes/mcp_client.py)，仅允许 `read_feed({url})`。每次只传一个公开 HTTPS 地址。应用按书房从[九个起始来源和已有阅读收藏线索](../server/echoes/discovery.py)中自动选取最多四个来源，另可加入八个自选来源。主动探索全网新来源仍待开发。匹配过程不把画像、关键词、对谈、密钥或书房编号传给工具。工具只读公开内容，不登录、不下载整段音频，返回的候选不能改变权限。
+
+本地版由后端线程启动读取。邀请版由[定时工作流](../.github/workflows/bulletin.yml)启动[受限任务](../deploy/phase4/run_bulletins.py)，只运行内置订阅服务。该任务与网页进程分开，不调用付费模型，读者无需保持在线。两版均按书房与订阅版本校验任务，停跟或暂停后丢弃迟到的旧结果。
 
 | 来源 | 入口和范围 |
 | --- | --- |
@@ -21,13 +23,15 @@
 
 [平台适配](../server/echoes/channels.py)会去掉分享参数，直接读取官方公开页面。页面结构变化或来源受限时跳过，不经第三方转接，不获取账号关注列表。
 
-可选的 `ECHOES_FEED_MCP` 只接受本机操作者信任的兼容可执行文件绝对路径。该进程以本机用户权限运行，应使用可信程序。它需支持 [MCP 2025-11-25 stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)，只列出 `read_feed`，通过 `structuredContent.items` 返回包含 `url`、`title`、`publisher`、`byline`、`excerpt`、`date`、`kind` 的数组。日期采用 ISO 日期或含时区时间，类别限「文章」和「播客」。一次会话限 20 秒、1 MiB。其他外部应用和账号尚未接入。
+仅本地版允许通过 `ECHOES_FEED_MCP` 指定操作者信任的兼容可执行文件绝对路径。该进程以本机用户权限运行。服务需支持 [MCP 2025-11-25 stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)，只列出 `read_feed`，通过 `structuredContent.items` 返回包含 `url`、`title`、`publisher`、`byline`、`excerpt`、`date`、`kind` 的数组。日期采用 ISO 日期或含时区时间，类别限「文章」和「播客」。一次会话限 20 秒、1 MiB。其他外部应用和账号尚未接入。
 
 ## 产品接口
 
 **以下路由都不直接开放给模型。** 表中操作由应用处理。登录和邀请注册可匿名发起，其余 `/api/` 请求与初访页面由[服务端会话](../server/echoes/api.py)绑定书房。书房编号由服务端确定，删除、改偏好、分享邀请和保存思想须由读者操作。
 
-无特别标注的读取可以重查，写入先核对现状再决定是否重试。「外访」表示请求外部站点，「计费」表示可能消耗[服务额度](../server/echoes/provider.py)。未注明外访或计费的操作只使用本地数据。超时不证明操作失败，已预留的费用按[账本](../server/echoes/db.py)核对。
+无特别标注的读取可以重查，写入先核对现状再决定是否重试。「外访」表示请求外部站点，「计费」表示可能消耗模型或检索额度。[本地版](../server/echoes/provider.py)累计上限 ¥20，[邀请版](../deploy/phase3/cloud.py)所有读者另共用 ¥20 累计上限。超时不证明操作失败，已预留的费用按[账本](../server/echoes/db.py)核对。
+
+预读、订阅设置和翻开选读均在事务内[复核会话](../server/echoes/auth.py#L57)。邀请版核对会话摘要、有效期和服务端选定的书房编号。后台按已登记书房单独取材，不使用读者登录凭证。
 
 ### 身份与初访
 
@@ -47,7 +51,7 @@
 | --- | --- |
 | `GET /api/library` · `GET /api/study/topics` · `GET /api/budget` | 读书房索引、已读主题和本地额度记录。模型无权读取整库或改预算 |
 | `POST /api/issues` · `GET /api/issues/{issue}` | [手动编刊](../server/echoes/editorial.py)可外访、计费。按问题、起点、前问及品味复用刊号，凭刊号查进度与已核实来源 |
-| `POST /api/issues/{issue}/{operation}` · `POST /api/daily` | 暂停或恢复已有任务，恢复可计费。[当日推荐](../server/echoes/daily.py)按请求领取，重试可能再次外访、计费 |
+| `POST /api/issues/{issue}/{operation}` · `POST /api/daily` | 暂停或恢复已有任务，恢复可计费。旧版[按请求编刊](../server/echoes/daily.py)可能外访、计费。两版首页的每日选读均不调用此接口 |
 | `GET /api/bulletin/settings` · `PUT /api/bulletin/settings` | 读取自动跟踪名单、自选来源、关键词及停跟项。只按当前版本保存读者修改，自动名单由服务端计算。后台外访，首页只读已备好的封面 |
 | `POST /api/bulletin/{token}/open` | 核对当前推荐后，把该期写入往期。重复翻开返回同一刊号，失效后回漫游刷新 |
 | `PUT /api/issues/{issue}/shelf` · `DELETE /api/issues/{issue}/shelf` | 依刊号上架或取下。上架要求已有核实材料，重复上架不改时间 |
@@ -65,7 +69,7 @@
 | `POST /api/dialogue` | 本地对谈可流式回复，计费。应用保存完整回复与引用，可记录关联段落的提问。断线先查历史 |
 | `PUT /api/dialogue/{turn}/feedback` · `PUT /api/dialogue/{turn}/keep` | 更新联想反馈或主动收藏有依据的联想。已收藏时返回原手记编号 |
 | [预读](../server/echoes/preread.py) · `GET /api/pre-read` · `PUT /api/pre-read` | 读写平时的选法，修改或清除须匹配当前版本 |
-| `POST /api/pre-read` · `POST /api/pre-read/source` | 挑选可计费，登记请求编号，拒绝重复提交。回查核对同一请求、选法版本、在架来源、原文版本和段落，不写足迹 |
+| `POST /api/pre-read` · `POST /api/pre-read/source` | 点「挑一段」才触发预读，最多四次模型请求，登记请求编号后拒绝重复提交。邀请版按 `preread` 计费，每次输入上限 48 KiB，输出上限 180 tokens。回查核对同一请求、选法版本、在架来源、原文版本和段落，不计费、不写足迹 |
 | `POST /api/pre-read/feedback` · `PUT /api/pre-read/learning` | 每份有效选段回执只接受一次明确反馈。按版本暂停、恢复或遗忘所学。均不调用模型 |
 | `PUT /api/notes/{note}` · `DELETE /api/notes/{note}` · `PUT /api/thoughts/{key}` | 按编号保存、删除手记，或修订思想与个人补记 |
 | `GET /api/thoughts/{key}/trail` · `POST /api/thoughts/{key}/trail` | 读写续写记录。同一条目编号可重交相同内容，冲突时重新读取 |
@@ -81,4 +85,4 @@
 | [预览专用](../deploy/phase3/app.py) · `POST /api/dialogue/stream` · `GET /api/ai/usage` | 另行处理流式对谈，计费并保存完整轮次。用量接口读预览账本 |
 | `POST /api/roam/search` · `POST /api/roam/sample` | 检索或抓取固定样文可计费。邀请版可写入检索刊物，重试前先查往期 |
 
-部署时还受[基础版](../deploy/phase2/app.py)、[AI 版](../deploy/phase3/app.py)和[邀请版](../deploy/phase4/app.py)各自的路由清单限制。本地预读未向预览版开放。
+部署时还受[基础版](../deploy/phase2/app.py)、[AI 版](../deploy/phase3/app.py)和[邀请版](../deploy/phase4/app.py)各自的路由清单限制。预读、反馈学习与每日选读已在本地个人版和邀请版开放，旧基础版和单人 AI 预览版未开放。

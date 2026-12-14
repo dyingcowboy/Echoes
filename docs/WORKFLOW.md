@@ -46,6 +46,8 @@
 
 **开工前**
 
+在源码目录运行 `git fetch origin` 和 `bash scripts/check-integration.sh`。脚本只读本地 Git 记录，分别列出当前分支、本地主线、部署分支的提交差距，以及未按提交合入的工作树中有多少补丁已经存在。合并提交、同一功能经过改写的情况仍用 `git log` 与实际文件复核。脚本不会切换、删除或推送分支。
+
 先区分新任务、续做和只读工作。只读工作直接查阅相关版本。源码入口见[前端](../web/src/main.tsx)和[服务端](../server/echoes/api.py)。
 
 1. 用 `git rev-parse --show-toplevel`、`git worktree list`、`git status -sb -uall` 和 `git log -1 --oneline` 核对目录、分支、提交和未提交文件。续做时确认原工作树归属，在原目录继续，保留未提交进度。依赖其他未合入功能时，先明确依赖分支、提交和合入顺序。
@@ -69,6 +71,8 @@
 邀请版另按[第四阶段复测](../deploy/phase4/README.md#复测)做隔离验包、初访接续和云端检索回归。推送前核对远端分支的实际提交，若其他会话已更新，先检查差异并重新构建。推送后确认对应提交的 Vercel 部署状态，再区分部署成功和真实登录试用结果。
 
 **GitHub Actions 检查与自动发布**
+
+构建和核对邀请包后运行 `bash scripts/check-integration.sh "$stage"`，其中 `stage` 是本次验过的完整包目录。发布前可查看预期差异。发布后再次获取远端记录，命令应以 0 退出。文档变化或输出文件相同时工作流复用已有部署包，包提交说明中的源码号可能早于最新主线，按文件内容和对应发布回执判断。
 
 推送 `main` 后，两项检查通过就按[邀请版发布说明](../deploy/phase4/README.md#github-actions-发布)自动发布同一次检查的包。调整 CI 名称时同步更新发布触发器。只同步源码时先将仓库变量 `ECHOES_AUTO_PREVIEW` 设为 `false`。
 

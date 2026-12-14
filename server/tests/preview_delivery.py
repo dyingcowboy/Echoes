@@ -26,6 +26,8 @@ def exercise(root, package):
     git("remote", "add", "origin", str(root / "remote"))
     for folder in ("server/echoes", "deploy", "web/public"):
         shutil.copytree(SOURCE / folder, repo / folder, ignore=shutil.ignore_patterns("__pycache__"))
+    (repo / "scripts").mkdir()
+    shutil.copyfile(SOURCE / "scripts/check-integration.sh", repo / "scripts/check-integration.sh")
     for name in ("server/uv.lock", "server/pyproject.toml", "vercel.json"):
         shutil.copyfile(SOURCE / name, repo / name)
     stage = root / "package"
@@ -55,6 +57,16 @@ def exercise(root, package):
     run(main)
     first = tip()
     assert first != main and tip("refs/heads/main") == main
+    git("fetch", "origin")
+
+    def compare():
+        return subprocess.run(["bash", "scripts/check-integration.sh", str(stage)], cwd=repo, env=env,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+    assert compare().returncode == 0
+    (stage / "unexpected").touch()
+    assert compare().returncode == 1
+    (stage / "unexpected").unlink()
     run(first)
     assert tip() == first and not git("status", "--porcelain")
     run(main, error="Preview changed")
@@ -74,6 +86,9 @@ def exercise(root, package):
     (stage / "echoes/db.py").unlink()
     run(first, error="Missing files")
     shutil.copyfile(package / "echoes/db.py", stage / "echoes/db.py")
+    (stage / "echoes/preread.py").write_text("unexpected change")
+    run(first, error="Package differs")
+    shutil.copyfile(package / "echoes/preread.py", stage / "echoes/preread.py")
     (repo / "deploy/phase4/schema.sha256").write_text("unverified")
     run(first, error="Schema changed")
     (repo / "deploy/phase4/schema.sha256").write_bytes(schema)
