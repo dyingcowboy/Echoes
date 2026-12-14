@@ -13,8 +13,9 @@ const library={profile:{onboarding_complete:true,taste:'帕特森'},media:[],pla
   issues:[{id:'unread',title:'旧刊名',question:'旧问题',state:'ready'}]};
 let saved,exported,question;
 let dailyRequests=0, opens=0;
-let subscriptions={enabled:false,feeds:[],topics:[],version:0};
-library.bulletin=null;
+const automatic=[{name:'放映室',url:'https://film.example.org/feed'},{name:'剧场',url:'https://stage.example.org/feed'}];
+let subscriptions={enabled:true,feeds:[],topics:[],muted:[],version:0};
+library.bulletin={feature:null};
 const issues=[], searches=[];
 w.scrollTo=()=>{};
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
@@ -31,11 +32,14 @@ w.fetch=async (route,options)=>{
   else if(route==='/api/bulletin/settings'){
     if(options.method==='PUT'){
       assert.equal(item.version,subscriptions.version);
+      assert.deepEqual(Object.keys(item).sort(),['enabled','feeds','muted','topics','version']);
       subscriptions={...item,version:item.version+1};
       library.bulletin=item.enabled?{feature:{title:'一场长镜头',day:'2026-12-15',today:true,key:'morning',
         publisher:'放映室',intro:'从江面上的一条船说起。',count:2}}:null;
     }
-    data=subscriptions;
+    data={...subscriptions,
+      following:automatic.filter(s=>subscriptions.enabled&&!subscriptions.muted.includes(s.url)),
+      muted_names:Object.fromEntries(automatic.filter(s=>subscriptions.muted.includes(s.url)).map(s=>[s.url,s.name]))};
   }
   else if(route==='/api/bulletin/morning/open'&&options.method==='POST'){
     opens++; data={id:'morning'};
@@ -275,15 +279,73 @@ async function wait(test){
   w.location.hash='#/study/settings';
   await wait(()=>find('.subscriptions summary'));
   find('.subscriptions summary').click();
-  await wait(()=>find('.subscriptions textarea'));
-  const input=find('.subscriptions textarea');
-  Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype,'value').set.call(input,'https://example.org/feed');
-  input.dispatchEvent(new w.Event('input',{bubbles:true}));
-  typeText('.subscriptions input','长镜头、 电影');
+  await wait(()=>button('暂停每日选读'));
+  assert.equal(subscriptions.version,0);
+  assert.match(find('.subscriptions').textContent,/自动跟踪.*放映室.*剧场/);
+  const action=label=>find('.subscriptions button[aria-label="'+label+'"]');
+  action('停跟 放映室').click();
+  await wait(()=>action('恢复 放映室'));
+  assert.deepEqual(subscriptions.muted,[automatic[0].url]);
+  assert.ok(action('停跟 剧场'));
+  button('暂停每日选读').click();
+  await wait(()=>button('开启每日选读'));
+  assert.equal(subscriptions.enabled,false);
+  action('恢复 放映室').click();
+  await wait(()=>!action('恢复 放映室') && !button('开启每日选读').disabled);
+  assert.deepEqual(subscriptions.muted,[]);
+  assert.equal(subscriptions.enabled,false);
   button('开启每日选读').click();
-  await wait(()=>find('.subscriptions summary').textContent.includes('已开启'));
-  assert.deepEqual(subscriptions.feeds,['https://example.org/feed']);
+  await wait(()=>action('停跟 放映室'));
+  assert.equal(subscriptions.enabled,true);
+  assert.deepEqual(subscriptions.feeds,[]);
+  const address='.subscriptions input[type=url]',topics='.subscriptions input[name=topics]';
+  assert.equal(find('.chosen-sources').open,false);
+  assert.doesNotMatch(find('.subscriptions > summary').textContent,/RSS/);
+  find('.chosen-sources summary').click();
+  await wait(()=>button('RSS')?.getAttribute('aria-pressed')==='true');
+  const choose=async platform=>{
+    button(platform).click();
+    await wait(()=>button(platform).getAttribute('aria-pressed')==='true');
+  };
+  const add=async url=>{
+    typeText(address,url);
+    await wait(()=>!button('添加').disabled);
+    button('添加').click();
+  };
+  const rss='https://example.org/feed';
+  const jike='https://web.okjike.com/topic/56ab01234567897812345678';
+  const podcast='https://www.xiaoyuzhoufm.com/podcast/56ab01234567897812345678';
+  const version=subscriptions.version;
+  for(const [platform,url] of [['即刻',podcast],['小宇宙',rss],['即刻',jike.replace('.com','.com.invalid')]]){
+    await choose(platform);
+    await add(url);
+    await wait(()=>find('.chosen-sources [role=alert]')?.textContent.includes(platform));
+  }
+  assert.equal(subscriptions.version,version);
+  find('.subscription-topics summary').click();
+  typeText(topics,'长镜头、 电影');
+  for(const [platform,url] of [['RSS',rss],['即刻',jike],['小宇宙',podcast]]){
+    await choose(platform);
+    await add(url+(platform==='RSS'?'':'?tracking=ignore'));
+    await wait(()=>subscriptions.feeds.includes(url)&&find(address).value===''&&!find(address).disabled);
+    assert.deepEqual(subscriptions.topics,[]);
+  }
+  assert.deepEqual(subscriptions.feeds,[rss,jike,podcast]);
+  assert.match(find('.chosen-sources').textContent,/即刻圈子.*小宇宙播客/);
+  assert.equal(find('.chosen-sources a').href,jike);
+  assert.doesNotMatch(find('.study-settings').textContent,/书房仅自己可见/);
+  typeText(address,'https://example.org/private-draft');
+  button('保存关键词').click();
+  await wait(()=>subscriptions.topics.length>0 && !find(address).disabled);
   assert.deepEqual(subscriptions.topics,['长镜头','电影']);
+  assert.deepEqual(subscriptions.feeds,[rss,jike,podcast]);
+  for(const remaining of [[rss,jike],[rss]]){
+    const last=()=>Array.from(d.querySelectorAll('.chosen-sources button[aria-label^="移除 "]')).at(-1);
+    await wait(()=>!last().disabled);
+    last().click();
+    await wait(()=>d.querySelectorAll('.chosen-sources button[aria-label^="移除 "]').length===remaining.length);
+    assert.deepEqual(subscriptions.feeds,remaining);
+  }
   w.location.hash='#/roam';
   await wait(()=>find('.bulletin-cover'));
   assert.match(find('.daily-edition').textContent,/今日精选.*一场长镜头.*一条船/);
@@ -302,13 +364,15 @@ async function wait(test){
   w.location.hash='#/study/settings';
   await wait(()=>find('.subscriptions summary'));
   find('.subscriptions summary').click();
-  await wait(()=>find('.subscriptions textarea'));
-  const draft=find('.subscriptions textarea');
-  Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype,'value').set.call(draft,'unfinished');
-  draft.dispatchEvent(new w.Event('input',{bubbles:true}));
+  await wait(()=>button('暂停每日选读') && !button('暂停每日选读').disabled);
+  find('.chosen-sources summary').click();
+  find('.subscription-topics summary').click();
+  typeText(address,'unfinished');
+  typeText(topics,'没有保存的关键词');
   button('暂停每日选读').click();
   await wait(()=>!subscriptions.enabled);
   assert.deepEqual(subscriptions.feeds,['https://example.org/feed']);
+  assert.deepEqual(subscriptions.topics,['长镜头','电影']);
   w.location.hash='#/roam';
   await wait(()=>find('.daily-space'));
   assert.equal(find('.bulletin-cover'),null);

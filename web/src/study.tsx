@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {creditText} from './credit';
 import { api, go, sourceName, type Library, type Note, type Run, type Visit } from './data';
 import { TalkSources, type Conversation } from './talk';
-import { invitedPreview, isPreview, physicalEditions } from './preview';
+import { cloudTest, invitedPreview, isPreview, physicalEditions } from './preview';
 import { Invitations } from './login';
 import { newThoughtId, talkTurnLink, ThoughtTrail, type ThoughtEditor } from './thoughtTrail';
 import './study.css';
@@ -73,41 +73,129 @@ function Collection({ library, run, refresh }: Common) {
   </>;
 }
 
-type Subscription = {enabled:boolean;version:number;feeds:string[];topics:string[]};
+type Subscription = {enabled:boolean;version:number;feeds:string[];topics:string[];muted:string[];
+  following:{name:string;url:string}[];muted_names:Record<string,string>};
+type Changes = Partial<Pick<Subscription,'enabled'|'feeds'|'topics'|'muted'>>;
+const channels=['RSS','即刻','小宇宙'] as const;
+type Channel=typeof channels[number];
+const prompts={RSS:'公开 RSS / Atom 地址',即刻:'即刻圈子或个人主页链接',小宇宙:'小宇宙播客或单集链接'};
+const channelNames:Record<string,string>={
+  'web.okjike.com/topic':'即刻圈子','web.okjike.com/u':'即刻主页',
+  'm.okjike.com/topics':'即刻圈子','m.okjike.com/users':'即刻主页',
+  'www.xiaoyuzhoufm.com/podcast':'小宇宙播客','www.xiaoyuzhoufm.com/episode':'小宇宙单集',
+  'xiaoyuzhoufm.com/podcast':'小宇宙播客','xiaoyuzhoufm.com/episode':'小宇宙单集'
+};
+
+function SourceLabel({url}:{url:string}){
+  const address=url.replace(/^https:\/\//,'');
+  const name=channelNames[address.slice(0,address.lastIndexOf('/'))];
+  return name?<a href={url} target="_blank" rel="noreferrer" title={url}>{name} · {address.slice(-6)} ↗</a>
+    :<span>{address}</span>;
+}
+
+function publicChannel(channel:Channel,text:string) {
+  try{
+    const url=new URL(text);
+    if(url.protocol!=='https:'||url.username||url.password||url.port||/[\\\s]/.test(text))return '';
+    const host=url.hostname,path=url.pathname.replace(/\/$/,'');
+    if(channel==='RSS')return /(^|\.)(okjike|xiaoyuzhoufm)\.com$/.test(host)?'':text;
+    const matches=channelNames[host+path.slice(0,path.lastIndexOf('/'))]?.startsWith(channel);
+    // Sharing parameters are unnecessary for a public channel. The server validates its ID.
+    return matches?url.origin+path:'';
+  }catch{return '';}
+}
+
+function AddSource({feeds,pending,add}:{feeds:string[];pending:boolean;add:(url:string,clear:()=>void)=>void}){
+  const [channel,setChannel]=useState<Channel>('RSS');
+  const [address,setAddress]=useState(''),[error,setError]=useState('');
+  function clear(){setAddress('');setError('');}
+  return <form noValidate onSubmit={e=>{
+    e.preventDefault();
+    const url=publicChannel(channel,address.trim());
+    if(!url)setError('请粘贴'+prompts[channel]+'。');
+    else if(feeds.includes(url))setError('已添加这个来源。');
+    else add(url,clear);
+  }}>
+    <div className="source-types" role="group" aria-label="来源类型">
+      {channels.map(name=><button type="button" key={name} aria-pressed={channel===name} disabled={pending}
+        onClick={()=>{if(name!==channel){setChannel(name);clear();}}}>{name}</button>)}
+    </div>
+    <div className="subscription-line">
+      <input type="url" autoComplete="off" maxLength={2048} value={address} disabled={pending}
+        aria-label={prompts[channel]} placeholder={prompts[channel]} onChange={e=>{setAddress(e.target.value);setError('');}}/>
+      <button disabled={pending||!address.trim()}>添加</button>
+    </div>
+    {error&&<span role="alert">{error}</span>}
+  </form>;
+}
 
 function Subscriptions({run,refresh}:Pick<Common,'run'|'refresh'>) {
   const [current,setCurrent]=useState<Subscription|null>(null);
-  const [urls,setUrls]=useState(''),[keywords,setKeywords]=useState('');
+  const [keywords,setKeywords]=useState('');
   const [pending,setPending]=useState(false);
-  const [saved,setSaved]=useState(false);
-  function update(enabled?:boolean){
+  function update(changes?:Changes,done?:()=>void){
     if(pending)return;
     setPending(true);
     run(async()=>{
       try{
         const path='bulletin/settings';
-        const value=enabled===undefined ? await api<Subscription>(path) :
-          await api<Subscription>(path,'PUT',{
-            enabled,version:current!.version,
-            feeds:enabled?urls.split(/\s+/).filter(Boolean):current!.feeds,
-            topics:enabled?keywords.split(/[,，、\n]/).map(t=>t.trim()).filter(Boolean):current!.topics
-          });
-        setCurrent(value);setUrls(value.feeds.join('\n'));setKeywords(value.topics.join('、'));
-        setSaved(enabled!==undefined);
-        if(enabled!==undefined)await refresh();
+        // Only the submitted action joins the saved settings. Other edits stay on the device.
+        const value=changes && current ? await api<Subscription>(path,'PUT',{
+          version:current.version,enabled:current.enabled,feeds:current.feeds,
+          topics:current.topics,muted:current.muted,...changes
+        }) : await api<Subscription>(path);
+        setCurrent(value);
+        if(!changes || changes.topics || changes.enabled!==undefined)setKeywords(value.topics.join('、'));
+        done?.();
+        if(changes)await refresh();
       }finally{setPending(false);}
     });
   }
-  return <details className="subscriptions" onToggle={e=>{if(e.currentTarget.open)update();}}>
-    <summary>每日选读{current?.enabled?' · 已开启':''}</summary>
-    {current&&<form onSubmit={e=>{e.preventDefault();update(true);}} onChange={()=>setSaved(false)}>
-      <label>公开 RSS / Atom 地址<textarea rows={3} value={urls} required disabled={pending}
-        placeholder="每行一个，最多 8 个" onChange={e=>setUrls(e.target.value)}/></label>
-      <label>关注的关键词<input value={keywords} disabled={pending} placeholder="选填，用逗号分隔" onChange={e=>setKeywords(e.target.value)}/></label>
-      <div><button disabled={pending}>{current.enabled?'保存订阅':'开启每日选读'}</button>
-        {current.enabled&&<button type="button" disabled={pending} onClick={()=>update(false)}>暂停每日选读</button>}
-        {saved&&<span role="status">{current.enabled?'已保存':'已暂停'}</span>}</div>
-    </form>}
+  return <details className="subscriptions" onToggle={e=>{
+    if(e.target===e.currentTarget && e.currentTarget.open)update();
+  }}>
+    <summary>每日选读</summary>
+    {current&&<>
+      <div className="subscription-line">
+        <strong>{current.enabled?'自动跟踪':'已暂停'}</strong>
+        <button type="button" disabled={pending} onClick={()=>update({enabled:!current.enabled})}>
+          {current.enabled?'暂停每日选读':'开启每日选读'}
+        </button>
+      </div>
+      {current.following.map(({name,url})=><div className="subscription-line" key={url}>
+        <span>{name}</span>
+        <button type="button" aria-label={'停跟 '+name} disabled={pending}
+          onClick={()=>update({muted:[...current.muted,url]})}>停跟</button>
+      </div>)}
+      {current.muted.map(url=>{
+        const name=current.muted_names[url]||sourceName(url);
+        return <div className="subscription-line" key={url}>
+          <span className="muted">{name}</span>
+          <button type="button" aria-label={'恢复 '+name} disabled={pending}
+            onClick={()=>update({muted:current.muted.filter(item=>item!==url)})}>恢复</button>
+        </div>;
+      })}
+      <details className="chosen-sources">
+        <summary>自选来源{current.feeds.length>0 && ' · '+current.feeds.length+'/8'}</summary>
+        {current.feeds.map(url=><div className="subscription-line" key={url}>
+          <SourceLabel url={url}/>
+          <button type="button" aria-label={'移除 '+url} disabled={pending}
+            onClick={()=>update({feeds:current.feeds.filter(item=>item!==url)})}>移除</button>
+        </div>)}
+        {current.feeds.length<8 && <AddSource key={String(current.enabled)} feeds={current.feeds} pending={pending}
+          add={(url,clear)=>update({feeds:[...current.feeds,url]},clear)}/>}
+      </details>
+      <details className="subscription-topics">
+        <summary>关注的关键词</summary>
+        <form onSubmit={e=>{e.preventDefault();update({topics:keywords.split(/[,，、\n]/).map(t=>t.trim()).filter(Boolean)});}}>
+          <div className="subscription-line">
+            <input name="topics" aria-label="关注的关键词" value={keywords} disabled={pending}
+              placeholder="用逗号分隔" onChange={e=>setKeywords(e.target.value)}/>
+            <button disabled={pending||keywords===current.topics.join('、')}>保存关键词</button>
+          </div>
+        </form>
+      </details>
+    </>}
   </details>;
 }
 
@@ -122,7 +210,7 @@ function Settings({library,run,refresh}: Common) {
     </nav>
     {'bulletin' in library && <Subscriptions run={run} refresh={refresh}/>}
     <h2>账号与退出</h2>
-    <p>书房仅自己可见。</p>
+    {(isPreview || cloudTest) && <p>书房仅自己可见。</p>}
     {invitedPreview && 'can_invite' in library && library.can_invite === true && <Invitations/>}
     {!isPreview && <button onClick={()=>run(async()=>{
       await api('session','DELETE');window.dispatchEvent(new Event('echoes-sign-out'));

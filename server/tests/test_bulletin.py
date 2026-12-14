@@ -61,6 +61,58 @@ class Delivery(unittest.TestCase):
         return bulletin.save(self.request, bulletin.Settings(
             version=version, feeds=list(feeds), topics=list(topics), enabled=enabled))
 
+    def test_new_reader_gets_film_sources_and_an_issue_without_visiting_settings(self):
+        self.now += timedelta(minutes=1)
+        with self.transaction() as c:
+            c.execute("INSERT INTO profile(id,taste,onboarding_complete) VALUES(1,'电影 长镜头 私人暗号',true)")
+        film = "https://www.chinanews.com.cn/rss/culture.xml"
+        self.fetch.side_effect = lambda url: [story()] if url == film else []
+        bulletin.tick(self.fetch)
+        self.assertEqual(api.library()["bulletin"]["feature"]["title"], story()["title"])
+        state = bulletin.settings(self.request)
+        self.assertEqual(state["feeds"], [])
+        self.assertTrue(state["enabled"])
+        self.assertIn(film, [s["url"] for s in state["following"]])
+        self.assertLessEqual(self.fetch.call_count, 4)
+        self.assertNotIn("私人暗号", str(self.fetch.call_args_list))
+        self.fetch.reset_mock()
+        self.now += timedelta(days=1)
+        with self.transaction() as c:
+            c.execute("UPDATE profile SET taste='科技 人工智能'")
+        bulletin.tick(self.fetch)
+        calls = [call.args[0] for call in self.fetch.call_args_list]
+        self.assertNotIn(film, calls)
+        self.assertIn("https://www.ithome.com/rss/", calls)
+
+    def test_migration_respects_a_pause_and_restart_without_custom_feeds(self):
+        with self.transaction() as c:
+            c.execute("UPDATE subscriptions SET enabled=false")
+            bulletin.migrate(c)
+            c.execute("INSERT INTO profile(id,taste,onboarding_complete) VALUES(1,'电影',true)")
+        self.assertTrue(bulletin.settings(self.request)["enabled"])
+        self.configure(feeds=(), topics=(), enabled=False)
+        with self.transaction() as c:
+            bulletin.migrate(c)
+        self.now += timedelta(minutes=1)
+        bulletin.tick(self.fetch)
+        self.fetch.assert_not_called()
+        self.configure(version=1, feeds=(), topics=())
+        bulletin.tick(self.fetch)
+        self.assertTrue(self.fetch.called)
+
+    def test_optional_platform_links_are_canonical_before_storage_and_dispatch(self):
+        self.now += timedelta(minutes=1)
+        key = "1" * 24
+        jike = "https://web.okjike.com/topic/" + key
+        xyz = "https://www.xiaoyuzhoufm.com/podcast/" + key
+        state = self.configure(feeds=(jike + "?share=abc", xyz + "?src=secret", xyz))
+        self.assertEqual(state["feeds"], ["https://m.okjike.com/topics/" + key, xyz])
+        self.fetch.assert_not_called()
+        bulletin.tick(self.fetch)
+        self.assertEqual([call.args[0] for call in self.fetch.call_args_list], state["feeds"])
+        with self.assertRaises(db.Problem):
+            self.configure(version=1, feeds=("https://web.okjike.com/originalPost/" + key,))
+
     def test_offline_day_then_restart_refresh_and_double_open(self):
         self.now += timedelta(minutes=1)
         bulletin.tick(self.fetch)
@@ -91,6 +143,63 @@ class Delivery(unittest.TestCase):
         self.assertEqual(len(api.library()["issues"]), 1)
         self.assertEqual(api.library()["visits"], [])
         self.assertEqual(api.budget()["committed_upper_yuan"], 0)
+
+    def test_follow_new_publishers_without_transmitting_reading_urls_or_private_text(self):
+        self.now += timedelta(minutes=1)
+        with self.transaction() as c:
+            for link, coverage, marked in [
+                ("private.example.org/pasted", "supplied", True),
+                ("journal.example.org/cinema?signature=never", "full", False),
+                ("journal.example.org/letters", "full", False),
+                ("mag.example.org/secretpath", "full", True),
+                ("just-once.example.org/news", "full", False),
+            ]:
+                revision = db.store_article(c, "https://" + link, "电影访谈", ["私人原话"], coverage)
+                pid = db.stable_id(revision, 0)
+                db.visit(c, pid)
+                if marked:
+                    db.mark(c, pid, True)
+        self.fetch.side_effect = lambda url: [story()] if url == "https://mag.example.org/" else []
+        bulletin.tick(self.fetch)
+        urls = [call.args[0] for call in self.fetch.call_args_list]
+        self.assertIn("https://journal.example.org/", urls)
+        self.assertIn("https://mag.example.org/", urls)
+        self.assertNotRegex(str(urls), "private.example|secretpath|signature|just-once|私人原话")
+        self.assertEqual(api.library()["bulletin"]["feature"]["title"], story()["title"])
+
+    def test_stopping_an_automatic_source_is_sticky_and_never_restarts_on_its_own(self):
+        self.now += timedelta(minutes=1)
+        with self.transaction() as c:
+            c.execute("INSERT INTO profile(id,taste,onboarding_complete) VALUES(1,'游戏 电影',true)")
+        source = "https://www.gcores.com/rss"
+        state = bulletin.save(self.request, bulletin.Settings(
+            version=0, enabled=True, feeds=[], topics=[], muted=[source]))
+        self.assertNotIn(source, [item["url"] for item in state["following"]])
+        self.assertEqual(state["muted_names"][source], "机核")
+        self.fetch.return_value = []
+        bulletin.tick(self.fetch)
+        self.now += timedelta(days=1)
+        bulletin.tick(self.fetch)
+        self.assertNotIn(source, [call.args[0] for call in self.fetch.call_args_list])
+        self.assertTrue(self.fetch.called)
+        bulletin.save(self.request, bulletin.Settings(version=1, enabled=True, feeds=[], topics=[], muted=[]))
+        bulletin.tick(self.fetch)
+        self.assertIn(source, [call.args[0] for call in self.fetch.call_args_list])
+
+    def test_withdrawing_a_mark_during_discovery_suppresses_late_edition(self):
+        self.now += timedelta(minutes=1)
+        with self.transaction() as c:
+            revision = db.store_article(c,"https://mag.example.org/essay","访谈",["原文"],"full")
+            pid = db.stable_id(revision, 0)
+            db.mark(c, pid, True)
+        def withdraw(url):
+            with self.transaction() as c:
+                db.mark(c, pid, False)
+            return [story()]
+        self.fetch.side_effect = withdraw
+        bulletin.tick(self.fetch)
+        self.fetch.assert_called_once_with("https://mag.example.org/")
+        self.assertIsNone(api.library()["bulletin"]["feature"])
 
     def test_unchanged_settings_keep_cover_and_changed_filters_replace_only_unopened_issue(self):
         self.now += timedelta(minutes=1)
@@ -177,6 +286,34 @@ class Delivery(unittest.TestCase):
         self.assertEqual(api.library()["bulletin"]["feature"]["title"], "长镜头与 Cinema")
         self.assertEqual([call.args for call in self.fetch.call_args_list],
                          [("https://another.example.org/news",), (FEED,)])
+
+    def test_a_busy_feed_cannot_crowd_out_a_relevant_podcast(self):
+        self.now += timedelta(minutes=1)
+        with self.transaction() as c:
+            c.execute("INSERT INTO profile(id,taste,onboarding_complete) VALUES(1,'文学 小说',true)")
+        def updates(url):
+            if "typlog.io" in url:
+                return [story("小说的声音", "pod", kind="播客", publisher="书店", date="2026-12-13")]
+            return [story(f"文学对话 {i}", str(i)) for i in range(5)]
+        bulletin.tick(updates)
+        key = api.library()["bulletin"]["feature"]["key"]
+        issue = api.get_issue(bulletin.open_issue(self.request, key)["id"])
+        self.assertEqual([s["title"] for s in issue["sources"]], ["文学对话 0","小说的声音","文学对话 1"])
+
+    def test_title_beats_incidental_mentions_and_promotions_are_omitted(self):
+        self.now += timedelta(minutes=1)
+        with self.transaction() as c:
+            c.execute("INSERT INTO profile(id,taste,onboarding_complete) VALUES(1,'电影、读书',true)")
+        self.fetch.return_value = [
+            story("电影节抵扣券免费送", "promo", publisher="促销页"),
+            story("街头新店", "shop", excerpt="和电影海报一起展出。"),
+            story("电影声音的诞生", "cinema", date="2026-12-13"),
+            story("写作的日常", "read", publisher="图布读书", kind="播客")]
+        bulletin.tick(self.fetch)
+        cover = api.library()["bulletin"]["feature"]
+        self.assertEqual(cover["title"], "电影声音的诞生")
+        issue = api.get_issue(bulletin.open_issue(self.request, cover["key"])["id"])
+        self.assertEqual([s["title"] for s in issue["sources"]], ["电影声音的诞生", "写作的日常"])
 
     def test_disconnect_during_read_rejects_late_material_and_further_calls(self):
         self.now += timedelta(minutes=1)

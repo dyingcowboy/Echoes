@@ -11,7 +11,15 @@
 
 ## 外部只读工具
 
-本地[每日选读](../server/echoes/bulletin.py)独立调用 [MCP 客户端](../server/echoes/mcp_client.py)。仅允许 `read_feed({url})`，每次传一条读者启用的公开 HTTPS 订阅地址。内置[订阅服务](../server/echoes/feed_server.py)读取 RSS 或 Atom，仅允许同域 HTTPS 跳转。返回的订阅摘要、节目简介及链接只作候选。读者资料、关键词、对谈、密钥和书房编号都不发给该工具。
+本地[每日选读](../server/echoes/bulletin.py)调用 [MCP 客户端](../server/echoes/mcp_client.py)。仅允许 `read_feed({url})`。每次只传一个从[当前跟踪名单](../server/echoes/discovery.py)或读者自选来源取得的公开 HTTPS 地址。兴趣匹配在本地完成，工具得不到读者画像、关键词、对谈、密钥和书房编号。只读公开内容，不登录、不下载整段音频。结果只作候选，无法改变工具权限。
+
+| 来源 | 入口和范围 |
+| --- | --- |
+| RSS / Atom | 直接读公开 XML。接收站点首页时，[内置服务](../server/echoes/feed_server.py)按 [HTML 订阅发现规则](https://html.spec.whatwg.org/multipage/links.html#rel-alternate)选取页面头部声明的同源 HTTPS 订阅。最多再取一次，主页和订阅合计 1 MiB |
+| [即刻](https://m.okjike.com/topics/553870e8e4b0cafb0a1bef68) | 支持公开圈子、个人主页。核对归属、可见性和日期。单条动态链接不能用来代替主页 |
+| [小宇宙](https://www.xiaoyuzhoufm.com/podcast/6013f9f58e2f7ee375cf4216) | 支持播客、单集链接。单集先定位所属播客。仅保留公开免费节目的标题、简介、日期和原站入口 |
+
+[平台适配](../server/echoes/channels.py)会去掉分享参数，直接读取官方公开页面。页面结构变化或来源受限时跳过，不经第三方转接，不获取账号关注列表。
 
 可选的 `ECHOES_FEED_MCP` 只接受本机操作者信任的兼容可执行文件绝对路径。该进程以本机用户权限运行，应使用可信程序。它需支持 [MCP 2025-11-25 stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)，只列出 `read_feed`，通过 `structuredContent.items` 返回包含 `url`、`title`、`publisher`、`byline`、`excerpt`、`date`、`kind` 的数组。日期采用 ISO 日期或含时区时间，类别限「文章」和「播客」。一次会话限 20 秒、1 MiB。其他外部应用和账号尚未接入。
 
@@ -40,7 +48,7 @@
 | `GET /api/library` · `GET /api/study/topics` · `GET /api/budget` | 读书房索引、已读主题和本地额度记录。模型无权读取整库或改预算 |
 | `POST /api/issues` · `GET /api/issues/{issue}` | [手动编刊](../server/echoes/editorial.py)可外访、计费。按问题、起点、前问及品味复用刊号，凭刊号查进度与已核实来源 |
 | `POST /api/issues/{issue}/{operation}` · `POST /api/daily` | 暂停或恢复已有任务，恢复可计费。[当日推荐](../server/echoes/daily.py)按请求领取，重试可能再次外访、计费 |
-| `GET /api/bulletin/settings` · `PUT /api/bulletin/settings` | 本地订阅设置，按版本更新。开启后由后台外访。首页只从书房索引读已备好的封面，不调用旧的推荐接口 |
+| `GET /api/bulletin/settings` · `PUT /api/bulletin/settings` | 读取自动跟踪名单、自选来源、关键词及停跟项。只按当前版本保存读者修改，自动名单由服务端计算。后台外访，首页只读已备好的封面 |
 | `POST /api/bulletin/{token}/open` | 核对当前推荐后，把该期写入往期。重复翻开返回同一刊号，失效后回漫游刷新 |
 | `PUT /api/issues/{issue}/shelf` · `DELETE /api/issues/{issue}/shelf` | 依刊号上架或取下。上架要求已有核实材料，重复上架不改时间 |
 | `POST /api/import` · `POST /api/import/text` · `GET /api/articles/{revision}` | 链接导入会外访，补取预览可计费。粘贴导入保留私人来源标识。按版本回查原段和可读范围 |

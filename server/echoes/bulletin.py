@@ -12,7 +12,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from . import auth, db, editorial, mcp_client, source_checks
+from . import auth, channels, db, discovery, editorial, mcp_client, source_checks
 
 router = APIRouter(prefix="/api/bulletin")
 SHANGHAI = timezone(timedelta(hours=8))
@@ -27,7 +27,10 @@ def migrate(c):
     c.execute("""CREATE TABLE IF NOT EXISTS subscriptions (
         id integer PRIMARY KEY CHECK(id=1), version integer NOT NULL, enabled boolean NOT NULL,
         feeds text[] NOT NULL, topics text[] NOT NULL, last_check text)""")
-    c.execute("INSERT INTO subscriptions VALUES(1,0,false,'{}','{}',NULL) ON CONFLICT DO NOTHING")
+    c.execute("ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS muted text[] NOT NULL DEFAULT '{}'")
+    # A positive version records a reader decision, including an explicit pause.
+    c.execute("""INSERT INTO subscriptions(id,version,enabled,feeds,topics) VALUES(1,0,true,'{}','{}')
+        ON CONFLICT(id) DO UPDATE SET enabled=true WHERE subscriptions.version=0 AND NOT subscriptions.enabled""")
     c.execute("""CREATE TABLE IF NOT EXISTS bulletins (
         day date PRIMARY KEY, version integer NOT NULL, token text UNIQUE NOT NULL,
         sources jsonb NOT NULL, issue text UNIQUE REFERENCES editions(id))""")
@@ -39,13 +42,20 @@ class Settings(BaseModel):
     enabled: bool
     feeds: list[str] = Field(max_length=8)
     topics: list[str] = Field(max_length=12)
+    muted: list[str] | None = Field(default=None, max_length=100)
+
+
+def _settings(c):
+    cfg = db.one(c, "SELECT version,enabled,feeds,topics,muted FROM subscriptions")
+    return {**cfg, "following": discovery.following(c, cfg),
+            "muted_names": {url: discovery.source_name(url) for url in cfg["muted"]}}
 
 
 @router.get("/settings")
 def settings(request: Request):
     with db.transaction() as c:
         auth.require_local(c, request)
-        return db.one(c, "SELECT version,enabled,feeds,topics FROM subscriptions")
+        return _settings(c)
 
 
 def _url(value):
@@ -59,28 +69,30 @@ def _url(value):
 
 @router.put("/settings")
 def save(request: Request, body: Settings):
-    feeds = list(dict.fromkeys(_url(url.strip()) for url in body.feeds))
+    feeds = list(dict.fromkeys(channels.canonical(_url(url.strip())) for url in body.feeds))
     topics = list(dict.fromkeys(t.strip() for t in body.topics if t.strip()))
-    if body.enabled and not feeds:
-        raise db.Problem("请添加订阅地址。", 422)
     if any(len(t) > 40 or "\x00" in t for t in topics):
         raise db.Problem("每个关键词限 40 字。", 422)
     with db.transaction() as c:
         auth.require_local(c, request)
-        current = db.one(c, "SELECT version,enabled,feeds,topics FROM subscriptions FOR UPDATE")
+        current = db.one(c, "SELECT * FROM subscriptions FOR UPDATE")
         if current["version"] != body.version:
             raise db.Problem("订阅已更新，请重新打开设置。", 409)
-        if (current["enabled"], current["feeds"], current["topics"]) == (body.enabled, feeds, topics):
-            return current
+        muted = current["muted"] if body.muted is None else list(dict.fromkeys(
+            channels.canonical(_url(url.strip())) for url in body.muted))
+        muted = [url for url in muted if url not in feeds]
+        if (current["enabled"], current["feeds"], current["topics"], current["muted"]) == (
+                body.enabled, feeds, topics, muted):
+            return _settings(c)
         c.execute("DELETE FROM bulletins WHERE issue IS NULL")
-        result = c.execute("""UPDATE subscriptions SET version=version+1,enabled=%s,feeds=%s,topics=%s,
-            last_check=NULL WHERE id=1 RETURNING version,enabled,feeds,topics""",
-            (body.enabled, feeds, topics)).fetchone()
+        c.execute("""UPDATE subscriptions SET version=version+1,enabled=%s,feeds=%s,topics=%s,
+            muted=%s,last_check=NULL WHERE id=1""", (body.enabled, feeds, topics, muted))
     # Receipt processing locks the task before checking the grant. Release the grant first.
     with db.transaction() as c:
         c.execute("""UPDATE source_checks SET evidence=NULL WHERE room=0 AND source LIKE 'feed:%%'
             AND version=%s AND evidence IS NOT NULL""", (str(body.version),))
-    return result
+        auth.require_local(c, request)
+        return _settings(c)
 
 
 def _current(c):
@@ -170,34 +182,58 @@ def _select(c, cfg, now, candidates):
     words = set(re.findall(r"[a-z0-9]{2,}", context.casefold()))
     hints = set(re.findall(r"(?=([一-鿿]{3}))", context))
     hints.update(t for t in re.findall(r"[一-鿿]+", context) if len(t) == 2)
+    if "电影" in context:
+        hints.update(("电影", "影展", "影评", "纪录片", "导演", "影片", "长镜头"))
+    if "读书" in context or "阅读" in context:
+        hints.update(("读书", "新书", "书评", "作家", "图书", "小说"))
+
+    def matches_in(text):
+        return sum(word in text for word in hints) + len(words.intersection(re.findall(r"[a-z0-9]+", text.casefold())))
+
     ranked = []
     for item in candidates:
         published = _published(item["date"])
         if not published or not now - timedelta(days=7) <= published <= now:
             continue
+        if re.search(r"抵扣券|优惠券|免费送|限时特惠|领券|抽奖送|满[0-9]+减[0-9]+", item["title"]):
+            continue
         text = " ".join(item[k] for k in ("title", "excerpt", "byline")).casefold()
         matches = [t for t in cfg["topics"] if t.casefold() in text]
         if cfg["topics"] and not matches:
             continue
-        affinity = sum(word in text for word in hints) + len(words.intersection(re.findall(r"[a-z0-9]+", text)))
+        title_matches = matches_in(item["title"])
+        if title_matches:
+            affinity = 2 + min(title_matches, 3)
+        elif matches_in(item["publisher"]):
+            affinity = 2
+        else:
+            affinity = min(matches_in(text), 1)
         item["reason"] = " · ".join(matches[:3])
-        ranked.append(((len(matches), min(affinity, 3), published), item))
-    picks = []
-    matched = False
-    for (_, affinity, _), item in sorted(ranked, key=lambda pair: pair[0], reverse=True):
-        if not affinity and matched and not cfg["topics"]:
+        ranked.append(((len(matches), affinity, published), item))
+    picks, overflow = [], []
+    publishers = set()
+    minimum = 0
+    for (_, affinity, published), item in sorted(ranked, key=lambda pair: pair[0], reverse=True):
+        if affinity < minimum:
             break
         title = editorial.title_key(item["title"])
         if not title or title in titles or item["url"] in links:
             continue
-        matched = affinity > 0
-        item["date"] = _published(item["date"]).astimezone(SHANGHAI).date().isoformat()
-        picks.append(item)
+        # Once a title or publication matches, a passing mention is not enough to fill a slot.
+        if not cfg["topics"]:
+            minimum = min(affinity, 2)
+        item["date"] = published.astimezone(SHANGHAI).date().isoformat()
+        publisher = item["publisher"].casefold()
+        if publisher in publishers:
+            overflow.append(item)
+        else:
+            picks.append(item)
+            publishers.add(publisher)
         titles.add(title)
         links.add(item["url"])
         if len(picks) == 3:
             break
-    return picks
+    return (picks + overflow)[:3]
 
 
 def tick(fetch, stopping=None):
@@ -213,11 +249,15 @@ def tick(fetch, stopping=None):
             return
         if c.execute("SELECT 1 FROM bulletins WHERE day=%s", (day,)).fetchone():
             return
+        automatic = discovery.following(c, cfg)
+        addresses = [*cfg["feeds"], *(entry["url"] for entry in automatic)]
+        if not addresses:
+            return
         c.execute("""UPDATE source_checks SET evidence=NULL WHERE room=0 AND source LIKE 'feed:%%'
             AND day<%s AND evidence IS NOT NULL""", (day,))
 
     version = str(cfg["version"])
-    feeds = {"feed:" + db.stable_id(slot, url): url for url in cfg["feeds"]}
+    feeds = {"feed:" + db.stable_id(slot, url): url for url in addresses}
 
     def valid(c, room, date, source):
         if room == 0 and date == clock().astimezone(SHANGHAI).date() and source in feeds:
@@ -230,7 +270,12 @@ def tick(fetch, stopping=None):
 
     def submit(action):
         try:
-            items = list(_sources(fetch(feeds[action.source])))
+            address = feeds[action.source]
+            if address not in cfg["feeds"]:
+                with db.transaction() as c:
+                    if not valid(c, 0, day, action.source) or discovery.following(c, cfg) != automatic:
+                        raise db.Problem("跟踪来源已变化。", 409)
+            items = list(_sources(fetch(address)))
         except (db.Problem, OSError):
             items = []
         checks.receive(action.key, 0, json.dumps(items) if items else None)
@@ -257,6 +302,9 @@ def tick(fetch, stopping=None):
             candidates.extend(json.loads(evidence))
     with db.transaction() as c:
         if stopping and stopping.is_set():
+            return
+        if automatic and discovery.following(c, cfg) != automatic:
+            c.execute("UPDATE source_checks SET evidence=NULL WHERE id=ANY(%s) AND state='done'", (tasks,))
             return
         if day != clock().astimezone(SHANGHAI).date() or not c.execute(
                 """UPDATE subscriptions SET last_check=%s WHERE enabled AND version=%s
