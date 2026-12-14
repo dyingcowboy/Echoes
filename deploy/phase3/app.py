@@ -135,28 +135,48 @@ def chat(body: StreamChat):
 class Search(BaseModel):
     query: str = Field(min_length=2, max_length=120)
     edition: bool = False
+    featured: bool = False
 
 
-def search_edition(query, rows):
-    """Keep search extracts distinct from verified original passages."""
-    issue = uuid4().hex
+# A public-domain issue, stored only when opened in an invited reader's room.
+NIGHT_VOYAGE = [
+    ("峨眉山月歌", "峨眉山月歌", "李白", "峨眉山月半轮秋，影入平羌江水流。", "夜发清溪向三峡，思君不见下渝州。",
+     "先跟着地名读一遍。清溪、三峡、渝州，一句比一句走得远，只有水里的半轮月亮始终跟着船。"),
+    ("楓橋夜泊", "枫桥夜泊", "张继", "月落乌啼霜满天，江枫渔火对愁眠。", "姑苏城外寒山寺，夜半钟声到客船。",
+     "船停了，月也落了。读到结尾，留心那个「到」字。还在赶路的，只剩一阵钟声。"),
+    ("泊船瓜洲", "泊船瓜洲", "王安石", "京口瓜洲一水间，钟山只隔数重山。", "春风自绿江南岸，明月何时照我还。",
+     "「一水」「只隔」，归途听来近在咫尺。可最后一句问起归期，眼前这段水路忽然变长了。"),
+]
+
+
+def search_edition(query, rows, featured=False):
+    """Keep search extracts distinct from the complete poems in the featured issue."""
+    issue = db.stable_id("night-voyage-v1")[:32] if featured else uuid4().hex
     title = query if len(query) <= 18 else query[:17] + "…"
-    intro = f"从「{query}」出发，选取了 {len(rows)} 份公开资料。检索节选仅供选读，完整内容请以原刊为准。"
+    if featured:
+        query = "同一轮月，怎么照见三条不同的船？"
+        intro = "AI 编选 · 从李白的江水，到张继的钟声，再到王安石的归期。三首诗依维基文库所录版本转为简体。"
+    else:
+        intro = f"从「{query}」出发，选取了 {len(rows)} 份公开资料。检索节选仅供选读，完整内容请以原刊为准。"
     with db.transaction() as c:
-        c.execute("""INSERT INTO editions(id,question,title,introduction,created_at)
-                     VALUES(%s,%s,%s,%s,%s)""", (issue, query, title, intro, db.now()))
+        inserted = c.execute("""INSERT INTO editions(id,question,title,introduction,created_at)
+                     VALUES(%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING RETURNING id""",
+                     (issue, query, title, intro, db.now())).fetchone()
+        if not inserted:
+            return {"id": issue}
         c.execute("""INSERT INTO jobs(id,state,run,taste,error)
                      VALUES(%s,'ready',%s,'','')""", (issue, uuid4().hex))
         for n, row in enumerate(rows):
             paragraph = None
             if row["excerpt"]:
-                rev = db.store_article(c, row["url"], row["title"], [row["excerpt"]], "search", row)
+                text = row["lines"] if featured else [row["excerpt"]]
+                rev = db.store_article(c, row["url"], row["title"], text, "full" if featured else "search", row)
                 paragraph = db.stable_id(rev, 0)
             c.execute("""INSERT INTO edition_sources(edition_id,ordinal,url,title,excerpt,reason,
                          publisher,source_date,kind,paragraph_id,byline)
-                         VALUES(%s,%s,%s,%s,%s,'',%s,%s,'检索节选',%s,%s)""",
-                      (issue, n, row["url"], row["title"], row["excerpt"], row["publisher"],
-                       row["date"], paragraph, row["byline"]))
+                         VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                      (issue, n, row["url"], row["title"], row["excerpt"], row["reason"] if featured else "",
+                       row["publisher"], row["date"], "古诗" if featured else "检索节选", paragraph, row["byline"]))
     return {"id": issue}
 
 
@@ -167,6 +187,13 @@ def search(body: Search):
         raise db.Problem("请写下想查的主题。")
     step = {"query": query, "sites": [], "medium": "text", "primary": True}
     step["search_edition"] = body.edition and db.invited() and db.reading_tables_enabled()
+    if body.featured:
+        if not step["search_edition"] or query != "夜航三帖":
+            raise db.Problem("这期推荐暂不可用。", 404)
+        rows = [dict(url="https://zh.wikisource.org/wiki/" + slug, title=title, byline=author,
+                     publisher="维基文库", date="", excerpt=first, lines=[first, last], reason=reason)
+                for slug, title, author, first, last, reason in NIGHT_VOYAGE]
+        return search_edition(query, rows, featured=True)
     rows = editorial.search_candidates(step, ai, set())
     if step["search_edition"] and rows:
         return search_edition(query, rows)

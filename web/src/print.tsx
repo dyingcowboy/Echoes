@@ -21,7 +21,22 @@ export function Glyph({name}:{name:keyof typeof paths}) {
 
 const tabs = [['roam','漫游'],['talk','对谈'],['study','书房']] as const;
 
-export function Masthead({active,navigate}:{active:string;navigate:boolean}) {
+function VisitRoom() {
+  const [notice, setNotice] = React.useState(false);
+  React.useEffect(()=>{
+    if(!notice)return;
+    const timer=window.setTimeout(()=>setNotice(false),2400);
+    return ()=>window.clearTimeout(timer);
+  },[notice]);
+  return <div className="visit-room">
+    <button type="button" aria-label="逛逛别人的书房" onClick={()=>setNotice(true)}>
+      逛逛<span>别人的书房</span>
+    </button>
+    <span role="status">{notice?'敬请期待':''}</span>
+  </div>;
+}
+
+export function Masthead({active,navigate,visiting}:{active:string;navigate:boolean;visiting?:boolean}) {
   return <header className="masthead">
     {navigate ? <a className="cat-link" href="#/talk" aria-label="找尤利西斯"><img src="/ulysses.png" alt=""/></a>
       : <img className="cat-stamp" src="/ulysses.png" alt=""/>}
@@ -31,6 +46,7 @@ export function Masthead({active,navigate}:{active:string;navigate:boolean}) {
         {tabs.map(([route,label]) => <a href={'#/' + route} aria-current={active === route ? 'page' : undefined}
           key={route}><Glyph name={route}/>{label}</a>)}
       </nav>
+      {visiting && <VisitRoom/>}
       <a href="#/study/settings" className="settings-link" aria-label="设置" title="设置"><Glyph name="settings"/></a>
     </>}
   </header>;

@@ -7,8 +7,38 @@
   font-display:swap;
 }
 main.page:has(.roam-page) {margin-top:16px}
-.roam-invited {max-width:640px;margin-inline:auto;padding-top:clamp(20px,13svh,152px)}
-.roam-cat {display:block;width:clamp(152px,43vw,230px);aspect-ratio:2;margin:0 auto 22px}
+.visit-room {margin-left:auto;position:relative;font:600 15px/1.4 var(--serif)}
+.visit-room+.settings-link {margin-left:0}
+.visit-room [role=status]:not(:empty) {position:absolute;right:0;top:100%;white-space:nowrap;z-index:3;
+  color:var(--paper);background:var(--ink);padding:9px 18px;font-weight:400}
+@media(max-width:559px) {
+  .visit-room button span {display:none}
+  .masthead:has(.visit-room) {gap:0}
+}
+@media(max-width:369px) {
+  .masthead:has(.visit-room) .brand {left:44%}
+}
+.roam-invited {max-width:760px;margin-inline:auto;padding-top:clamp(8px,4svh,58px)}
+.roam-invited .cloud-search {max-width:640px;margin:auto}
+.roam-pick {margin-top:clamp(28px,6svh,62px);font-family:var(--serif)}
+.roam-pick header {display:flex;align-items:baseline;justify-content:space-between;
+  border-top:1px solid var(--ink);padding:10px 0;font-size:15px;letter-spacing:.06em}
+.roam-pick header i {font:italic 17px var(--latin);color:var(--rust)}
+.roam-pick button {display:grid;width:100%;grid-template-columns:minmax(0,1fr) 41%;align-items:center;
+  background:var(--cloth);color:var(--foil);padding:0;border:none;border-radius:0;text-align:left}
+.roam-pick .pick-letter {padding:clamp(14px,4vw,38px);display:flex;flex-direction:column;align-self:stretch;
+  justify-content:center;gap:clamp(9px,2vw,18px)}
+.pick-letter small {color:inherit;font:500 clamp(12px,2vw,16px)/1.4 var(--serif)}
+.pick-letter strong {font:600 clamp(23px,6.3vw,46px)/1.21 var(--serif);text-wrap:balance}
+.pick-letter>span {font-size:clamp(14px,2.8vw,20px);text-wrap:pretty;
+  display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+.pick-letter b {display:flex;align-items:center;gap:6px;font-size:clamp(14px,2vw,17px);padding-top:5px}
+.pick-letter .glyph {width:19px}
+.roam-pick button:is(:hover,:focus-visible) b {text-decoration:underline;text-underline-offset:.3em}
+@media(max-width:480px) {
+  .roam-pick button {grid-template-columns:minmax(0,1fr) 43%;padding-right:10px}
+  .pick-letter>span {font-size:13px;line-height:1.55}
+}
 .roam-invited .roam-motto {font-size:clamp(26px,7.4vw,36px);margin-bottom:6px}
 .roam-slogan {margin:0 auto 26px;text-align:center;color:#716f6a;font:15px/1.6 var(--serif);letter-spacing:.035em}
 .roam-invited .cloud-search {border:1px solid #b5ada0;border-radius:10px;padding:5px;background:#fffdf8}
@@ -18,7 +48,6 @@ main.page:has(.roam-page) {margin-top:16px}
 .roam-invited .cloud-search button:disabled {background:#eeeae2;color:#746e62;opacity:1}
 @media(max-height:540px) {
   .roam-invited {padding-top:0}
-  .roam-cat {display:none}
   .roam-slogan {margin-bottom:12px}
 }
 .roam-motto {display:block;width:fit-content;margin:0 auto 12px;cursor:text;text-align:center;
