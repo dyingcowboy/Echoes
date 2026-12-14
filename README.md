@@ -35,6 +35,6 @@
 
 - 推送源码分支或向 `main` 提 PR 后，查看 [Echoes CI](https://github.com/dyingcowboy/Echoes/actions/workflows/ci.yml) 的本地版和邀请版两项检查。先在功能分支跑绿，再将同一提交合入主线。
 - 更新邀请版时，等 `main` 的 CI 通过，在 [Publish invited Preview](https://github.com/dyingcowboy/Echoes/actions/workflows/preview.yml) 选 `main`，点 **Run workflow**。也可执行 `gh workflow run preview.yml --ref main`。选中 `dry_run` 可先查看差异。
-- 工作流使用这个提交已经测过的包。[发布、数据库变更和回退](deploy/phase4/README.md#github-actions-发布) · [打开固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/)。
+- 工作流使用这个提交已经测过的包。[发布、数据库变更和回退](deploy/phase4/README.md#github-actions-发布) · [打开固定入口](https://echoesroom.vercel.app/)。
 
 [开发和验收](docs/WORKFLOW.md#并行开发与集成) · [工程案例](docs/AI_NATIVE_ENGINEERING.md) · [部署与回退](deploy/README.md#git-分支预览)

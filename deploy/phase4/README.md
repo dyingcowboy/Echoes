@@ -1,6 +1,6 @@
 # 邀请制书房、立体刊物与初访
 
-2026-12-14 · 0.116.0 · [固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/) · [本次不可变地址](https://echoes-oyww2fvmc-echoes23.vercel.app/) · [部署包 de65c84](https://github.com/dyingcowboy/Echoes/commit/de65c8425472c93387c4e064442ca56f67a85e3d) · [部署详情](https://vercel.com/echoes23/echoes/8mm6N4uHMiGQjdKeuVTMz9gXCEG7)
+2026-12-14 · 0.116.0 · [固定入口](https://echoesroom.vercel.app/) · [书房](https://echoesroom.vercel.app/#/study) · [原分支网址](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/)。两个域名跟随同一预览分支更新，切换域名需重新登录。
 
 ## 0.116 邀请版变更
 
@@ -12,7 +12,7 @@
 
 1. 先通过 Vercel 访问保护。书房主人在「右上角设置 → 邀请新读者」生成一次性邀请码。请单独保管，只交给已有访问权限的受邀人。邀请码仅在生成时显示，24 小时后失效。
 2. 受邀人在相同网址的登录页点「有邀请码？注册书房」。已登录的人可从「右上角设置 → 账号与退出」退出，或使用独立浏览器会话。注册成功自动登录，打开「初次见面」。
-3. 可以输入作品名或手选作品，选择「挑几个答案」或「多聊两句」。点「先去漫游」跳过，以后在[书房 → 文艺人格](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/#/portrait)补做或翻看文艺卡。旧书房保留已完成标记。
+3. 可以输入作品名或手选作品，选择「挑几个答案」或「多聊两句」。点「先去漫游」跳过，以后在[书房 → 文艺人格](https://echoesroom.vercel.app/#/portrait)补做或翻看文艺卡。旧书房保留已完成标记。
 4. 仅填写合成测试资料。生成卡片、追问和其他 AI 功能会将必要内容发送给 DeepSeek。所有读者共用原来的 ¥0.25 和 50,000 tokens 累计上限。未开放豆瓣导入、每日自动编选、尤里卡或自助找回密码。
 
 ## 数据边界
@@ -52,7 +52,9 @@ python3 -IB server/tests/preview_delivery.py "$stage"
 
 数据库迁移使用本机临时直连，运行 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate`。脚本会核对 PG17、目标分支与样文。云端使用原有池化连接。不要把包含环境变量、私人内容、原始原型或迁移脚本的目录推送至部署分支。
 
-### 本轮核验
+### 立体刊物版本核验
+
+[部署包 de65c84](https://github.com/dyingcowboy/Echoes/commit/de65c8425472c93387c4e064442ca56f67a85e3d) · [不可变地址](https://echoes-oyww2fvmc-echoes23.vercel.app/) · [部署详情](https://vercel.com/echoes23/echoes/8mm6N4uHMiGQjdKeuVTMz9gXCEG7)。以下结果来自启用短网址前的原分支网址。
 
 - 源码 `1e277f3`，基于立体刊物 `f9655be`。PG17 本地回归 91 项、前端回归 12 组通过。在一次性 PG17 连续执行两次迁移。模拟上游下验证邀请竞争、注册、跨账号隔离、未读上架、翻页、重登续读、思想续写与对谈、取下后仍保留进度、摘录和手记。独立验包、初访接续、手机检索和 Vercel 试构建通过。
 - Neon `phase3-ai` 7 个 schema 新增 21 张表，迁移前后 56 张业务表行数一致。部署包 132 个文件，Git 树 `7d1f83f24c0e26b5cbc64c529a91261affbc9f1c`。固定入口的 HTML、JS、CSS、版画与构建结果逐字节一致。匿名访问 302，书房未登录 401，后台编选 403。

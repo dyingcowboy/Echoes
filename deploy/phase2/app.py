@@ -12,6 +12,8 @@ hosts = [os.getenv("VERCEL_URL", "127.0.0.1")]
 branch_host = os.getenv("VERCEL_BRANCH_URL", "")
 if os.getenv("VERCEL_ENV") == "preview" and re.fullmatch(r"[a-z0-9-]+\.vercel\.app", branch_host):
     hosts.append(branch_host)
+    if branch_host == "echoes-git-codex-echoes-preview-echoes23.vercel.app":
+        hosts.append("echoesroom.vercel.app")
 os.environ["ECHOES_HOSTS"] = ",".join(hosts)
 dsn = os.getenv("ECHOES_TEST_DATABASE_URL", "")
 if os.getenv("VERCEL"):

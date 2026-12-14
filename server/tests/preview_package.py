@@ -95,7 +95,7 @@ async def check(root, phase4):
         await app(scope, receive, send)
         return sent[0]
 
-    for host in (deployment, branch):
+    for host in (deployment, branch, "echoesroom.vercel.app"):
         assert await status(host, "/health") == 200, host
         assert await status(host, "/api/library") == 401
         assert await status(host, "/api/dialogue/stream", "POST") == 401
