@@ -17,11 +17,16 @@ async function checkSetup(browser,template) {
       return route.fulfill({path:'web/public'+path});
     const id = Object.keys(images).find(key=>images[key]===path);
     if (id) return route.fulfill({path:'prototype/literary-intro/'+(images[id+'-sketch']?'posters':'photos')+'/'+id+'.jpg'});
+    if (path==='/api/onboarding/douban') {
+      return route.fulfill({json:{entries:[{title:'盗梦空间',status:'看过'}]}});
+    }
     if (path==='/api/onboarding/setup') {
       const value = route.request().postDataJSON();
       requests.push(value);
-      return route.fulfill({json:{initial:{...value,name:'重庆森林',focus:'那盘磁带',interest:'听一首歌里的心事',
-        portrait:{title:'余韵收藏家',lead:'找那些让一首歌替人说出心事的电影。'}}}});
+      const initial = {...value,name:'重庆森林',focus:'那盘磁带',interest:'听一首歌里的心事',
+        portrait:{trait:'echo',title:'余韵收藏家',lead:'找那些让一首歌替人说出心事的电影。'}};
+      if (value.encore) initial.encore = {...value.encore,name:'星月夜',trait:'form',title:'形式玩家',interest:'看冷暖色怎样交锋'};
+      return route.fulfill({json:{initial}});
     }
     return route.abort();
   });
@@ -30,6 +35,7 @@ async function checkSetup(browser,template) {
       await Promise.all([...document.querySelectorAll('.pick img')].map(img=>img.decode()));
       const cards = document.querySelectorAll('.pick');
       if (cards.length!==2) throw Error('Expected exactly two cards');
+      if (cards[0].dataset.ink===cards[1].dataset.ink) throw Error('Identical card colors');
       for (const card of cards) {
         const cue = card.querySelector('.pair-cue').getBoundingClientRect();
         const art = card.querySelector('.pair-art').getBoundingClientRect();
@@ -50,10 +56,14 @@ async function checkSetup(browser,template) {
     await phone.setViewportSize({width,height});
     await phone.goto('https://echoes.test/initial-visit.html?start=onboarding');
     await phone.locator('.pair-screen').waitFor();
-    await snap('open-'+width);
+
     if (width===320 || width===390) {
-      for (let group=0; group<4; group++) {
+      const seen = new Set();
+      for (let group=0; group<12; group++) {
         await checkLayout();
+        const id = await phone.locator('.pick .pair-art').first().getAttribute('data-photo');
+        seen.add(id);
+        if (width===390 && process.env.ECHOES_INTRO_SHOTS==='1') await snap('group-'+id);
         for (const choice of [0,1]) {
           await phone.locator('.pick').nth(choice).tap();
           await phone.locator('.pair-crumb').waitFor();
@@ -62,19 +72,52 @@ async function checkSetup(browser,template) {
         }
         await phone.locator('[data-setup=swap]').tap();
       }
+      assert.equal(seen.size,12);
     }
+    for(let i=0;i<12 && !await phone.locator('.pick [data-photo=chungking]').count();i++) {
+      await phone.locator('[data-setup=swap]').tap();
+    }
+    await snap('open-'+width);
     await phone.locator('.pick').first().tap();
     await phone.locator('.pair-crumb').waitFor();
     await snap('choice-'+width);
     await phone.locator('.pick').first().tap();
     await phone.locator('.setup-review').waitFor();
     await snap('review-'+width);
+    await phone.locator('[data-setup=bonus]').tap();
+    for(let i=0;i<4 && !await phone.locator('.pair-crumb [data-photo=starry]').count();i++) {
+      await phone.locator('[data-setup=swapBonus]').tap();
+    }
+    assert.equal(await phone.locator('.pair-crumb [data-photo=starry]').count(),1);
+    await checkLayout();
+    await snap('bonus-'+width);
+    await phone.locator('.pick').last().tap();
+    await phone.locator('.encore-pick').waitFor();
+    await snap('extra-'+width);
+    if (width!==1280) {
+      await phone.locator('[data-setup=save]').tap();
+      await phone.locator('.encore-note').waitFor();
+      assert.match(await phone.locator('.encore-note').textContent(),/形式玩家/);
+      await snap('encore-saved-'+width);
+      await phone.goto('https://echoes.test/initial-visit.html?start=onboarding');
+      await phone.locator('[data-setup=extras]').tap();
+      await phone.locator('#setup-id').fill('sample');
+      await phone.locator('.setup-import button').tap();
+      await phone.locator('[data-mark="0"]').tap();
+      await phone.locator('[data-setup=save]').tap();
+      await checkLayout();
+      assert.match(await phone.locator('.pair-source').textContent(),/盗梦空间/);
+      assert.match(await phone.locator('.pair-choices').textContent(),/星际穿越/);
+      await snap('personalized-'+width);
+    } else await phone.locator('[data-setup=dropBonus]').tap();
   }
   await phone.setViewportSize({width:390,height:760});
   await phone.locator('[data-setup=save]').tap();
   await phone.locator('.setup-saved').waitFor();
   await snap('saved');
-  assert.deepEqual(requests,[{subject:'chungking',detail:'tape',mark:null}]);
+  const base = {subject:'chungking',detail:'tape',mark:null};
+  const extra = {...base,encore:{subject:'starry',detail:'hong-kong'}};
+  assert.deepEqual(requests,[extra,extra,base]);
   assert.deepEqual(errors,[]);
   await phone.close();
 }

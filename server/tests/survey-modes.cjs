@@ -271,6 +271,66 @@ async function personalVisits() {
   console.log('Passed adaptive prompts, revised answers, early finish, private card, fallback, late response, selected mark and retry.');
 }
 
+async function personalizedSetup() {
+  const calls = [];
+  const entries = [
+    {title:'盗梦空间',status:'看过'}, {title:'变形记',status:'想读'},
+    {title:'看不出风格的专辑',status:'想听'}, {title:'重庆森林',status:'想看'},
+    {title:'梵高传',status:'读过'}, {title:'片单外的作品',status:'看过'},
+    {title:'书架上的另一本',status:'读过'}, {title:'一张唱片',status:'听过'}
+  ];
+  const dom=new JSDOM(template.replace('__READER_CARDS__',JSON.stringify({needsSetup:true})),{
+    url:'https://echoes.test/initial-visit.html',runScripts:'dangerously', beforeParse(win) {
+      win.scrollTo=win.HTMLElement.prototype.scrollIntoView=()=>{};
+      win.fetch=async(path,options)=>{
+        if(path.endsWith('douban')) return {ok:true,json:async()=>({entries})};
+        calls.push(JSON.parse(options.body));
+        return {ok:false,json:async()=>({detail:'连接中断'})};
+      };
+    }});
+  try {
+    const find=selector=>dom.window.document.querySelector(selector);
+    const click=key=>find('[data-setup="'+key+'"]').click();
+    const pick=i=>find('[data-pick="'+i+'"]').click();
+    async function chooseMark(i) {
+      find('#setup-id').value='sample';
+      find('.setup-import').requestSubmit(); await nextTurn();
+      find('[data-mark="'+i+'"]').click();
+    }
+    const choices = [
+      [0,/星际穿越/],[1,/卡夫卡/],[2,/草地音乐节|黑胶市集/],
+      [5,/重庆森林|王家卫|午夜巴黎|千禧曼波|花样年华/],
+      [6,/卡夫卡|张爱玲|汪曾祺/],[7,/草地音乐节|黑胶市集/],[3,/重庆森林/]
+    ];
+    for (const [i,expect] of choices) {
+      click('extras'); await chooseMark(i); click('save');
+      assert.match(find('.pair-screen').textContent,expect);
+      assert(find('.pair-source').textContent.includes(entries[i].title));
+    }
+    pick(0); pick(0);
+    find('#setup-id').value='pending';
+    click('bonus'); assert.match(find('.setup-error').textContent,/还没有读取/);
+    await chooseMark(4);
+    click('bonus');
+    assert.match(find('.pair-crumb').textContent,/星月夜/);
+    click('swapBonus');
+    assert.doesNotMatch(find('.pair-crumb').textContent,/星月夜|重庆森林/);
+    click('cancelBonus'); click('bonus'); pick(1);
+    assert.match(find('.encore-pick').textContent,/看冷暖色/);
+    click('bonus'); pick(0);
+    assert.match(find('.encore-pick').textContent,/星光里的孤独/);
+    click('dropBonus'); assert(!find('.encore-pick'));
+    click('bonus'); pick(1);
+    click('save'); await nextTurn();
+    assert.deepEqual(calls[0],{subject:'chungking',detail:'tape',mark:entries[4],
+      encore:{subject:'starry',detail:'hong-kong'}});
+    click('revise'); pick(1);
+    assert(!find('.encore-pick'));
+    click('clear'); click('save'); await nextTurn();
+    assert.deepEqual(calls[1],{subject:'chungking',detail:'pineapple',mark:null});
+  } finally {dom.window.close();}
+}
+
 async function requiredSetup() {
   const calls = [];
   const dom = new JSDOM(template.replace('__READER_CARDS__',JSON.stringify({needsSetup:true,portrait:null})),{
@@ -283,7 +343,7 @@ async function requiredSetup() {
         const count=calls.filter(call=>call.path===path).length;
         let value;
         if (path.endsWith('douban')) value=count===1 ? {detail:'这个主页没有公开标记'} : {entries:[
-          {medium:'book',title:'不应外发',status:'读过'},{medium:'movie',title:'合成电影',status:'想看'}]};
+          {medium:'book',title:'不应外发',status:'读过'},{medium:'movie',title:'重慶森林',status:'想看'}]};
         else if (path.endsWith('setup')) value=count===1 ? {detail:'保存失败'} :
           {initial:{...body,name:'重庆森林',focus:'凤梨罐头',interest:'追问过期那天的结局',
             portrait:{title:'故事追踪者',lead:'找那些把倒计时藏在日常小物里的故事。'}}};
@@ -299,10 +359,16 @@ async function requiredSetup() {
     assert.equal(doc.querySelectorAll('.pair-screen .pick').length,2);
     assert(!find('.taste-form20,[data-visit=leave]'));
     assert.match(find('.pair-intro').textContent,/文艺 MBTI.*文艺人格/s);
-    assert.match(find('[data-pick="0"]').textContent,/在霓虹下擦肩而过/);
-    click('swap'); assert.match(find('.pair-screen').textContent,/王家卫/);
+    const first = find('.pair-choices').textContent;
+    const seen = new Set();
+    for(let i=0;i<12;i++) {
+      seen.add(find('.pair-choices').textContent);
+      click('swap');
+    }
+    assert.equal(seen.size,12);
+    assert.equal(find('.pair-choices').textContent,first);
     pick(0); click('back');
-    for(let i=0;i<3;i++) click('swap');
+    assert.equal(find('.pair-choices').textContent,first);
     click('extras');
     const account=find('#setup-id');
     account.value='https://untrusted.invalid';
@@ -322,13 +388,13 @@ async function requiredSetup() {
     assert.match(find('.setup-review h1').textContent,/单曲循环/);
     click('revise'); pick(1);
     assert(!find('[name=tags]'));
-    assert.match(find('.setup-mark').textContent,/合成电影/);
+    assert.match(find('.setup-mark').textContent,/重慶森林/);
     click('save');click('save'); await nextTurn();
     assert.equal(calls.length,3);
     assert.match(find('.setup-error').textContent,/保存失败/);
     click('save'); await nextTurn();
     assert.deepEqual(calls[3],{path:'/api/onboarding/setup',body:{
-      subject:'chungking',detail:'pineapple',mark:{title:'合成电影',status:'想看'}}});
+      subject:'chungking',detail:'pineapple',mark:{title:'重慶森林',status:'想看'}}});
     assert.equal(find('.setup-saved h1').textContent,'故事追踪者');
     assert.match(find('.setup-saved').textContent,/初始画像.*追问过期那天的结局.*倒计时/s);
     click('card'); await nextTurn();
@@ -343,6 +409,7 @@ async function requiredSetup() {
 }
 
 (async () => {
+  await personalizedSetup();
   await requiredSetup();
   returnFromPortrait(null);
   returnFromPortrait({source:'conversation', trait:'form', title:'形式玩家'});

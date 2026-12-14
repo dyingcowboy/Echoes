@@ -1,6 +1,7 @@
 [
   [
     {"id":"chungking","name":"重庆森林","film":true,"scene":"在霓虹下擦肩而过","question":"哪一幕让你更牵挂？",
+     "medium":"movie","near":["Chungking Express","重慶森林","加州梦","California Dreamin’"],
      "options":[
       {"id":"tape","name":"那盘磁带","interest":"听一首歌里的心事","trait":"echo","lead":"找那些让一首歌替人说出心事的电影。",
        "title":"单曲循环的共犯","line":"店员还没按下播放键，你已经替她把带子倒好了。","ask":"一首歌反复放，听到第几遍，才开始替人说话？"},
@@ -8,6 +9,7 @@
        "title":"过期日收藏家","line":"你给失恋找了个截止日期，还顺手带走了夜宵。","ask":"要是罐头上没印日期，那个人还得等多久？"}
     ]},
     {"id":"wulin","name":"武林外传","film":true,"scene":"去同福客栈凑一桌","question":"客栈打烊，还想听什么？",
+     "medium":"movie","near":["武林外傳","家有儿女","我爱我家","龙门镖局","炊事班的故事"],
      "options":[
       {"id":"bowl","name":"碗筷碰响","interest":"听一桌人的热闹","trait":"live","lead":"找有笑声、有锅气，听着就像坐在隔壁桌的群戏。",
        "title":"散场后的常客","line":"江湖大事可以明天再说。那张桌子，你倒是已经挪出一个空位了。","ask":"为什么电视剧里的一桌人，能把屏幕外的人也叫去吃饭？"},
@@ -17,6 +19,7 @@
   ],
   [
     {"id":"wong","name":"王家卫","film":false,"scene":"跟镜头走进夜色","question":"拍一场告别，留哪一笔？",
+     "opening":"今晚，想和谁吃顿夜宵？","medium":"movie","near":["春光乍泄","旺角卡门","蓝莓之夜","王家卫的电影世界"],
      "options":[
       {"id":"seats","name":"空凳子","interest":"等人走后的余味","trait":"echo","lead":"找那些让空镜头替告别多停一会儿的电影。",
        "title":"空镜头钉子户","line":"镜头里一个人都没有，你还是愿意多等十秒。","ask":"一把空凳子拍多久，才像有人刚刚离开？"},
@@ -24,6 +27,7 @@
        "title":"替夜色配音的人","line":"我问你拍什么，你倒先把耳朵凑了过去。","ask":"如果画面一直不变，光凭声音，能让人听出十年过去了吗？"}
     ]},
     {"id":"wang","name":"汪曾祺","film":false,"scene":"在小城慢慢吃夜宵","question":"写街边小店，从哪落笔？",
+     "medium":"book","near":["人间草木","受戒","大淖记事","人间有味","人间滋味","人间须臾","美食家"],
      "options":[
       {"id":"bench","name":"门前长凳","interest":"听街坊的家长里短","trait":"people","lead":"找那些只写几句闲话，就写活了一条街的散文。",
        "title":"街坊特派员","line":"把菜谱递给你，你却在旁边画了一只占座的猫。","ask":"写一家熟悉的小店，第一句话里要有人，还是有猫？"},
@@ -33,6 +37,7 @@
   ],
   [
     {"id":"paris","name":"午夜巴黎","film":true,"scene":"去百年前的巴黎赴宴","question":"穿过午夜，想追寻什么？",
+     "medium":"movie","near":["安妮·霍尔","曼哈顿","巴黎，我爱你","Midnight in Paris"],
      "options":[
       {"id":"vinyl","name":"一张爵士唱片","interest":"听那个年代的夜生活","trait":"era","lead":"从爵士乐响起的舞厅找起，看看那时的巴黎人怎么过夜。",
        "title":"借宿在 B 面的人","line":"都穿越到巴黎了，你还惦记着把那张唱片翻个面。","ask":"旧唱片上的沙沙声，修掉以后，巴黎还是那座巴黎吗？"},
@@ -40,6 +45,7 @@
        "title":"删节号侦探","line":"名作就在桌上摊着。你偏要看看墨迹底下那一句。","ask":"要是能读到作家删掉的一页，你会先翻谁的废纸篓？"}
     ]},
     {"id":"diner","name":"深夜食堂","film":true,"scene":"在街角等一碗热汤","question":"等菜时，想听谁聊聊？",
+     "medium":"movie","near":["小森林","海街日记","饮食男女","昨日的美食"],
      "options":[
       {"id":"seats","name":"迟到的客人","interest":"追问他为何迟到","trait":"story","lead":"找从一次迟到、一个空位慢慢揭开谜底的短篇。",
        "title":"隔壁桌编剧","line":"菜还没上，隔壁桌的身世你已经编好了三版。","ask":"如果他只是在等人，那个人会走进来吗？"},
@@ -49,6 +55,7 @@
   ],
   [
     {"id":"murakami","name":"村上春树","film":false,"scene":"从日常拐进异世界","question":"小说开篇，想读哪一笔？",
+     "opening":"想走进谁的小说？","medium":"book","near":["挪威的森林","海边的卡夫卡","且听风吟","1Q84","舞！舞！舞！","刺杀骑士团长","世界尽头与冷酷仙境"],
      "options":[
       {"id":"taxi","name":"午夜来车","interest":"坐进开往昨天的车","trait":"world","lead":"找只改动一条时间规则，就让整座城市变了样的小说。",
        "title":"深夜搭车客","line":"咖啡还没凉，故事已经把你接走了。","ask":"一个普通的夜晚，从哪一个字开始变得不对劲？"},
@@ -56,11 +63,156 @@
        "title":"留白鉴定师","line":"没有一句正文，你已经把信封翻过来看了两次。","ask":"如果只能留下寄件人和邮戳，能写出一封情书吗？"}
     ]},
     {"id":"chang","name":"张爱玲","film":false,"scene":"听饭桌上的弦外之音","question":"相亲散场，还想看什么？",
+     "medium":"book","near":["倾城之恋","半生缘","红玫瑰与白玫瑰","金锁记","小团圆","第一炉香","色，戒","流言"],
      "options":[
       {"id":"ledger","name":"一笔细账","interest":"问谁在为体面付账","trait":"ethics","lead":"找几场讲究体面的饭局，看看谁能做主、谁要付出代价。",
        "title":"客气话翻译官","line":"一句「别客气」刚说完，你就听见算盘响了。","ask":"一顿饭怎么结账，能写出两个人怎样的关系？"},
       {"id":"taxi","name":"一辆空车","interest":"猜谁在等一句挽留","trait":"people","lead":"找那些只靠一次欲言又止，就让两个人的关系露了馅的故事。",
        "title":"迟迟不走的旁白","line":"该散场了，你又给这桌人多留了一盏茶。","ask":"两个人都不肯先走的时候，谁在等谁开口？"}
+    ]}
+  ],
+  [
+    {"id":"interstellar","name":"星际穿越","film":true,"scene":"借宇宙的一小时","question":"返航时，想带回什么？",
+     "opening":"今晚，去哪个时空？","medium":"movie","near":["盗梦空间","奥本海默","信条","蝙蝠侠：黑暗骑士","三体","2001太空漫游","Interstellar","降临","流浪地球"],
+     "options":[
+      {"id":"wave","name":"异星潮汐","interest":"想象两地时间不同步","trait":"world","lead":"找几个时间流速不同的世界，算算一次迟到会错过什么。",
+       "title":"宇宙调休办主任","line":"你给地球发了条「马上到」，现在得补一句是哪一年。"},
+      {"id":"letter","name":"一封家书","interest":"听见迟到多年的想念","trait":"echo","lead":"读几封比寄信人走得更慢的信。",
+       "title":"星际邮差","line":"邮票贴够了，信封上还缺一个年份。"}
+    ]},
+    {"id":"mambo","name":"千禧曼波","film":true,"scene":"挤进千禧年的舞池","question":"天亮了，什么还没散？",
+     "medium":"movie","near":["侯孝贤","刺客聂隐娘","悲情城市","最好的时光","恋恋风尘","海上花","南国再见，南国","风柜来的人","Millennium Mambo"],
+     "options":[
+      {"id":"ledger","name":"一本存折","interest":"问谁付得起离开的代价","trait":"ethics","lead":"聊聊电影里那些想走的人，和拦住他们的一笔钱。",
+       "title":"凌晨结账员","line":"全场都在数拍子，你在算她还差几步能走出去。"},
+      {"id":"vinyl","name":"最后一曲","interest":"跟着人群多跳半首","trait":"live","lead":"找几场音乐停了，人还跟着节拍晃的戏。",
+       "title":"末班舞客","line":"灯都亮了，你说刚才那一下不算最后一拍。"}
+    ]}
+  ],
+  [
+    {"id":"paterson","name":"帕特森","film":true,"scene":"跟着公交司机写诗","question":"到站前，记下哪一句？",
+     "opening":"平常的一天，跟谁过？","medium":"movie","near":["吉姆·贾木许","鬼狗杀手","地球之夜","咖啡与香烟","唯爱永生","不法之徒","Paterson"],
+     "options":[
+      {"id":"draft","name":"半行诗","interest":"听一句话在哪儿换气","trait":"form","lead":"试着把同一段话分行，看看哪里突然有了诗意。",
+       "title":"兼职断句师","line":"车一刹，你的逗号刚好落地。"},
+      {"id":"seats","name":"后排闲话","interest":"从一句对白认出两个人","trait":"people","lead":"听听那些只用三两句对话就让陌生人活起来的故事。",
+       "title":"后排速记员","line":"司机报了七个站，你记住了两位乘客的周末。"}
+    ]},
+    {"id":"mood","name":"花样年华","film":true,"scene":"在窄楼梯上错身","question":"故事再多一分钟，拍什么？",
+     "medium":"movie","near":["阿飞正传","一代宗师","2046","东邪西毒","In the Mood for Love"],
+     "options":[
+      {"id":"bowl","name":"楼下的面","interest":"看旧日街坊怎样生活","trait":"era","lead":"从街边一碗面的价钱读到一座城的旧生活。",
+       "title":"深巷常客","line":"导演喊停了，楼下的面铺还给你留着座。"},
+      {"id":"taxi","name":"一辆的士","interest":"等一次没发生的转弯","trait":"story","lead":"找几段差一个路口就会换个结局的故事。",
+       "title":"岔路口编剧","line":"车还没起步，你已经给两个人另写了一条路线。"}
+    ]}
+  ],
+  [
+    {"id":"starry","name":"星月夜","film":false,"scene":"在旋涡里等天亮","question":"把这片夜空带去哪儿？",
+     "opening":"借一幅画做梦，挑哪幅？","medium":"art","near":["梵高","至爱梵高·星空之谜","亲爱的提奥","梵高传","星空","The Starry Night"],
+     "options":[
+      {"id":"letter","name":"深夜来信","interest":"读星光里的孤独","trait":"echo","lead":"读几封画家的夜信，看看画面外还有哪些心事。",
+       "title":"星光收件人","line":"信封没贴邮票，倒是掉出一点群青。"},
+      {"id":"hong-kong","name":"霓虹街头","interest":"看冷暖色怎样交锋","trait":"form","lead":"看看一束暖光如何点亮整幅冷色的画。",
+       "title":"夜色调色师","line":"路灯刚亮，你就想把旁边那块蓝再压深一点。"}
+    ]},
+    {"id":"wave","name":"神奈川冲浪里","film":false,"scene":"钻到巨浪底下看山","question":"浪头落下前，先看哪边？",
+     "medium":"art","near":["葛饰北斋","北斋","浮世绘","富岳三十六景"],
+     "options":[
+      {"id":"draft","name":"刻版底稿","interest":"追一条线的前世今生","trait":"roots","lead":"沿一条浪花的线追到木版、画报和今天的海报。",
+       "title":"浪花考古队","line":"别人去赶海，你想看看这朵浪花第一回印在哪儿。"},
+      {"id":"seats","name":"船上空位","interest":"想象坐到画里以后","trait":"world","lead":"钻进名画里的一角，换个座位看看世界。",
+       "title":"画内临时演员","line":"你要了个靠海的座位，这回离海过于近了。"}
+    ]}
+  ],
+  [
+    {"id":"pearl","name":"戴珍珠耳环的少女","film":false,"scene":"和一次回眸对视","question":"她回头了，想追哪条线？",
+     "opening":"美术馆闭馆，留在哪间？","medium":"art","near":["维米尔","戴珍珠耳环的女孩","Girl with a Pearl Earring"],
+     "options":[
+      {"id":"letter","name":"未署名的信","interest":"猜谁刚叫了她的名字","trait":"story","lead":"找几幅把悬念留在画框外的肖像。",
+       "title":"画框外侦探","line":"画像没开口，你把隔壁展厅的脚步声记下来了。"},
+      {"id":"ledger","name":"颜料账本","interest":"追头巾上那抹蓝的来路","trait":"roots","lead":"沿一种颜料的旅程走进画家的工作室。",
+       "title":"古典蓝采购员","line":"大家围着珍珠，你在柜台问那抹蓝是从哪儿运来的。"}
+    ]},
+    {"id":"lilies","name":"睡莲","film":false,"scene":"在池塘边耗掉下午","question":"池面一动，你看到了什么？",
+     "medium":"art","near":["莫奈","印象·日出","印象派","Water Lilies"],
+     "options":[
+      {"id":"bench","name":"池边长椅","interest":"看谁给谁挪了个位子","trait":"people","lead":"看看画里那些没说话的人怎样靠近彼此。",
+       "title":"公园观察席","line":"池塘里开了九朵花，你留意到长椅上多出半个座。"},
+      {"id":"starry","name":"水中星空","interest":"想去倒影里走一圈","trait":"world","lead":"找几篇从水面走进另一重天地的奇遇。",
+       "title":"倒影潜水员","line":"公园说不许下水，你说只打算走进天空。"}
+    ]}
+  ],
+  [
+    {"id":"kafka","name":"卡夫卡","film":false,"scene":"接手一桩荒诞公案","question":"办公桌上，哪样最可疑？",
+     "opening":"今晚，给谁当一次编辑？","medium":"book","near":["变形记","审判","城堡","失踪者","致父亲的信","卡夫卡日记","饥饿艺术家","诉讼","The Trial"],
+     "options":[
+      {"id":"ledger","name":"空白卷宗","interest":"追问罪名去了哪儿","trait":"story","lead":"翻开几桩连当事人也一头雾水的文学悬案。",
+       "title":"卷宗失物招领员","line":"翻了半天，你发现最可疑的就是目录里缺的那一页。"},
+      {"id":"letter","name":"一封退信","interest":"假如寄信人还没出生","trait":"world","lead":"找几封从未来寄到今天的信，试着回一封。",
+       "title":"时差收发室","line":"邮局让你出示证件，你递过去一张还没拍的照片。"}
+    ]},
+    {"id":"luxun","name":"鲁迅","film":false,"scene":"赶一回深夜的截稿","question":"版面只剩一栏，留给谁？",
+     "medium":"book","near":["呐喊","彷徨","狂人日记","野草","朝花夕拾","阿Q正传","故事新编","孔乙己","鲁迅全集"],
+     "options":[
+      {"id":"draft","name":"昨日旧报","interest":"从小广告看一座城","trait":"era","lead":"从旧报的招租启事和电影广告读一天的城市生活。",
+       "title":"副刊夜班主任","line":"主编等着你的头条，你却从牙粉广告里读出了物价。"},
+      {"id":"bench","name":"街角看客","interest":"问旁观的人有无责任","trait":"ethics","lead":"读读故事里站在一旁的人，看看沉默改变了谁的处境。",
+       "title":"路过的审稿人","line":"本来只想看一眼，你把围观的人也圈进了稿子。"}
+    ]}
+  ],
+  [
+    {"id":"festival","name":"草地音乐节","film":false,"scene":"挤进万人大合唱","question":"散场前，想留住哪一刻？",
+     "opening":"有张多余的票，去哪听？","medium":"music","near":["万能青年旅店","冀西南林路行","新裤子","痛仰","草莓音乐节","伍德斯托克","Woodstock","海阔天空"],
+     "options":[
+      {"id":"tape","name":"现场录音","interest":"听台下把副歌唱完","trait":"live","lead":"听几段歌手退开半步，全场接过话筒的现场。",
+       "title":"编外主唱","line":"买的是观众票，唱到最后一首你已经上班了。"},
+      {"id":"seats","name":"空着的座位","interest":"问一张票挡住了谁","trait":"ethics","lead":"看看演出门票、无障碍席位和看台之外的观众。",
+       "title":"临时票务总监","line":"别人举起手机点歌，你举手问最后一排看不看得见。"}
+    ]},
+    {"id":"jazz","name":"爵士小馆","film":false,"scene":"坐到乐手的手边","question":"同一首曲子，想偷听什么？",
+     "medium":"music","near":["Kind of Blue","Blue Train","A Love Supreme","Take Five","Miles Davis","John Coltrane","The Köln Concert","Time Out","蓝色狂想曲","爵士乐"],
+     "options":[
+      {"id":"vinyl","name":"最早的唱片","interest":"追一段旋律的身世","trait":"roots","lead":"把一首曲子的几个年代摆在一起，听它一路换过哪些口音。",
+       "title":"旋律家谱员","line":"钢琴才弹了四个音，你已经想认它们的远房亲戚。"},
+      {"id":"draft","name":"谱外的几拍","interest":"听乐手怎样打破规矩","trait":"form","lead":"拆开一段即兴，听节奏怎么故意晚到半拍。",
+       "title":"节拍逃学家","line":"你在谱子上找了三遍，最喜欢的那句果然没写。"}
+    ]}
+  ],
+  [
+    {"id":"hong-kong","name":"香港夜街","film":false,"scene":"钻进发光的窄巷","question":"想跟着谁逛一晚？",
+     "opening":"赶上末班车，在哪儿下？","medium":"place","near":["堕落天使","香港制造","香港三部曲","甜蜜蜜","无间道","志明与春娇","九龙城寨之围城"],
+     "options":[
+      {"id":"taxi","name":"夜班司机","interest":"听一车陌生人的日常","trait":"people","lead":"读几则从后排一句搭话开始的城市速写。",
+       "title":"计程车随车记者","line":"师傅问你去哪儿，你说照着刚才那个故事往下开。"},
+      {"id":"inn","name":"老街掌灯人","interest":"看招牌如何换了一代","trait":"era","lead":"沿老照片和招牌找一条街的前世今生。",
+       "title":"街灯守夜人","line":"你说再等五分钟，想把这条街二十年前的样子也拍进去。"}
+    ]},
+    {"id":"tokyo","name":"新宿小巷","film":false,"scene":"推开只坐六人的店门","question":"小店打烊，你还想问什么？",
+     "medium":"place","near":["迷失东京","东京物语","东京八平米","孤独的美食家","东京女子图鉴","东京教父"],
+     "options":[
+      {"id":"bowl","name":"一碗热汤","interest":"追问味道是从哪儿来的","trait":"roots","lead":"沿一碗汤的配方，找它怎样从故乡走进异乡。",
+       "title":"汤底调查员","line":"你把面吃完了，问题才刚刚沉到底。"},
+      {"id":"letter","name":"一张便条","interest":"追查每晚来的匿名客","trait":"story","lead":"找几篇用一张字条把整条巷子串起来的推理故事。",
+       "title":"吧台名侦探","line":"老板递来菜单，你先问背面的字是谁写的。"}
+    ]}
+  ],
+  [
+    {"id":"bench","name":"猫片首映","film":false,"scene":"陪一只猫走红毯","question":"主演睡着了，怎么救场？",
+     "opening":"周末，去赶哪场热闹？","medium":"event","near":["猫的报恩","猫咪物语","流浪猫鲍勃","我是猫","假如猫从世界上消失了","猫猫的奇幻漂流"],
+     "options":[
+      {"id":"seats","name":"空椅子","interest":"假装观众全是猫","trait":"world","lead":"看几场动物坐上主位、人类负责端茶的荒诞小戏。",
+       "title":"猫语同传","line":"你翻译完三分钟的沉默，台下整齐地打了个哈欠。"},
+      {"id":"ledger","name":"片酬清单","interest":"替主角谈谈工作时间","trait":"ethics","lead":"看看动物演员的片场生活，聊聊谁有权叫停一场戏。",
+       "title":"肉垫工会代表","line":"合同只改了一行，午睡期间不得以零食诱导复工。"}
+    ]},
+    {"id":"vinyl","name":"黑胶市集","film":false,"scene":"蹲在旧唱片箱前","question":"只剩一张券，拿去换什么？",
+     "medium":"music","near":["Abbey Road","The Dark Side of the Moon","Random Access Memories","范特西","叶惠美","八度空间","浮躁","寓言","The Beatles"],
+     "options":[
+      {"id":"jazz","name":"即兴小演出","interest":"听见乐手之间的默契","trait":"live","lead":"听几段乐手相互递话的现场，猜猜谁先忍不住笑。",
+       "title":"第一排接头人","line":"鼓手只抬了一下眉毛，你和贝斯手同时点了头。"},
+      {"id":"tape","name":"翻录的磁带","interest":"顺着翻唱找原曲","trait":"roots","lead":"从一首翻唱倒带，听歌声怎样跨过几种语言。",
+       "title":"倒带考古员","line":"摊主说这盘带子有些年头，你说正好从头查起。"}
     ]}
   ]
 ]
