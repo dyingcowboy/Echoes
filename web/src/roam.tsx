@@ -6,6 +6,7 @@ import {Daily,ProgramArt} from './daily';
 import {detectMedia,mediaLink} from './links';
 import { Glyph } from './print';
 import {isPreview} from './preview';
+import {IssueOpening, openingUrl, sourceUrl} from './issueShelf';
 import './roam.css';
 
 export function ImportForm({url, issue, question, run}: {url: string; issue?: string; question?: string; run: Run}) {
@@ -24,7 +25,11 @@ export function ImportForm({url, issue, question, run}: {url: string; issue?: st
             pasted ? {url, title, text, byline, publisher} : {url, issue, question, keep_full: full});
           const params = new URLSearchParams();
           if (question) params.set('q', question);
-          if (issue) params.set('issue', issue);
+          if (issue) {
+            params.set('issue', issue);
+            const via=new URLSearchParams(location.hash.split('?')[1]).get('from');
+            if (via==='shelf'||via==='study') params.set('via',via);
+          }
           go('read/' + output.revision + (params.size ? '?' + params : ''));
         } finally { setPending(false); }
       });
@@ -88,11 +93,11 @@ export function Roam({library, run, refresh}: {library: Library; run: Run; refre
   </div>;
 }
 
-function SourceCard({source: s, issue, run}: {source: Link; issue: Issue; run: Run}) {
+function SourceCard({source: s, issue, run, from}: {source: Link; issue: Issue; run: Run; from: string}) {
   const [importing, setImporting] = useState(false);
   if(!s.paragraph_id && ['视频','音频'].includes(s.kind)){
     const medium=s.kind==='视频'?'video':'audio';
-    const target=mediaLink(s.url,medium,s.title,issue.id,s.publisher,s.byline);
+    const target=sourceUrl(issue,s,from);
     return <article className="source-card program-card">
       <small>{s.kind}　／　<Byline item={s} medium={medium}/>　·　检索预览</small>
       <h2><a href={target}>{s.title}</a></h2>
@@ -101,11 +106,10 @@ function SourceCard({source: s, issue, run}: {source: Link; issue: Issue; run: R
       <div className="source-actions"><a href={target}>{medium==='video'?'观看视频':'收听节目'} · 双语字幕 →</a><a href={s.url} target="_blank" rel="noreferrer">打开来源 ↗</a></div>
     </article>;
   }
-  const href = s.revision && s.paragraph_id ? '#/read/' + s.revision + '/' + s.paragraph_id + '?' +
-    new URLSearchParams({q:issue.question, issue:issue.id}) : '';
+  const href = sourceUrl(issue,s,from);
   return <article className="source-card">
     <small>{s.kind||"文章"}　／　<Byline item={s}/>{s.source_date&&"　·　"+s.source_date}</small>
-    <h2>{s.title}</h2><PressArt url={s.url} imageUrl={s.image_url} caption={s.image_caption} readHref={href}/>
+    <h2>{href?<a href={href}>{s.title}</a>:s.title}</h2><PressArt url={s.url} imageUrl={s.image_url} caption={s.image_caption} readHref={href}/>
     {href ? <a className="source-quote" href={href}><small>原刊短摘 · 打开原段 ↗</small><blockquote>{s.quote}</blockquote></a> :
       <div className="source-preview"><small>{s.excerpt ? '搜索预览 · 原刊正文暂不可得' : '仅原刊链接'}</small>{s.excerpt && <p>{s.excerpt}</p>}</div>}
     {s.reason && <p className="editor-note"><b>入选理由</b>　{s.reason}</p>}
@@ -116,7 +120,10 @@ function SourceCard({source: s, issue, run}: {source: Link; issue: Issue; run: R
   </article>;
 }
 
-export function Magazine({id, run}: {id: string; run: Run}) {
+export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>Promise<void>}) {
+  const params = new URLSearchParams(location.hash.split('?')[1]);
+  const from = params.get('from')==='shelf'?'shelf':params.get('from')==='study'?'study':'';
+  const open = params.get('open')==='1' && from==='shelf';
   const [issue, setIssue] = useState<Issue|null>(null), [error, setError] = useState(''), [reload, setReload] = useState(0);
   const [pending, setPending] = useState(false), [scope, setScope] = useState('全部');
   useEffect(() => {setIssue(null);setScope('全部');}, [id]);
@@ -126,26 +133,30 @@ export function Magazine({id, run}: {id: string; run: Run}) {
       try {
         const value = await api<Issue>('issues/' + id);
         if (!live) return;
+        if (open && value.state!=='running') {
+          const href=openingUrl(value,from);
+          if(href){location.replace(href);return;}
+        }
         setError(''); setIssue(value);
         if (value.state === 'running') timer = window.setTimeout(poll, 400);
       } catch (e) { if (live) setError((e as Error).message); }
     }
     void poll(); return () => {live = false;clearTimeout(timer);};
-  }, [id, reload]);
+  }, [id, reload, from, open]);
   const labels: Record<string,string> = {running:'正在研究', empty:'未找到可核查的来源', paused:'已停止', failed:'研究中断', partial:'部分材料可读', ready:'本期专题'};
   if (!issue && !error) return <p>正在打开专题…</p>;
   const readableCount = issue?.sources.filter(s => s.paragraph_id).length || 0;
   const programCount=issue?.sources.filter(s=>!s.paragraph_id&&['音频','视频'].includes(s.kind)).length||0;
-  const inStudy=new URLSearchParams(location.hash.split('?')[1]).get('from')==='study';
+  const back=from==='shelf'?'#/study/reunion?issue='+encodeURIComponent(id):from==='study'?'#/study/issues':'#/roam';
+  const canOpen=issue && issue.state!=='running' && issue.sources.length>0;
   const stateLabel = issue && !programCount && (issue.state === 'partial' || issue.state === 'ready') && !readableCount
     ? issue.sources.some(s => s.excerpt) ? '仅有来源预览' : '仅有原刊链接'
     : issue && labels[issue.state];
   const subset = issue?.sources.filter(s => scope === '全部' || (scope==='文章'?!['视频','音频'].includes(s.kind):scope==='视频'||scope==='音频'?s.kind===scope:scope === '已读' ? s.visited : !s.visited)) || [];
-  return <div className="magazine"><a href={inStudy?'#/study/issues':'#/roam'}>← {inStudy?'往期专题':'漫游'}</a>
+  return <div className="magazine"><a href={back}>← {from==='shelf'?'我的书架':from==='study'?'往期专题':'漫游'}</a>
     {error && <p role="alert">{error} <button onClick={() => setReload(n => n + 1)}>重试连接</button></p>}
     {issue && <><p className="eyeline">回响专题　/　{stateLabel}</p>
-      <h1>{issue.title || issue.question}</h1>
-      {issue.title && <p className="issue-question">本期的问题 · {issue.question}</p>}
+      {canOpen ? <IssueOpening issue={issue} from={from} refresh={refresh}/> : <h1>{issue.title || issue.question}</h1>}
       {issue.origin && <p>沿段追问　<a href={'#/read/' + issue.origin_revision + '/' + issue.origin +
         (issue.previous_question ? '?q=' + encodeURIComponent(issue.previous_question) : '')}>回到起点原段</a>
         {issue.previous_question && '　原问题 · ' + issue.previous_question}</p>}
@@ -163,7 +174,7 @@ export function Magazine({id, run}: {id: string; run: Run}) {
       {issue.error && <p role="alert">{issue.error}</p>}
       {issue.sources.length > 0 && <div className="source-filter" aria-label="选读范围">{(programCount?['全部',...(['文章','视频','音频'].filter(format=>issue.sources.some(s=>format==='文章'?!['视频','音频'].includes(s.kind):s.kind===format)))]:['全部','已读','新材料']).map(s =>
         <button key={s} aria-pressed={scope === s} onClick={() => setScope(s)}>{s}</button>)}</div>}
-      {subset.map(s => <SourceCard key={s.url} source={s} issue={issue} run={run}/>)}
+      {subset.map(s => <SourceCard key={s.url} source={s} issue={issue} run={run} from={from}/>)}
       {!subset.length && scope !== '全部' && <p>这个范围还没有材料。<button onClick={() => setScope('全部')}>查看全部</button></p>}
     </>}</div>;
 }

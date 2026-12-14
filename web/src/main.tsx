@@ -96,7 +96,7 @@ function App() {
     if (survey) return <Portrait firstVisit={firstVisit} {...props} />;
     switch (page) {
       case 'roam': return <Roam key={hash} library={library} {...props} />;
-      case 'issue': return <Magazine id={id} run={run} />;
+      case 'issue': return <Magazine key={hash} id={id} {...props} />;
       case 'media': return <MediaDesk key={hash} id={id} params={params} library={library} {...props}/>;
       case 'read': return <Reader key={hash} revision={id} anchor={anchor} archive={library}
         question={params.get('q') || ''} issue={params.get('issue') || ''} {...props} />;

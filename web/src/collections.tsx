@@ -10,7 +10,7 @@ export function StudyCollections({library,section}:{library:Library;section:'iss
   const issues=section==='issues';
   const rows=issues ? library.issues.map((item,i)=>({
     id:item.id,href:'#/issue/'+item.id+'?from=study',title:item.title||item.question,
-    detail:item.title?item.question:'',label:'第 '+(library.issues.length-i)+' 期'+(states[item.state]?' · '+states[item.state]:'')
+    detail:item.title?item.question:'',label:'第 '+(item.number??(library.issues.length-i))+' 期'+(item.saved?' · 已在书架':'')+(states[item.state]?' · '+states[item.state]:'')
   })) : (library.media||[]).map(item=>({
     id:item.id,href:'#/media/'+item.id,title:item.title,detail:creditText(item,item.medium),
     label:(item.medium==='audio'?'音频':'视频')+' · '+(item.count?item.count+' 条字幕':'已存链接')

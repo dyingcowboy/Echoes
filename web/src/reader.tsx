@@ -5,7 +5,8 @@ import {PressArt} from './pressArt';
 import {Glyph} from './print';
 import {readingTrail,type ReadingTrail} from './readingTrail';
 import {newThoughtId} from './thoughtTrail';
-import {isPreview} from './preview';
+import {isPreview,cloudTest} from './preview';
+import {SaveIssue} from './issueShelf';
 import './reader.css';
 
 type Mode = '原文' | '译文' | '双语对照';
@@ -52,7 +53,10 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   const [trail,setTrail] = useState<ReadingTrail|null>();
   const query = new URLSearchParams(location.hash.split('?')[1]);
   const from = query.get('from') || '';
-  const returnTo = issue ? 'issue/'+issue : /^(?:study|talk|roam)(?:$|[/?])/.test(from) ? from : 'roam';
+  const via = query.get('via');
+  const edition = !cloudTest && !isPreview && issue ? archive.issues.find(item=>item.id===issue) : undefined;
+  const visitBody = issue && !cloudTest && !isPreview ? {question,issue} : {question};
+  const returnTo = issue ? 'issue/'+encodeURIComponent(issue)+(via==='study'||via==='shelf'?'?from='+via:'') : /^(?:study|talk|roam)(?:$|[/?])/.test(from) ? from : 'roam';
   const returnLabel = issue ? '返回专题' : returnTo.startsWith('study') ? '返回书房' : returnTo.startsWith('talk') ? '返回对谈' : '返回漫游';
   const paragraph = article?.paragraphs.find(p=>p.id===activeId);
 
@@ -74,7 +78,8 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
       setTranslationTarget(target?.id || '');
       setArticle(result);
       if (target && !isPreview) {
-        await api('visits/'+target.id,'PUT',{question});
+        clearScroll();
+        await api('visits/'+target.id,'PUT',visitBody);
         if (live) await refresh();
       }
     }
@@ -124,9 +129,15 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
     history.replaceState(history.state,'','#/read/'+revision+'/'+p.id+(search?'?'+search:''));
     try { localStorage.setItem('echoes.reader.position.'+revision,p.id); } catch { /* The URL still holds the paragraph. */ }
   }
+  function clearScroll() {
+    if (issue && !cloudTest && !isPreview) {
+      try { localStorage.removeItem('echoes.issue.position.'+issue); } catch { /* Optional. */ }
+    }
+  }
   function visit(p:Paragraph) {
     if (isPreview) return Promise.resolve();
-    return api('visits/'+p.id,'PUT',{question}).then(refresh);
+    clearScroll();
+    return api('visits/'+p.id,'PUT',visitBody).then(refresh);
   }
   function focusLine(p:Paragraph, options:{jump?:boolean;translate?:boolean}={}) {
     if(saving || submitting) return false;
@@ -209,7 +220,19 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
         return rect.bottom>top && rect.top<innerHeight;
       });
       const p=article.paragraphs.find(item=>item.id===visible?.dataset.paragraph);
-      if(p && p.id!==activeId) { remember(p); setMessage(''); }
+      if(p && p.id!==activeId) {
+        remember(p); setMessage('');
+        if (issue && !cloudTest && !isPreview) {
+          // Keep passive scrolling local. Tie it to the last explicit visit so a
+          // later visit on another device or removing a footprint supersedes it.
+          const base = archive.issues.find(item=>item.id===issue);
+          if (base?.resume_revision === revision && base.resume_paragraph) {
+            try { localStorage.setItem('echoes.issue.position.'+issue, JSON.stringify({
+              revision, base:base.resume_paragraph, paragraph:p.id
+            })); } catch { /* Explicit visits still provide a fallback. */ }
+          }
+        }
+      }
     }
     function scroll() {
       if(!scrollRequested.current) return;
@@ -240,6 +263,8 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   const sourceLink = <a href={article.url} target="_blank" rel="noreferrer">{isPreview?'相关访谈':'打开原刊'} ↗</a>;
   const notice=article.notice?.trim()==='正文已对照公开原刊。' ? '' : article.notice;
   const lead = <div className="reader-lead">
+    {edition && <div className="reader-issue"><a href={'#/'+returnTo}>《{edition.title||edition.question}》 · 目录</a>
+      <SaveIssue issue={edition} refresh={refresh}/></div>}
     <p className="eyeline">{isPreview?'回响　／　原创双语样文 · 只读':<>
       <Byline item={article}/>　／　{article.coverage==='link'?'来源预览':article.coverage==='preview'?'原刊短摘':'原刊阅读'}
     </>}</p>
