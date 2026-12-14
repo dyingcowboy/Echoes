@@ -170,6 +170,9 @@ def get_issue(issue:str):
           WHERE edition_id=%s AND checked ORDER BY s.ordinal""",(issue,))
         data["total_sources"]=db.one(c,"SELECT COUNT(*) AS total FROM edition_sources WHERE edition_id=%s",(issue,))["total"]
         if db.invited():
+            if data["state"]=="running":
+                data["needs_worker"]=db.one(c,"""SELECT lease_until IS NULL OR lease_until<=now() AS idle
+                    FROM jobs WHERE id=%s""",(issue,))["idle"]
             return data  # The shared Preview meter is not an individual reader’s ledger.
         costs=db.one(c,"SELECT COALESCE(SUM(accounted),0) AS total,COUNT(*) AS calls FROM requests WHERE edition_id=%s",(issue,))
         data["committed_upper_yuan"]=costs["total"]/1_000_000
@@ -201,6 +204,12 @@ def remove_issue(issue:str):
 
 @app.post("/api/issues/{issue}/{operation}")
 def manage_issue(issue:str,operation:str,tasks:BackgroundTasks):
+    if operation=="advance" and db.invited():
+        with db.transaction() as c:
+            db.one(c,"SELECT id FROM jobs WHERE id=%s",(issue,))
+        # Stay inside this request when recovering a cold or interrupted worker.
+        editorial.run_cloud_issue(db.room.get(),issue,app.state.provider)
+        return {"saved":True}
     with db.transaction() as c:
         job=db.one(c,"SELECT id,state,research_plan,gaps FROM jobs WHERE id=%s FOR UPDATE",(issue,))
         if operation=="pause":
@@ -211,6 +220,8 @@ def manage_issue(issue:str,operation:str,tasks:BackgroundTasks):
                 import json
                 plan=job["research_plan"].copy()
                 plan["steps"]=[s for s in plan["steps"] if s["goal"] in job["gaps"]]
+                for step in plan["steps"]:
+                    step.pop("expanded",None)
                 c.execute("""UPDATE jobs SET research_plan=%s::jsonb,search_step=0,candidates=NULL,gaps='{}'
                             WHERE id=%s""",(json.dumps(plan),issue))
             c.execute("""UPDATE jobs SET search_step=0,research_plan=NULL,candidates=NULL,gaps='{}'
@@ -218,7 +229,11 @@ def manage_issue(issue:str,operation:str,tasks:BackgroundTasks):
             claimed=c.execute("""UPDATE jobs SET state='running',run=%s,error='' WHERE id=%s
                                  AND state IN ('failed','paused','empty','partial') RETURNING id""",(run,issue)).fetchone()
             if claimed:
-                tasks.add_task(editorial.run_issue,issue,run,app.state.provider)
+                if db.invited():
+                    c.execute("UPDATE jobs SET lease_until=NULL WHERE id=%s",(issue,))
+                    tasks.add_task(editorial.run_cloud_issue,db.room.get(),issue,app.state.provider)
+                else:
+                    tasks.add_task(editorial.run_issue,issue,run,app.state.provider)
         else:
             raise db.Problem("未知任务操作。",404)
     return {"saved":True}

@@ -1,16 +1,18 @@
-"""The AI Preview has one reader and one shared, persistent spend limit."""
+"""Meter all invited rooms together, retaining the original single-reader Preview."""
 import json
 import os
 from urllib.request import Request
 
 from echoes import db
-from echoes.provider import Provider, decode_stream
+from echoes.provider import Provider, current_issue, decode_stream
 
 # Millionths of a yuan. Use Flash peak prices, assuming all input misses the cache.
 LIMIT = 250_000
+INVITED_LIMIT = 20_000_000
 TOKENS = 50_000
 OUTPUT = 512
 INPUT = 8192
+EDITOR_INPUT = 96 * 1024
 PER_MINUTE = 6
 PER_DAY = 40
 BASE = "https://api.deepseek.com/v1/"
@@ -32,14 +34,17 @@ def meter():
 
 def reserve(kind, amount, tokens):
     with meter() as c:
-        # Serialize the check and the reservation across all warm/cold function instances.
-        db.one(c, "SELECT id FROM budget WHERE id=1 FOR UPDATE")
-        usage = totals(c)
-        if usage["recent"] >= PER_MINUTE or usage["daily"] >= PER_DAY:
-            raise db.Problem("测试请求已达到频率上限，请稍后重试。", 429)
-        if usage["tokens"] + tokens > TOKENS:
-            raise db.Problem("测试 Token 额度不足，未调用模型。", 429)
-        key = db.reserve(c, kind, amount, LIMIT)
+        invited = db.invited()
+        if not invited:
+            db.one(c, "SELECT id FROM budget WHERE id=1 FOR UPDATE")
+            usage = totals(c)
+            if usage["recent"] >= PER_MINUTE or usage["daily"] >= PER_DAY:
+                raise db.Problem("测试请求已达到频率上限，请稍后重试。", 429)
+            if usage["tokens"] + tokens > TOKENS:
+                raise db.Problem("测试 Token 额度不足，未调用模型。", 429)
+        # db.reserve checks the ceiling in one atomic UPDATE. The shared ledger
+        # cannot reference a guest's private edition via public.requests.edition_id.
+        key = db.reserve(c, kind, amount, INVITED_LIMIT if invited else LIMIT)
         c.execute("UPDATE requests SET token_ceiling=%s WHERE id=%s", (tokens, key))
         return key
 
@@ -72,6 +77,8 @@ class PreviewAI(Provider):
         # Reuse Provider.search/fetch, with the same quota as conversations and translations.
         if kind not in ("search", "fetch") or path != "tools/" + kind or estimate != 5000:
             raise db.Problem("未开放此工具。", 403)
+        if kind == "search" and db.invited() and current_issue.get() is not None:
+            payload = {**payload, "need_content": False}
         key = self.begin(kind, estimate)
         try:
             with self.open_api(path, payload) as response:
@@ -84,17 +91,19 @@ class PreviewAI(Provider):
         settle(key, estimate, "accounted")
         return result
 
-    def stream(self, instruction, user_text, kind="chat"):
+    def stream(self, instruction, user_text, kind="chat", *, max_tokens=OUTPUT, json_output=False):
         messages = [{"role": "system", "content": instruction}, {"role": "user", "content": user_text}]
         upper = len(json.dumps(messages, ensure_ascii=False).encode()) + 512
-        if upper > INPUT:
+        if kind == "editorial" and upper > EDITOR_INPUT:
+            raise db.Problem("候选材料过长，无法完成本次编选。", 413)
+        if kind != "editorial" and upper > INPUT:
             raise db.Problem("对谈上下文过长，请精简问题或新开一轮。", 413)
         payload = {"model": "deepseek-flash", "thinking": {"type": "disabled"}, "messages": messages,
-                   "stream": True, "stream_options": {"include_usage": True}, "max_tokens": OUTPUT}
-        if kind == "onboarding":
+                   "stream": True, "stream_options": {"include_usage": True}, "max_tokens": max_tokens}
+        if json_output or kind == "onboarding":
             payload["response_format"] = {"type": "json_object"}
-        amount = upper * 2 + OUTPUT * 8
-        key = self.begin(kind, amount, upper + OUTPUT)
+        amount = upper * 2 + max_tokens * 8
+        key = self.begin(kind, amount, upper + max_tokens)
         stats = {}
         status, usage = "uncertain", None
         try:
@@ -113,9 +122,14 @@ class PreviewAI(Provider):
             # Unknown usage (including disconnects) retains the full reservation.
             settle(key, amount, status, usage)
 
-    def generate(self, instruction, user_text, **kwargs):
-        kind = "onboarding" if kwargs.get("json_output") else "translation"
-        answer = "".join(self.stream(instruction, user_text, kind)).strip()
+    def generate(self, instruction, user_text, deep=False, max_tokens=OUTPUT, json_output=False):
+        kind = "onboarding" if json_output else "translation"
+        if db.invited() and current_issue.get() is not None:
+            kind = "editorial"
+        elif not db.invited() or kind == "onboarding":
+            max_tokens = OUTPUT
+        answer = "".join(self.stream(instruction, user_text, kind, max_tokens=max_tokens,
+                                     json_output=json_output)).strip()
         if not answer:
-            raise db.Problem("未获取有效译文。", 502)
+            raise db.Problem("未获取有效译文。" if kind == "translation" else "未收到完整的模型回复。", 502)
         return answer

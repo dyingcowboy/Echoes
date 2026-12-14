@@ -95,7 +95,7 @@ export function CloudSearch({run,refresh,issues=[]}:{run:Run;refresh:()=>Promise
       <input type="search" id="cloud-query" aria-label="检索主题" value={query} readOnly={busy}
         onChange={e=>{setQuery(e.target.value);setDetail(null);setResults(null);}} aria-invalid={length>120}
         placeholder={invitedPreview?'最近对什么感兴趣？':'例如，诗歌与火车站'} required/>
-      {detail===null && <button disabled={busy||!ready}>{busy && topic?'正在检索…':invitedPreview?'成刊':'检索'}</button>}
+      {detail===null && <button disabled={busy||!ready}>{busy && topic?(invitedPreview?'正在编刊…':'正在检索…'):invitedPreview?'成刊':'检索'}</button>}
     </form>
     {length>120 && <p role="alert">检索主题最多 120 字，请再精简 {length-120} 字。</p>}
     {ready && <TopicFocus search topic={topic} busy={busy} detail={detail}

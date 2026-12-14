@@ -1,4 +1,4 @@
-"""Invite-only builds reuse the audited AI Preview and its shared limits."""
+"""Invite-only builds use the shared ledger and reader-scoped editorial jobs."""
 import os
 
 from fastapi.exceptions import RequestValidationError
@@ -11,6 +11,7 @@ os.environ["ECHOES_READING_TABLES"] = "1"
 from phase3 import allowed, app
 
 allowed["GET"] += r"|/initial-visit\.html|/api/issues/[a-f0-9]{32}"
+allowed["POST"] += r"|/api/issues/[a-f0-9]{32}/(pause|resume|advance)"
 for method in ("PUT", "DELETE"):
     allowed[method] += r"|/api/issues/[a-f0-9]{32}/shelf"
 for method in ("GET", "POST"):

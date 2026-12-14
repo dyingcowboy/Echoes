@@ -101,6 +101,8 @@ async def check(root, phase4):
         assert await status(host, "/api/dialogue/stream", "POST") == 401
         assert await status(host, "/api/session", "POST", "https://other.invalid") == 403
         assert await status(host, "/api/issues", "POST") == 403
+        for op in ("pause","resume","advance"):
+            assert await status(host, "/api/issues/"+"a"*32+"/"+op, "POST") == (401 if phase4 else 403)
         assert await status(host, "/initial-visit.html") == (401 if phase4 else 403)
         for path in ("invitations", "profile/skip", "onboarding/finish", "onboarding/follow-up"):
             assert await status(host, "/api/" + path, "POST") == (401 if phase4 else 403)

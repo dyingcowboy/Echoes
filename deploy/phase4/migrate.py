@@ -90,7 +90,21 @@ def reading_tables(c):
         db.select_room(c, 0)
 
 
-def migrate():
+def editorial_access(c):
+    # Keep old deployments readable. A null lease means no cloud worker owns the job.
+    for slot in range(SLOTS + 1):
+        db.select_room(c, slot)
+        c.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS lease_until timestamptz")
+        c.execute("""GRANT UPDATE(state,run,error,first_ready,search_query,candidates,research_plan,
+                     search_step,gaps,lease_until) ON jobs TO echoes_preview""")
+        c.execute("GRANT UPDATE(title,introduction) ON editions TO echoes_preview")
+        c.execute("GRANT INSERT(revision_id,notice),UPDATE(notice) ON source_previews TO echoes_preview")
+        c.execute("""GRANT UPDATE(paragraph_id,quote,title,reason,byline,publisher,kind)
+                     ON edition_sources TO echoes_preview""")
+    db.select_room(c, 0)
+
+
+def migrate(*, editorial_only=False):
     dsn = os.environ["ECHOES_MIGRATION_DSN"]
     url = urlsplit(dsn)
     local = url.hostname == "127.0.0.1" and url.path == "/echoes_phase2"
@@ -108,13 +122,19 @@ def migrate():
             raise SystemExit("Expected seeded Preview.")
         c.execute("SELECT token_ceiling FROM public.requests LIMIT 0")
         c.execute("SET LOCAL lock_timeout='3s'")
-        prepare(c)
-        reading_tables(c)
+        if not editorial_only:
+            prepare(c)
+            reading_tables(c)
+        editorial_access(c)
     print("Invitation schemas ready.", SLOTS)
 
 
 if __name__ == "__main__":
+    import argparse
+    parser=argparse.ArgumentParser()
+    parser.add_argument("--editorial-only",action="store_true")
+    args=parser.parse_args()
     try:
-        migrate()
+        migrate(editorial_only=args.editorial_only)
     except psycopg.Error as exc:
         raise SystemExit(f"Migration failed ({type(exc).__name__}, {exc.sqlstate}).") from None

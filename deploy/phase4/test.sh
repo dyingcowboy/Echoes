@@ -55,10 +55,8 @@ def fake_stream(*args, **kwargs):
     yield '测试'
     yield '回答'
 phase3.ai.stream=fake_stream
-phase3.ai.search=lambda query: [
-    dict(url='https://example.org/essay/'+str(i),title=query+str(i),
-         snippet='A short extract from the station essay '+str(i)) for i in range(2)]
-phase3.ai.generate=lambda *args,**kwargs: json.dumps(dict(character=2,greeting="测试问候"))
+import runpy
+runpy.run_path("server/tests/invited_publications.py")
 async def local(scope,receive,send):
     if scope["type"]=="http" and not (scope["path"].startswith('/api/') or scope["path"] in ("/initial-visit.html","/health")):
         return await static(scope,receive,send)
