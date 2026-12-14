@@ -15,6 +15,24 @@ async function check(browser) {
   })
   const picks = page.locator('.pick')
   const press = text => page.getByRole('button',{name:text}).click()
+  const photos = new Set()
+  async function checkPair(){
+    const items = await picks.evaluateAll(cards => Promise.all(cards.map(async card => {
+      const img = card.querySelector('img')
+      await img.decode()
+      return {text:card.innerText.trim(), name:card.querySelector('strong').innerText,
+        source:img.getAttribute('src'), width:img.naturalWidth}
+    })))
+    assert.equal(items.length,2)
+    assert.notEqual(items[0].source,items[1].source)
+    for(const {text,name,source,width} of items){
+      assert.equal(text,name)
+      assert.match(source,/^photos\/[a-z-]+\.jpg$/)
+      assert(width > 0)
+      photos.add(source)
+    }
+    return items
+  }
   const snap = name => process.env.ECHOES_INTRO_SHOTS === '1' &&
     page.screenshot({path:'output/playwright/literary-'+name+'.png',fullPage:true,animations:'disabled'})
   for (const [width,height] of [[390,844],[1280,840],[320,667]]) {
@@ -24,11 +42,10 @@ async function check(browser) {
       assert.equal(await picks.count(),2)
       assert.equal(await page.locator('html').getAttribute('data-variant'),variant)
       assert(await page.evaluate(async () => {
-        const print = new Image()
-        print.src = 'cards.png'
-        await print.decode()
+        await Promise.all([...document.images].map(img => img.decode()))
         return [...document.images].every(img => img.naturalWidth > 0) && !document.getAnimations().length
       }))
+      await checkPair()
       if(width !== 320) await snap(variant+'-'+width)
       for(const stage of ['open','choice','letter']){
         const layout = await page.evaluate(() => ({
@@ -51,15 +68,18 @@ async function check(browser) {
   for(let i=0;i<8;i++){
     await page.goto(start)
     for(let change=0;change<Math.floor(i/2);change++) await press('换一组')
-    const selected = await picks.nth(i%2).locator('strong').innerText()
+    const selected = (await checkPair())[i%2]
+    if(i%2===0) await snap('pair-'+i/2)
     await picks.nth(i%2).click()
     await page.locator('.crumb').waitFor()
     assert.equal(await picks.count(),2)
     for(let j=0;j<2;j++){
-      const detail = await picks.nth(j).locator('strong').innerText()
+      const detail = (await checkPair())[j]
       await picks.nth(j).click()
       await page.locator('.letter').waitFor()
-      assert.equal(await page.locator('.source').innerText(),selected+'　×　'+detail)
+      assert.equal(await page.locator('.source').innerText(),selected.name+'　×　'+detail.name)
+      assert.deepEqual(await page.locator('.pair img').evaluateAll(imgs => imgs.map(img => img.getAttribute('src'))),
+        [selected.source,detail.source])
       results.add(await page.locator('h1').innerText())
       if(i===0 && j===1) await snap('letter')
       await press('上一题')
@@ -68,6 +88,7 @@ async function check(browser) {
     assert.equal(await picks.count(),2)
   }
   assert.equal(results.size,16)
+  assert.equal(photos.size,19)
   await page.goto(start+'?variant=C')
   await page.locator('.stage .art').nth(1).click()
   assert.match(await page.locator('.crumb').innerText(),/武林外传/)
@@ -104,7 +125,7 @@ async function check(browser) {
   await phone.reload()
   assert.equal(await phone.locator('.pick').count(),2)
   assert.deepEqual(errors,[])
-  console.log('OK · 3 layouts × 3 viewports, 16 branches, back, skip, keyboard, motion, offline, touch')
+  console.log('OK · 3 layouts × 3 viewports, 16 branches, 19 photos, back, skip, keyboard, motion, offline, touch')
 }
 chromium.launch({channel:'chrome'}).then(async browser => {
   try { await check(browser) } finally { await browser.close() }
