@@ -1,0 +1,91 @@
+// Only use the disposable phase4 server and credentials created by test.sh.
+const assert = require('node:assert/strict');
+const {randomUUID} = require('node:crypto');
+const {readFileSync} = require('node:fs');
+const {chromium} = require('playwright');
+const origin = 'http://127.0.0.1:18769';
+const owner = JSON.parse(readFileSync(process.argv[2],'utf8'));
+
+async function api(page,method,path,data,status=200) {
+  const r=await page.request.fetch(origin+'/api/'+path,{method,data,headers:{Origin:origin}});
+  assert.equal(r.status(),status,method+' '+path+' '+r.status());
+  if (status===200) return r.headers()['content-type']?.includes('application/json') ? r.json() : r.text();
+}
+
+(async()=>{
+  const browser=await chromium.launch({channel:'chrome'});
+  try {
+    const host=await browser.newPage();
+    const page=await browser.newPage({viewport:{width:390,height:844},hasTouch:true});
+    page.setDefaultTimeout(8000);
+    await page.route('**/*', r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
+    await api(host,'POST','session',owner);
+    const {invitation}=await api(host,'POST','invitations');
+    const login={username:'r'+randomUUID().slice(0,8),password:randomUUID()};
+    await api(page,'POST','register',{...login,invitation});
+    await api(page,'POST','profile/skip');
+    await page.addInitScript(()=>localStorage.setItem('echoes.reader.mode','原文'));
+    const library=()=>api(page,'GET','library');
+    const before=await library();
+    assert.equal(before.issues.length,0);
+    const first=await api(page,'POST','roam/search',{query:'雨天',edition:true});
+    assert.equal((await library()).issues[0].saved,false);
+    await api(page,'PUT','issues/'+first.id+'/shelf');
+    assert.deepEqual((await library()).visits,before.visits);
+    await page.goto(origin+'/#/roam');
+    await page.locator('#cloud-query').fill('站台');
+    await page.locator('#topic-form button').click();
+    await page.locator('.issue-opening .folio-spine').waitFor({state:'attached'});
+    const id=new URL(page.url()).hash.split('/').at(-1);
+    const issue='issues/'+id;
+    const book=await api(page,'GET',issue);
+    assert.equal(book.number,2);
+    assert.equal(book.saved,false);
+    assert.equal(book.sources.length,2);
+    await api(host,'GET',issue,undefined,404);
+    await api(host,'PUT',issue+'/shelf',undefined,404);
+    await api(host,'GET','articles/'+book.sources[0].revision,undefined,404);
+    await page.locator('.issue-opening .read-issue').click();
+    await page.locator('.reader-issue .shelf-control button').click();
+    await page.locator('.reader-issue .shelf-control a').waitFor();
+    const progress=page.waitForResponse(r=>r.url().endsWith('/api/visits/'+book.sources[1].paragraph_id));
+    await page.getByLabel('下一页',{exact:true}).click();
+    assert.equal((await progress).status(),200);
+    const paragraph=book.sources[1].paragraph_id;
+    assert.equal((await api(page,'GET',issue)).resume_paragraph,paragraph);
+    await api(page,'PUT','marks/'+paragraph);
+    const note=randomUUID();
+    await api(page,'PUT','notes/'+note,{body:'站台上的手记',paragraph});
+    await api(page,'POST','thoughts/'+note+'/trail',{body:'第二天',id:randomUUID()});
+    await api(host,'GET','thoughts/'+note+'/trail',undefined,404);
+    const reply=await api(page,'POST','dialogue/stream',{question:'从手记接着聊',thought_id:note});
+    assert(JSON.parse(reply.trim().split('\n').at(-1)).turn.id);
+    await api(page,'DELETE','session');
+    await api(page,'POST','session',login);
+    await page.goto(origin+'/#/study/reunion?issue='+id);
+    await page.reload();
+    const current=page.locator('.saved-issues .folio-current');
+    await current.waitFor();
+    const selected=()=>current.getAttribute('data-binding');
+    assert.equal(await selected(),id);
+    await page.getByLabel('下一期',{exact:true}).tap();
+    await page.locator('.folio-current[data-binding="'+first.id+'"]').waitFor();
+    await page.getByLabel('上一期',{exact:true}).tap();
+    await page.locator('.folio-current[data-binding="'+id+'"]').waitFor();
+    await page.locator('.saved-issues .read-issue').tap();
+    await page.getByText('放回书架',{exact:true}).waitFor();
+    assert(page.url().includes(paragraph));
+    await page.getByText('放回书架',{exact:true}).tap();
+    await current.waitFor();
+    assert.equal(await selected(),id);
+    const remove=page.waitForResponse(r=>r.url().endsWith('/api/'+issue+'/shelf')&&r.request().method()==='DELETE');
+    await page.getByText('从书架取下',{exact:true}).tap();
+    assert.equal((await remove).status(),200);
+    const after=await library();
+    assert.deepEqual(after.issues.filter(i=>i.saved).map(i=>i.id),[first.id]);
+    assert(after.visits.some(v=>v.id===paragraph&&v.marked));
+    assert(after.notes.some(n=>n.id===note&&n.latest_thought==='第二天'));
+    assert.equal((await api(page,'GET',issue)).resume_paragraph,paragraph);
+    console.log('Invited edition, shelf, page turn, re-login, trail, removal and isolation passed.');
+  } finally {await browser.close();}
+})().catch(error=>{console.error(error);process.exitCode=1;});

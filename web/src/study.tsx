@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {creditText} from './credit';
 import { api, go, sourceName, type Library, type Note, type Run, type Visit } from './data';
 import { TalkSources, type Conversation } from './talk';
-import { cloudTest, isPreview } from './preview';
+import { cloudTest, isPreview, physicalEditions } from './preview';
 import { newThoughtId, talkTurnLink, ThoughtTrail, type ThoughtEditor } from './thoughtTrail';
 import './study.css';
 import {Spread, bindingStyle, notebook} from './folio';
@@ -95,7 +95,7 @@ function Shelf({ library, refresh, run, params }: Common & {params: URLSearchPar
   const visible = books.filter(b => (!theme || b.themes.includes(theme)) && (!kind || (b.kinds.length ? b.kinds : ['未标注']).includes(kind)));
   if (order === 'older') visible.reverse();
   const notes: Thought[] = library.notes;
-  return <>{!cloudTest && !isPreview && <SavedIssues issues={library.issues} selected={params.get('issue')||''} refresh={refresh}/>}
+  return <>{physicalEditions && <SavedIssues issues={library.issues} selected={params.get('issue')||''} refresh={refresh}/>}
     <h2>阅读足迹</h2><p>展开一篇读过的文章，找回原段、摘录和想法。</p>
     {books.length > 0 && <div className="shelf-filters">
       <label>体裁<select value={kind} onChange={e=>change('kind',e.target.value)}><option value="">全部体裁</option>{[...new Set(books.flatMap(b=>b.kinds.length?b.kinds:['未标注']))].map(k=><option key={k}>{k}</option>)}</select></label>
@@ -119,7 +119,7 @@ function Shelf({ library, refresh, run, params }: Common & {params: URLSearchPar
 function NoteDetail({ library, record, refresh, run }: Common & { record: string }) {
   const note: Thought | undefined = library.notes.find(n=>n.id===record);
   const isNew=record==='new', ticket=Boolean(note?.turn_id);
-  const withTrail = !cloudTest && !isPreview && !isNew;
+  const withTrail = physicalEditions && !isNew;
   const [editor,setEditor]=useState<ThoughtEditor>(isNew?'original':null);
   const [body,setBody]=useState(ticket?note?.personal || '':note?.body || '');
   const [title,setTitle]=useState(note?.caption || ''),[busy,setBusy]=useState(false);
@@ -177,7 +177,7 @@ function NoteDetail({ library, record, refresh, run }: Common & { record: string
     {note?.paragraph_id && note.revision && <section><h2>当时的原段</h2>{v&&<blockquote>{textOf(v)}</blockquote>}<a href={paragraphUrl(note.revision,note.paragraph_id)}>{note.title} · 回到原段 ↗</a></section>}
   </>;
   const back='#/study/thoughts'+(isNew?'':'?note='+encodeURIComponent(record));
-  const journal=note && !isPreview && !cloudTest ? notebook(note,library.notes.length-library.notes.indexOf(note)) : null;
+  const journal=note && physicalEditions ? notebook(note,library.notes.length-library.notes.indexOf(note)) : null;
   const head=<><p className="eyeline">{ticket?'尤里卡时刻':'读者手记'}{note?.saved_at?' · '+date(note.saved_at):''}</p>
     <h1>{isNew?'写点什么':note?.caption || (ticket?'记下的那一刻':journal?.title||'我的想法')}</h1></>;
   const entries=<>
@@ -250,7 +250,7 @@ export function Study(props:StudyProps) {
          <span>{v.title} · 回到原段 ↗</span>
          </a>
        </article>)}</>:
-     <>{notes.length && !isPreview && !cloudTest ? <Notebooks notes={notes} selected={params.get('note')||''}/> :
+     <>{notes.length && physicalEditions ? <Notebooks notes={notes} selected={params.get('note')||''}/> :
        <><p>自己写下的文字，和想留住的尤里卡时刻。</p><a className="study-button" href="#/study/note/new">写点什么</a></>}
        {notes.map(n=><article className="archive-entry" key={n.id}><small>{n.turn_id?(n.latest_thought||n.personal?'我 · 尤里卡时刻':'尤利西斯 · 尤里卡时刻'):'我 · 读者手记'}{n.saved_at?' · '+date(n.saved_at):''}</small><p><ThoughtLink note={n}/></p></article>)}</>}
     </>;

@@ -5,7 +5,7 @@ import {PressArt} from './pressArt';
 import {Glyph} from './print';
 import {readingTrail,type ReadingTrail} from './readingTrail';
 import {newThoughtId} from './thoughtTrail';
-import {isPreview,cloudTest} from './preview';
+import {isPreview,cloudTest,physicalEditions} from './preview';
 import {EditionNav, shelfUrl} from './issueShelf';
 import {bindingStyle,periodical,Spread} from './folio';
 import './reader.css';
@@ -55,8 +55,8 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   const query = new URLSearchParams(location.hash.split('?')[1]);
   const from = query.get('from') || '';
   const via = query.get('via');
-  const edition = !cloudTest && !isPreview && issue ? archive.issues.find(item=>item.id===issue) : undefined;
-  const visitBody = issue && !cloudTest && !isPreview ? {question,issue} : {question};
+  const edition = physicalEditions && issue ? archive.issues.find(item=>item.id===issue) : undefined;
+  const visitBody = issue && physicalEditions ? {question,issue} : {question};
   const returnTo = issue ? 'issue/'+encodeURIComponent(issue)+(via==='study'||via==='shelf'?'?from='+via:'') : /^(?:study|talk|roam)(?:$|[/?])/.test(from) ? from : 'roam';
   const returnLabel = issue ? '返回专题' : returnTo.startsWith('study') ? '返回书房' : returnTo.startsWith('talk') ? '返回对谈' : '返回漫游';
   const paragraph = article?.paragraphs.find(p=>p.id===activeId);
@@ -131,7 +131,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
     try { localStorage.setItem('echoes.reader.position.'+revision,p.id); } catch { /* The URL still holds the paragraph. */ }
   }
   function clearScroll() {
-    if (issue && !cloudTest && !isPreview) {
+    if (issue && physicalEditions) {
       try { localStorage.removeItem('echoes.issue.position.'+issue); } catch { /* Optional. */ }
     }
   }
@@ -223,7 +223,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
       const p=article.paragraphs.find(item=>item.id===visible?.dataset.paragraph);
       if(p && p.id!==activeId) {
         remember(p); setMessage('');
-        if (issue && !cloudTest && !isPreview) {
+        if (issue && physicalEditions) {
           // Keep passive scrolling local. Tie it to the last explicit visit so a
           // later visit on another device or removing a footprint supersedes it.
           const base = archive.issues.find(item=>item.id===issue);
@@ -266,7 +266,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   const lead = <div className="reader-lead">
     {edition && <small className="reader-number">回响　／　№ {periodical(edition).number}</small>}
     <p className="eyeline">{isPreview?'回响　／　原创双语样文 · 只读':<>
-      <Byline item={article}/>　／　{article.coverage==='link'?'来源预览':article.coverage==='preview'?'原刊短摘':'原刊阅读'}
+      <Byline item={article}/>　／　{article.coverage==='search'?'检索节选 · 以原刊为准':article.coverage==='link'?'来源预览':article.coverage==='preview'?'原刊短摘':'原刊阅读'}
     </>}</p>
     <h1>{title}</h1>
     {question && <p className="reader-origin">从「{question}」读到这里</p>}
@@ -332,7 +332,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
           if(!(event.target as Element).closest('a,button,textarea,input,form')&&!window.getSelection()?.toString())selectLine(p);
         }}>
         <div className="reader-folio"><button type="button" aria-pressed={active} onClick={()=>selectLine(p)}
-          aria-label={'选中第 '+n+' 段'}>{p.marked && <Glyph name="mark"/>} 第 {n} / {list.length} 段</button><span>{isPreview?'试读样文':article.coverage==='supplied'?'读者提供原文':'原刊文字'}</span></div>
+          aria-label={'选中第 '+n+' 段'}>{p.marked && <Glyph name="mark"/>} 第 {n} / {list.length} 段</button><span>{isPreview?'试读样文':article.coverage==='search'?'检索节选':article.coverage==='supplied'?'读者提供原文':'原刊文字'}</span></div>
         <div id={active?'reading-copy':undefined} className={'reader-columns'+(mode==='双语对照'?' pair':'')}>
           {(mode!=='译文' || !p.translation) && <div role="group" aria-label="原文"><p className={active?'original':'reader-original'}>{p.original}</p></div>}
           {mode!=='原文' && <div role="group" aria-label={isPreview?'样文译文':'由 AI 翻译'}>{p.translation ? <p className={active?'translated':'reader-translation'}>{p.translation}</p> :
@@ -399,10 +399,10 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
         const here=location.hash;
         run(async()=>{await visit(paragraph);if(location.hash===here)location.hash=talk(paragraph);});
       }}><Glyph name="talk"/>对谈</a>
-      <button aria-label="沿这段追问" onClick={()=>ask(paragraph,'')}><Glyph name="search"/>追问</button>
+      {!cloudTest && <button aria-label="沿这段追问" onClick={()=>ask(paragraph,'')}><Glyph name="search"/>追问</button>}
     </div>}
     {!edition && notice && <p className="reader-muted">{notice}</p>}
-    {!isPreview && trail && !writing && !asking && ('href' in trail ?
+    {!isPreview && !cloudTest && trail && !writing && !asking && ('href' in trail ?
       <a className="reader-trail" href={trail.href}><span>{trail.question}<small>{trail.source}</small></span><Glyph name="arrow"/></a> :
       <button className="reader-trail" onClick={()=>{
         const source=list.find(p=>p.id===trail.paragraphId);

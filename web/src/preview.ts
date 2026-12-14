@@ -6,6 +6,7 @@ export const isPreview = import.meta.env.MODE === 'vercel-preview';
 export const invitedPreview = import.meta.env.MODE === 'phase4';
 export const cloudAI = invitedPreview || import.meta.env.MODE === 'phase3';
 export const cloudTest = cloudAI || import.meta.env.MODE === 'phase2';
+export const physicalEditions = !isPreview && (!cloudTest || invitedPreview);
 export const unavailable = '试读版未连接私人书房和 AI 服务，请在本机版使用此功能。';
 
 // Keep the sample separate from the reader's library, even when a private URL is pasted.

@@ -3,7 +3,7 @@ import {api,go,sourceName,type Library,type Run} from './data';
 import {Glyph} from './print';
 import {TalkCompanion} from './talkCompanion';
 import {useTalkVoice} from './talkVoice';
-import {cloudAI,cloudTest,invitedPreview,isPreview} from './preview';
+import {cloudAI,cloudTest,invitedPreview,isPreview,physicalEditions} from './preview';
 import {talkTurnLink,ThoughtEntryForm} from './thoughtTrail';
 import {streamReply} from './cloudAI';
 import './talk.css';
@@ -138,7 +138,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
   const momentSection=useRef<HTMLElement>(null);
   const momentButton=useRef<HTMLButtonElement>(null);
   const previous=params.get('turn'),from=params.get('from');
-  const thoughtId=cloudTest || isPreview ? null : params.get('thought');
+  const thoughtId=physicalEditions ? params.get('thought') : null;
   const thought=thoughtId ? library.notes.find(note=>note.id===thoughtId) : null;
   const missingThought=thoughtId!==null && !thought;
   const ownWords=thought?.latest_thought || thought?.personal;

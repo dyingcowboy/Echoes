@@ -80,19 +80,22 @@ function App() {
     if (!library) return error ? <button onClick={() => run(refresh)}>重新连接</button> : <p>正在打开回响…</p>;
     if (invitedPreview && survey) return <Portrait firstVisit={firstVisit} {...props} />;
     if (cloudTest && page === 'roam') {
-      const sample = library.visits[0];
+      const sample = library.visits.find(v=>v.url==='https://example.org/echoes/phase2') || (!invitedPreview && library.visits[0]);
       return <section className="roam-page">
-        <h1>{sample?.title || '测试书房'}</h1>
+        {invitedPreview ? <>
+          <CloudSearch {...props}/>
+          <p><a href="#/study/reunion">我的藏刊 →</a></p>
+        </> : <h1>{sample && sample.title || '测试书房'}</h1>}
         {cloudAI && <p><a href="#/talk">与尤利西斯对谈 →</a></p>}
         {sample && <a className="open-pick" href={'#/read/' + sample.revision}>阅读样文，摘录或写手记 →</a>}
         <p><a href="#/study/thoughts">我的手记</a>　<a href="#/study/marks">我的摘录</a>　<a href="#/study/media">影音收藏</a></p>
         {invitedPreview && <p><a href="#/welcome">开始初访问卷</a>　<a href="#/portrait">我的文化画像</a></p>}
         <a href="#/study/settings">账号与退出</a>
         {invitedPreview && 'can_invite' in library && library.can_invite === true && <Invitations/>}
-        {cloudAI && <CloudSearch run={run}/>}
+        {cloudAI && !invitedPreview && <CloudSearch {...props}/>}
       </section>;
     }
-    if (cloudTest && !['study','read','media'].includes(page) && !(cloudAI && page==='talk')) {
+    if (cloudTest && !['study','read','media'].includes(page) && !(cloudAI && page==='talk') && !(invitedPreview && page==='issue')) {
       return <p>本次测试仅开放阅读和书房记录。 <a href="#/roam">返回样文</a></p>;
     }
     if (isPreview && (survey || !['roam','read','study','talk'].includes(page))) {
