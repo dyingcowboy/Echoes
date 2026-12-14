@@ -1,10 +1,10 @@
 # 初访图像来源
 
-供「夜还长」本地样张及正式初访设计评审，2026-12-14 核对。题词和情境为试写，出题与加映不额外请求外站图片。
+用于「夜还长」样张及正式初访，2026-12-15 更新。题词和情境为试写，出题与加映不额外请求外站图片。
 
 ## 正式题库新增素材
 
-- [四张影视海报及版本出处](posters/FILMS.md)。海报采用完整画幅，公开分发许可仍待核实。
+- [八幅影视主题插画及创作说明](posters/FILMS.md)。首题保留完整画幅，次题角标和题词沿用选中的同一张图。
 - [四幅公版绘画及馆藏出处](photos/ART.md)和[作家肖像、音乐现场的摄影署名与许可](photos/PEOPLE.md)。竖版或宽幅图片在卡面居中或按主体位置裁切展示，文件保留原图。
 - 原创手绘小景配[《星际穿越》](sketch/interstellar.svg)、[《千禧曼波》](sketch/mambo.svg)、[《帕特森》](sketch/paterson.svg)、[《花样年华》](sketch/mood.svg)。小景只用于手绘卡底。
 
@@ -12,16 +12,9 @@
 
 本版用 SVG 代码绘制[排线和双线框](sketch/paper.svg)，以及[香港楼群](sketch/chungking.svg)、[客栈飞檐](sketch/wulin.svg)、[巴黎河岸](sketch/paris.svg)和[深夜小店](sketch/diner.svg)四幅原创场景。速写是对作品氛围的想象，保留在封面之外。
 
-## 影视封面（posters）
+## 作家插画
 
-首题保留完整画幅，次题角标和题词沿用选中的同一张图。以下图片取自发行方、电影节或播放平台的作品页，仅用于本地设计评审。尚未确认公开分发授权。
-
-| 本地文件 | 作品页 | 来源与版本 |
-| --- | --- | --- |
-| chungking.jpg | [《重庆森林》](https://www.criterion.com/films/226-chungking-express) | Criterion 收藏版 · [原图](https://images.criterion.com/films/2e4a085f40d596d24e8d171a92bc2567/8BbreVEmhjgBpsnjSy0hb0d2rUp0Ic_large.jpg) |
-| wulin.jpg | [《武林外传》](https://www.iqiyi.com/a_19rrk2hct9.html) | 爱奇艺剧集封面 · [原图](https://pic5.iqiyipic.com/image/20231109/65/80/a_50133980_m_601_m15_579_772.jpg) |
-| paris.jpg | [《午夜巴黎》](https://www.festival-cannes.com/en/f/midnight-in-paris/) | 戛纳电影节收录的法文海报 · [原图](https://img.festival-cannes.com/eyJidWNrZXQiOiJtZWRpYSIsImtleSI6InVwbG9hZHNcLzIwMjNcLzAzXC83NzExMy5qcGciLCJlZGl0cyI6eyJyZXNpemUiOnsid2lkdGgiOjE2MDAsImZpdCI6ImNvdmVyIn19fQ%3D%3D) |
-| diner.jpg | [《深夜食堂》](https://www.bilibili.com/bangumi/media/md28222719/) | 哔哩哔哩日剧第一季封面 · [原图](https://i0.hdslb.com/bfs/bangumi/391a87d831570ec81bdcf1625125652050462a73.jpg) |
+[张爱玲](photos/chang.jpg)是本版使用 AI 创作的想象肖像，以民国时期上海的窗格、旗袍和书桌为线索。
 
 ## 照片与文献（photos）
 
@@ -36,7 +29,6 @@
 | wong.jpg | Wong_Kar-wai_Berlin_cropped.jpg | [王家卫](https://commons.wikimedia.org/wiki/File:Wong_Kar-wai_Berlin_cropped.jpg) | Siebbi（Thore Siebrands），Loeba 裁切 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
 | wang.jpg | Wangle_Zengqi_relics_1.jpg | [汪曾祺 · 文游台陈列的名片与茶具](https://commons.wikimedia.org/wiki/File:Wangle_Zengqi_relics_1.jpg) | Huangchenhai | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
 | murakami.jpg | Haruki_Murakami_2018.jpg | [村上春树](https://commons.wikimedia.org/wiki/File:Haruki_Murakami_2018.jpg) | Ministerio Cultura y Patrimonio | [Public Domain Mark](https://creativecommons.org/publicdomain/mark/1.0/) |
-| chang.jpg | Eileen_Chang_%28cropped%29.jpg | [张爱玲 · 1944 年照片](https://commons.wikimedia.org/wiki/File:Eileen_Chang_%28cropped%29.jpg) | 摄影者未详 | PD-China，仅据文件页标记，未核实其他地区状态 |
 | tape.jpg | TDK_MA-R90_Compact_Audio_Cassette.jpg | [录音磁带](https://commons.wikimedia.org/wiki/File:TDK_MA-R90_Compact_Audio_Cassette.jpg) | Scott Schiller | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/) |
 | pineapple.jpg | Canned_Pineapple_Chunks.jpg | [凤梨罐头](https://commons.wikimedia.org/wiki/File:Canned_Pineapple_Chunks.jpg) | Alabama Extension | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
 | bowl.jpg | Noodles_with_chopsticks_and_bowl.JPG | [碗筷](https://commons.wikimedia.org/wiki/File:Noodles_with_chopsticks_and_bowl.JPG) | Sandister Tei | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |

@@ -140,7 +140,9 @@ function savedSetup() {
       <button type="button" data-setup="card" class="visit-primary">领取我的文艺人格卡 →</button>
       <button type="button" data-setup="more">想再聊几句</button>
       <button type="button" data-setup="enter">${view.welcome21?'开始漫游':'回到书房'}</button>
-    </div></section>`, 'narrow');
+    </div>
+    <small><a href="https://github.com/dyingcowboy/Echoes/blob/main/prototype/literary-intro/SOURCES.md" target="_blank" rel="noopener noreferrer">图像来源</a></small>
+  </section>`, 'narrow');
   focusVisit('.setup-page h1');
 }
 

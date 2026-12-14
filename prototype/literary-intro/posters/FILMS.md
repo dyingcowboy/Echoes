@@ -1,10 +1,14 @@
-# 初访扩展电影海报
+# 初访 · 八幅影视封面
 
-2026-12-14 核对。四张图片取自 IMP Awards 电影海报档案，保留档案页展示的完整 JPEG。仅供本地设计评审，尚未确认公开分发许可。
+2026-12-15 为回响设计的主题插画。以物件和场景提示片名，采用 AI 生成的双色或三色套印风格八联画，按格导出 JPEG。所有画面均为独立创作，不代表发行方。
 
-| 本地文件 | 作品与海报版本 | 尺寸 | 原图 |
-| --- | --- | --- | --- |
-| interstellar.jpg | [《星际穿越》· 英文星空先导海报](https://www.impawards.com/2014/interstellar.html) | 509 × 755 | [JPEG](https://www.impawards.com/2014/posters/interstellar.jpg) |
-| mood.jpg | [《花样年华》· 英文双人海报](https://www.impawards.com/2001/in_the_mood_for_love.html) | 505 × 755 | [JPEG](https://www.impawards.com/2001/posters/in_the_mood_for_love.jpg) |
-| paterson.jpg | [《帕特森》· 德文瀑布插画版](https://www.impawards.com/2016/paterson_ver2.html) | 533 × 755 | [JPEG](https://www.impawards.com/2016/posters/paterson_ver2.jpg) |
-| mambo.jpg | [《千禧曼波》· 西班牙文海报](https://www.impawards.com/intl/taiwan/2001/qian_xi_man_bo_ver3.html) | 536 × 755 | [JPEG](https://www.impawards.com/intl/taiwan/2001/posters/qian_xi_man_bo_ver3.jpg) |
+| 文件 | 作品 | 画面线索 |
+| --- | --- | --- |
+| [chungking.jpg](chungking.jpg) | 重庆森林 | 霓虹灯与凤梨罐头 |
+| [wulin.jpg](wulin.jpg) | 武林外传 | 客栈屋檐、红灯笼与猫 |
+| [paris.jpg](paris.jpg) | 午夜巴黎 | 钟面下的塞纳河 |
+| [diner.jpg](diner.jpg) | 深夜食堂 | 暖帘前的一碗面 |
+| [paterson.jpg](paterson.jpg) | 帕特森 | 驶过笔记本的公交车 |
+| [interstellar.jpg](interstellar.jpg) | 星际穿越 | 星环下的人影 |
+| [mood.jpg](mood.jpg) | 花样年华 | 花窗和牡丹暖瓶 |
+| [mambo.jpg](mambo.jpg) | 千禧曼波 | 蓝色天桥上的长围巾 |
