@@ -42,6 +42,19 @@ class InvitedMeterTests(unittest.TestCase):
             self.ai.search("book")
         self.send.assert_called_once()
 
+    def test_selection_prompt_explicitly_requests_json_without_help_from_article_text(self):
+        self.addCleanup(current_issue.reset, current_issue.set("guest-issue"))
+        self.send.return_value = reply('{"ref":null}')
+        url = "https://example.org/interview"
+        candidate = dict(url=url, publisher_checked_url=url, names=["Interview"], publisher="Journal",
+                         byline="Reporter", blocks=["Opening", "The station."], passages=["The station."])
+        result = editorial.select_source({"question":"写作灵感来自哪里？", "taste":""}, {"primary":False},
+                                         [candidate], self.ai)
+        self.assertIsNone(result)
+        payload = self.send.call_args.args[1]
+        self.assertEqual(payload["response_format"], {"type":"json_object"})
+        self.assertIn("json", payload["messages"][0]["content"].casefold())
+
     def test_editorial_json_and_prose_preserve_requested_length_and_record_usage(self):
         self.addCleanup(current_issue.reset, current_issue.set("guest-issue"))
         self.send.side_effect = [reply('{"ref":1}'), reply("入选理由")]

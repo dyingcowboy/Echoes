@@ -46,6 +46,8 @@ def generate(instruction, user_text, **kwargs):
             return json.dumps({"subject": key})
         return json.dumps(dict(character=2,greeting="测试问候"))
     data = json.loads(user_text)
+    if kwargs.get("json_output"):
+        assert "json" in instruction.casefold()
     if "steps" in instruction:
         return json.dumps({"title":data["question"],"steps":[
             {"query":data["question"]+str(n),"goal":"station","sites":["example.org"]} for n in (1,2)]})
