@@ -3,6 +3,18 @@ main.page:has(.room-stage){width:100%;max-width:1600px;margin:0 auto}
 .room-stage{position:relative;isolation:isolate;container-type:size;width:100%;height:calc(100svh - 76px);min-height:360px;overflow:hidden;background:#292a25}
 .room-world{position:absolute;width:max(100cqw,150cqh);aspect-ratio:1.5;left:50%;top:50%;transform:translate(-50%,-50%)}
 .room-background{display:block;width:100%;height:100%;object-fit:cover}
+/* The eye centres are coordinates on each print, independent of the viewport crop. */
+.cat-blink{position:absolute;inset:0;pointer-events:none}
+.cat-blink::before,.cat-blink::after{content:"";position:absolute;left:75.5%;top:48.55%;width:1.5%;height:1.48%;background:linear-gradient(#24252e 50%,#13141e 70%,#302c30 83%);transform:translate(-50%,-50%) rotate(17deg);border-radius:50%;clip-path:inset(0 0 100%);animation:cat-blink 15s ease-in-out infinite}
+.cat-blink::after{left:77.68%;transform:translate(-50%,-50%) rotate(-17deg)}
+@keyframes cat-blink{
+  16%,19%,72%,76%{clip-path:inset(0 0 100%)}
+  17%,17.5%,73%,74.1%{clip-path:inset(0)}
+}
+.cat-aside{position:absolute;right:27%;bottom:53%;padding:.65em 1em;pointer-events:none;max-width:60cqw;box-shadow:0 4px 14px #30201242;background:#fff4d9;color:#30271b;border-radius:15px 15px 2px 15px;font:500 clamp(.9rem,1.4vw,1.14rem)/1.5 var(--serif);text-wrap:balance;animation:cat-aside 6s both}
+.cat-aside::after{content:"";position:absolute;bottom:0;right:-8px;width:10px;height:10px;clip-path:polygon(0 0,100% 100%,0 100%);background:inherit}
+@keyframes cat-aside{0%,100%{opacity:0;transform:translateY(4px)}8%,90%{opacity:1;transform:translateY(0)}}
+.tea-steam{display:none}
 .room-stage .room-light,.room-stage .window-air{position:absolute;inset:0;pointer-events:none}
 .room-stage .room-light{background:linear-gradient(117deg,transparent 25%,#ffe4a525 48%,transparent 55%);mix-blend-mode:soft-light;animation:window-glow 14s ease-in-out infinite alternate}
 .light-dusk .room-background{filter:sepia(.18) brightness(.68) saturate(.87)}
@@ -10,6 +22,16 @@ main.page:has(.room-stage){width:100%;max-width:1600px;margin:0 auto}
 .light-rain .room-background{filter:saturate(.65) brightness(.82)}
 .light-rain .room-light{background:linear-gradient(110deg,#889aac66,transparent 78%);mix-blend-mode:screen}
 .room-stage .window-air{left:28%;top:5%;width:42%;height:44%;overflow:hidden;opacity:.7}
+.window-air::before{content:"";position:absolute;top:7%;left:40%;width:3%;aspect-ratio:1/1.6;border-radius:85% 0;background:linear-gradient(45deg,#a74819 45%,#fff0b1 49%,#cd5f19 53%);opacity:0;animation:leaf-fall 12s ease-in-out infinite}
+.light-rain .window-air::before{display:none}
+@keyframes leaf-fall{
+  0%{transform:translate(0,0) rotate(-26deg)}
+  9%{opacity:.95}
+  17%{transform:translate(430%,260%) rotate(60deg)}
+  36%{transform:translate(10%,580%) rotate(-45deg)}
+  48%{opacity:.86}
+  57%,100%{transform:translate(590%,980%) rotate(110deg);opacity:0}
+}
 .window-air::after{content:"";position:absolute;inset:-15%;background-image:radial-gradient(circle at 35% 13%,#fff6be 0 1px,transparent 2px),radial-gradient(circle at 70% 55%,#fff4bf 0 1px,transparent 2px),radial-gradient(circle at 55% 76%,#ffecab 0 1px,transparent 2px);background-size:41% 65%;animation:dust-drift 11s ease-in-out infinite alternate}
 .light-rain .window-air::after{background-image:linear-gradient(105deg,transparent 48%,#f1f4f28a 50%,transparent 52%);background-size:43px 38px;animation:window-rain 1.4s linear infinite}
 @keyframes window-glow{from{opacity:.38}to{opacity:.9}}
@@ -34,8 +56,10 @@ main.page:has(.room-stage){width:100%;max-width:1600px;margin:0 auto}
 .room-toolbar :is(button,a),.room-sign button{min-height:44px;border-radius:30px;padding:.3rem .9rem;background:#222920cf;border:1px solid #e5d8b185;color:#fff6dc;font-size:.9rem}
 .room-toolbar a{display:flex;align-items:center;text-decoration:none}
 .room-toolbar a:hover{color:white;background:#222920}
-.room-sign{left:clamp(1rem,5vw,4.5rem);right:clamp(1rem,5vw,4.5rem);bottom:max(1.4rem,env(safe-area-inset-bottom));justify-content:space-between}
+.room-sign{left:clamp(1rem,5vw,4.5rem);right:clamp(1rem,5vw,4.5rem);bottom:max(1.4rem,env(safe-area-inset-bottom));justify-content:space-between;pointer-events:none}
+.room-sign button{pointer-events:auto}
 .room-stage .room-sign h1{margin:0;font:500 clamp(1.8rem,4.3vw,3.2rem)/1.2 var(--serif);color:#fff4ce;letter-spacing:.14em;text-shadow:0 2px 6px #38291c}
+.room-sign .room-quiet{margin-left:auto;display:grid;place-items:center;padding:0;min-width:44px}
 .room-panel{padding:1.1rem 1.3rem;max-width:min(27rem,calc(100vw - 2rem));width:25rem;max-height:75dvh;margin:auto max(1rem,4vw) 1.3rem auto;overflow:auto;border:1px solid #ab9879;background:#fbf7ed;color:#292d29;border-radius:15px;box-shadow:0 12px 50px #151b2045}
 .room-panel::backdrop{background:#1b251d23}
 .room-panel header{display:flex;align-items:center;justify-content:space-between}
@@ -49,9 +73,16 @@ main.page:has(.room-stage){width:100%;max-width:1600px;margin:0 auto}
 .room-panel .decor-save{margin:.55rem 0;border-radius:7px;padding:.48rem 1rem}
 .room-collection{border-top:1px solid #d8cdb8;padding-top:.6rem;margin-top:.6rem}
 .room-panel .room-columns{display:block}
-@media(max-width:680px) and (orientation:portrait){
+@media(orientation:portrait){
  .room-stage{height:calc(100svh - 60px);min-height:360px}
  .room-world{width:max(100cqw,66.667cqh);aspect-ratio:2/3;left:35%;transform:translate(-35%,-50%)}
+ .cat-blink::before,.cat-blink::after{left:71.8%;top:42.2%;width:2.3%;height:1.3%;background:linear-gradient(#231c18 50%,#141412 70%,#30261e 85%)}
+ .cat-blink::after{left:75.7%;top:41.6%}
+ .cat-aside{right:34.5%;bottom:59%;max-width:62cqw}
+ .room-stage .window-air{left:44%;top:14%;width:36%;height:22%}
+ .tea-steam{position:absolute;display:block;width:7%;left:30%;bottom:34%;pointer-events:none;fill:none;stroke:#fff4d6;stroke-width:4;filter:blur(1.5px)}
+ .tea-steam path{opacity:0;animation:tea-steam 4.6s ease-out infinite}
+ .tea-steam path+path{animation-delay:-2.3s}
  .room-panel{margin:auto auto .65rem;max-height:62dvh}
  .target-shelf{left:3%;top:41%;width:28%;height:29%}
  .target-desk{left:37%;top:68%;width:57%;height:17%}
@@ -59,4 +90,22 @@ main.page:has(.room-stage){width:100%;max-width:1600px;margin:0 auto}
  .page-shelf{left:24%;top:53%}.page-desk{left:39%;top:74%}
  .placed-shelf{left:26%;top:39%}.placed-desk{left:50%;top:66%}
 }
-@media(prefers-reduced-motion:reduce){.room-stage .room-light,.window-air::after{animation:none}}
+@keyframes tea-steam{0%{transform:translateY(8%)}35%{opacity:.68}100%{transform:translate(10%,-45%);opacity:0}}
+@media(max-width:350px){
+ .room-stage .room-sign h1{font-size:1.6rem;letter-spacing:.08em}
+ .room-sign button,.room-toolbar :is(button,a){padding-inline:.65rem}
+}
+@media(orientation:landscape) and (max-height:480px){
+ .room-stage{min-height:186px}
+ .room-stage .room-sign{bottom:6px}
+ .room-sign h1{position:absolute;clip-path:inset(50%)}
+ .room-toolbar{top:5px;left:1rem;right:auto}
+ .room-world{top:56%;transform:translate(-50%,-56%)}
+ .target-desk{top:calc(56% + 26cqh);height:44px;left:42%;width:26%}
+ .target-desk span,.target-shelf span{top:auto;bottom:calc(50% + 10px)}
+ .page-desk{top:calc(56% + 24cqh);left:65%}
+}
+.room-stage[data-paused=true] .room-world :is(.room-light,.tea-steam path),
+.room-stage[data-paused=true] :is(.window-air,.cat-blink)::before,
+.room-stage[data-paused=true] :is(.window-air,.cat-blink)::after{animation:none}
+@media(prefers-reduced-motion:reduce){.room-sign .room-quiet{display:none}}
