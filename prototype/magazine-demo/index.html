@@ -83,10 +83,10 @@ h1,h2{font-family:var(--song);text-wrap:balance}
 h1{font-size:clamp(49px,5.3vw,78px);letter-spacing:-.04em;line-height:1.28;font-weight:900;margin:24px 0 3px}
 .action{display:inline-flex;background:var(--ink);color:#fff9ed;gap:30px;font-size:15px;line-height:1.1;padding:18px 23px;letter-spacing:.07em;border-radius:2px}
 .action:hover{background:var(--red);color:white}
-.toc{margin-top:clamp(34px,5vh,67px);border-top:1px solid var(--ink)}
-.toc button{display:grid;grid-template-columns:35px 1fr auto 20px;align-items:center;width:100%;text-align:left;padding:17px 0;gap:8px;border-bottom:1px solid var(--line);font:bold 18px/1.35 var(--song)}
-.toc em{font:italic 18px var(--roman);color:var(--red)}
-.toc small{font:15px var(--roman);color:var(--muted)}
+.toc{display:grid;flex:1;grid-auto-rows:1fr}
+.toc button{display:grid;grid-template-columns:28px 1fr 20px;align-items:baseline;align-content:center;width:100%;text-align:left;padding:18px 0;gap:12px;border-bottom:1px solid var(--line);font:bold clamp(19px,1.6vw,23px)/1.4 var(--song)}
+.toc em{font:italic 22px var(--roman);color:var(--red)}
+.toc .thread{display:block;margin-top:10px;font:normal clamp(16px,1.2vw,18px)/1.75 var(--song);text-wrap:pretty;color:#46554e}
 .toc svg{justify-self:end}
 .toc button:hover svg{transform:translateX(3px)}
 footer{padding:24px 0 44px;border-top:1px solid var(--line);display:flex;justify-content:space-between;color:var(--muted);font-size:12px;letter-spacing:.08em}
@@ -134,7 +134,6 @@ dialog{--ink:#172e2c;--muted:#596660;--red:#a33e26;--line:#cbc9bb;max-width:min(
 dialog::backdrop{background:#0b1c1db0}
 body:has(dialog[open]){overflow:hidden}
 dialog h2{font-size:30px;margin:12px 0 16px}
-dialog .toc{margin:24px 0}
 .close{position:absolute;top:15px;right:15px;width:40px;height:40px;font-size:26px}
 audio{width:100%;margin:15px 0}
 .cues{max-height:40dvh;overflow:auto}
@@ -278,14 +277,8 @@ dialog{padding:28px 22px}
 .modes button[aria-pressed=true],.modes button:hover{color:var(--red);border-color:currentColor}
 .preface .plate{height:clamp(164px,24svh,256px);margin-bottom:24px}
 .preface .plate img{object-position:50% 52%}
-.preface p{margin:7px 0}
-.catalogue h2{color:var(--red);font:600 15px var(--song);letter-spacing:.15em;margin:16px 0}
-.catalogue .toc+h2{margin-top:clamp(30px,6svh,64px)}
-.catalogue .toc{margin:0}
-.toc button{min-height:clamp(58px,7.3svh,86px);padding:12px 0;font-size:clamp(17px,1.44vw,22px);grid-template-columns:30px 1fr auto auto}
-.toc button svg{grid-column:4}
-.toc small{font:13px var(--song)}
-.toc button:hover span{translate:4px 0}
+.preface .question{color:var(--red);font-size:clamp(19px,1.54vw,24px);line-height:1.62;margin:8px 0}.preface .question span{display:inline-block}
+.catalogue .folio-line{margin-bottom:0}
 .work-title h1{font-size:clamp(26px,2.35vw,36px);letter-spacing:0;line-height:1.21}
 .work-title h1[lang=en]{font:normal clamp(30px,2.8vw,43px)/1.12 var(--roman);letter-spacing:-.025em}
 .work-title i{display:block;font:italic 20px/1.35 var(--roman);margin-bottom:9px}
@@ -304,44 +297,32 @@ dialog{padding:28px 22px}
 @supports(grid-template-rows:subgrid){
  .parallel .leaf{display:grid;grid-row:1 / span var(--rows);grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr)}
 }
-.verse .passage p{white-space:pre-line;text-wrap:wrap;line-height:1.8;font-size:clamp(18px,1.56vw,22px)}
-.verse .work-title{margin:clamp(20px,6svh,70px) 0 18px}
-.verse .passage{margin-top:18px}
-.verse .references{margin-top:44px}
-.parallel:has(.verse){min-height:clamp(535px,70svh,720px);align-content:stretch}
 @media(min-width:881px){
  .in-work .audiolink,.in-work .divider{display:none}
  .reading:not(.in-work) main{padding-bottom:46px}
- .pages:not(.parallel) .verse.right .passage:first-of-type{margin-top:42px}
 }
 @media(max-width:880px){
  .reading header{width:min(88%,630px)}
  .reading.in-work header{height:68px}
- .preface .folio-line,.preface .plate,.preface p,.in-work .audiolink,.in-work .divider{display:none}
+ .preface .folio-line,.preface .plate,.preface .scene,.in-work .audiolink,.in-work .divider{display:none}
  .preface h1{margin:0;font-size:27px}
- .catalogue .folio-line{display:flex;margin-bottom:4px}
- .catalogue .toc+h2{margin-top:32px}
- .toc button{min-height:58px;font-size:17px;grid-template-columns:24px 1fr auto 16px;gap:4px}
- .toc small{font-size:12px}
+ .preface .question{margin:12px 0 0;font-size:18px}
+ .catalogue .folio-line{display:flex}
+ .toc button{font-size:18px;grid-template-columns:22px 1fr 16px;gap:9px}
+ .toc em{font-size:18px}
+ .toc .thread{margin-top:6px;font-size:16px;line-height:1.6}
  .reading:not(.in-work) main{padding-bottom:36px}
  .passage p[lang=en]{font-size:20px}
  .passage{margin-top:22px}
  .leaf.right:has(.passage){padding-top:0}
- .verse .work-title{margin:0}
- .verse .passage p{font-size:19px}
  .in-work .contents svg,.in-work .brand svg{display:none}
  .modes{gap:14px}
  .modes button,.in-work .contents,.in-work .brand i{font-size:14px}
 }
-@media(max-width:490px),(min-width:881px) and (max-width:1090px){
- .toc button:has(small){grid-template-columns:24px 1fr 16px;row-gap:4px}
- .toc button:has(small) svg{grid-row:1/3;grid-column:3}
- .toc button small{display:block;grid-column:2}
-}
 @media(max-width:360px){
  .modes{gap:10px}
  .modes button,.in-work .contents,.in-work .brand i{font-size:13px}
- .toc button{font-size:16px}
+ .toc button{font-size:16px;gap:6px;padding:14px 0}
 }
 </style>
 <div id="viewport"><header>
@@ -383,22 +364,12 @@ const entries=[
   speaker:'奥本海姆转述菲尔德对剪辑师的提问'},
 
 ];
-const poems=[
- {title:'在地铁站',subtitle:'In a Station of the Metro',author:'埃兹拉·庞德',name:'Ezra Pound',edition:'Personae · 1926',view:'特写',
-  url:'https://poets.org/poem/station-metro',
-  paragraphs:[{en:'The apparition of these faces in the crowd;\nPetals on a wet, black bough.',zh:'人群中，这些面孔忽然浮现，\n湿漉漉的黑枝上，片片花瓣。'}]},
- {title:'雾',subtitle:'Fog',author:'卡尔·桑德堡',name:'Carl Sandburg',edition:'Chicago Poems · 1916',view:'远景',
-  url:'https://poets.org/poem/fog',
-  paragraphs:[{en:'The fog comes\non little cat feet.',zh:'雾来了，\n踏着小猫的脚步。'},
-   {en:'It sits looking\nover harbor and city\non silent haunches\nand then moves on.',zh:'它悄然蹲坐，\n俯看港湾\n和整座城，\n然后继续赶路。'}]},
- {title:'红色手推车',subtitle:'The Red Wheelbarrow',author:'威廉·卡洛斯·威廉斯',name:'William Carlos Williams',edition:'Spring and All · XXII · 1923',view:'剪辑',
-  url:'https://en.wikisource.org/wiki/Page:Spring_and_all_-_William_Carlos_Williams.djvu/80',
-  paragraphs:[{en:'so much depends\nupon',zh:'这么多事物都\n仰赖'},
-   {en:'a red wheel\nbarrow',zh:'一辆红色的\n手推车'},
-   {en:'glazed with rain\nwater',zh:'镀了一层雨\n水的光'},
-   {en:'beside the white\nchickens',zh:'停在一群白\n鸡旁边'}]}
-];
-const works=[...window.stories,...poems];
+const works=window.stories;
+const threads={
+ origin:'去霍姆斯家之前，两位导演先和片方谈妥了一件事。要是拍不出好电影，他们可以收手。',
+ lens:'进了屋，导演也成了被提问的人。镜头转向他时，谁的反应被遗漏了？',
+ cut:'三个机位留下了同一秒。到了剪辑室，两位导演偏偏爱重看意见最不一致的片段。'
+};
 const num=i=>String(i+1).padStart(2,'0');
 let mode='both';
 function ext(url,label,phrase=''){
@@ -431,32 +402,30 @@ function cover(){
 }
 function contents(){
  const rows=works.map((work,i)=>`<button data-go="${i}"><em>${num(i)}</em>
-   <span>${work.title}</span>${work.author?`<small>${work.author}</small>`:''}${arrow}</button>`);
+   <span>${work.title}<span class="thread">${threads[work.id]}</span></span>${arrow}</button>`);
  return `<div class="textpage"><article class="pages" data-index="-1" aria-label="本期目录">
   <section class="leaf left preface">
    <div class="folio-line"><span>电影手记</span><i>Echoes　№ 01</i></div>
    <figure class="plate"><img src="${imagePath}" alt="窗前的摄影机与导演椅上的黑猫相对而坐"></figure>
    <h1>第三台摄影机</h1>
-   <p>两个人在说话。你会看着说话的人，还是看着听的人？</p>
-   <p>拍《一切如你所见》时，两位导演给每张脸各留了一台摄影机。第一周快结束时，他们又架起了第三台，退后几步，把整间屋子装了进去。</p>
-   <p>离开剪辑室，再读三首诗。庞德只用一次换行，就把镜头从人群切到了雨后的花枝上。</p>
+   <p class="question"><span>拍一场谈话，从约访到剪辑，</span><span>导演怎样决定我们能看见什么？</span></p>
+   <p class="scene">拍《一切如你所见》之前，伊丽莎白·霍姆斯的故事已经写成了书，也拍成了剧集。这一次，她想让人拍下自己入狱前的日子。两位导演带着摄影机进了她家。</p>
   </section>
   <section class="leaf right catalogue">
    <div class="folio-line"><i>Contents</i><span>本期目录</span></div>
-   <h2>拍一场谈话</h2><div class="toc">${rows.slice(0,window.stories.length).join('')}</div>
-   <h2>纸上的镜头</h2><div class="toc">${rows.slice(window.stories.length).join('')}</div>
+   <div class="toc">${rows.join('')}</div>
   </section></article></div>`;
 }
 function article(i){
- const work=works[i], verse=!!work.author, size=work.paragraphs.length;
+ const work=works[i], size=work.paragraphs.length;
  const parallel=mode==='both'&&!narrow.matches;
  const last=i===works.length-1;
  const leaf=right=>{
   const lang=parallel?(right?'zh':'en'):mode;
-  const start=parallel||!right?0:verse?0:Math.ceil(size/2);
-  const end=parallel||right?size:verse?0:Math.ceil(size/2);
+  const start=parallel||!right?0:Math.ceil(size/2);
+  const end=parallel||right?size:Math.ceil(size/2);
   const heading=lang==='en'?`<h1 lang="en">${work.subtitle}</h1>`:`<h1>${work.title}</h1>`;
-  const author=lang==='en'?work.name||'Echoes':work.author||'回响';
+  const author=lang==='en'?'Echoes':'回响';
   const title=`<div class="work-title">${heading}${lang==='both'?`<i lang="en">${work.subtitle}</i>`:''}<div class="by">${author}</div></div>`;
   const body=work.paragraphs.slice(start,end).map((p,j)=>{
    const para=l=>`<p lang="${l}">${p[l]}</p>`;
@@ -464,11 +433,11 @@ function article(i){
     ${lang!=='zh'?para('en'):''}${lang!=='en'?para('zh'):''}
     ${p.quote?`<div class="attribution">${ext(p.url,p.source,p.en)}</div>`:''}</div>`;
   }).join('');
-  const links=verse?ext(work.url,work.edition):[...new Map(work.paragraphs.map(p=>[p.url,p.source.split(' · ').pop()]))].map(([url,s])=>ext(url,s)).join('　');
-  return `<section class="leaf ${right?'right':'left'}${verse?' verse':''}">
-   <div class="folio-line"><i>${right?'The Third Camera':'Echoes　№ 01'}</i><span>${right?'第三台摄影机':num(i)+'　'+(verse?work.view:'电影手记')}</span></div>
+  const links=[...new Map(work.paragraphs.map(p=>[p.url,p.source.split(' · ').pop()]))].map(([url,s])=>ext(url,s)).join('　');
+  return `<section class="leaf ${right?'right':'left'}">
+   <div class="folio-line"><i>${right?'The Third Camera':'Echoes　№ 01'}</i><span>${right?'第三台摄影机':num(i)+'　电影手记'}</span></div>
    ${!right||parallel?title:''}${body}
-   ${right?`<div class="references">${verse?'':'参考资料　'}${links}</div>`:''}
+   ${right?`<div class="references">参考资料　${links}</div>`:''}
   </section>`;
  };
  return `<div class="textpage"><article class="pages${parallel?' parallel':''}" style="--rows:${size+3}" data-index="${i}" aria-label="${work.title}">
@@ -519,9 +488,8 @@ function lab(){
 function openPanel(mode){
  if(mode==='about')inner.innerHTML=`<div class="colophon"><h2 id="dialogName">出版信息</h2>
   <p>回响 · 电影手记 01<br>第三台摄影机</p>
-  <p>「拍一场谈话」收录回响的三篇电影手记。中英双语稿由 AI 根据主创访谈与报道编写，每篇末尾列出参考资料。文中引语保留受访者原话与出处。</p>
-  <p>「纸上的镜头」收录三首英文诗的全文。<br>${poems.map(p=>ext(p.url,p.name+' · '+p.edition)).join('<br>')}</p>
-  <p>诗歌和引语由 AI 译成中文。导读采用 AI 合成语音。</p>
+  <p>本期收录回响的三篇电影手记。中英双语稿由 AI 根据主创访谈与报道编写，每篇末尾列出参考资料。文中引语保留受访者原话与出处。</p>
+  <p>引语由 AI 译成中文。导读采用 AI 合成语音。</p>
   <div class="credit"><button class="textlink" data-go="B">访谈短摘 ${arrow}</button><button class="textlink" data-go="C">取景实验 ${arrow}</button></div></div>`;
  if(mode==='listen'){
   inner.innerHTML='<h2 id="dialogName">两个人在说话</h2><div class="caption">回响 · 电影手记</div><audio controls preload="metadata" src="../roam-reading/assets/guide.mp3"></audio><div class="cues">'+window.guideCues.map((c,i)=>'<button data-cue="'+i+'"><b>00:'+String(Math.floor(c.start)).padStart(2,'0')+'</b>'+c.zh+'</button>').join('')+'</div><p class="caption" id="audioStatus"></p>';

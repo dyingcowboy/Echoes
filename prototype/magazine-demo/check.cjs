@@ -51,10 +51,18 @@ async function check(browser,width,height,target){
   if(output&&width===1360){await page.waitForTimeout(340);await page.screenshot({path:join(dir,'hinge.png')})}
   await wait();
   await screen('index');
-  assert.equal(await q('.toc button').count(),6);
+  assert.ok(await q('.preface .question').isVisible());
+  assert.equal(await q('.preface .question').innerText(),'拍一场谈话，从约访到剪辑，导演怎样决定我们能看见什么？');
+  assert.deepEqual(await q('.toc button').evaluateAll(rows=>rows.map(row=>row.querySelector('span').firstChild.textContent)),
+    ['魔术城堡里的一个名字','为什么需要第三台摄影机？','七百小时，留下哪些瞬间？']);
+  const threads=await q('.toc .thread').allInnerTexts();
+  assert.match(threads[0],/片方.*收手/);
+  assert.match(threads[1],/提问.*镜头.*反应/);
+  assert.match(threads[2],/三个机位.*剪辑室.*意见/);
   await click('.info');
   assert.doesNotMatch(await q('dialog').innerText(),/AI 生成|AI 插画|AI 版画|AI 试译/);
-  assert.match(await q('dialog').innerText(),/诗歌和引语由 AI 译成中文/);
+  assert.match(await q('dialog').innerText(),/回响的三篇电影手记.*根据主创访谈与报道编写/);
+  assert.match(await q('dialog').innerText(),/引语由 AI 译成中文/);
   await click('#inner [data-go="C"]');
   await screen('lens');
   assert.equal(await q('.lab h1').evaluate(el=>getComputedStyle(el).color),'rgb(247, 237, 214)');
@@ -103,11 +111,11 @@ async function check(browser,width,height,target){
   assert.equal(await q('.pages').getAttribute('data-index'),'0');
   assert.equal(await q('.turn-scene').count(),0);
   await click('.contents');
-  for(let i=0;i<6;i++){
+  for(let i=0;i<3;i++){
     await click('.toc [data-go="'+i+'"]');
     assert.equal(await q('.pages').getAttribute('data-index'),String(i));
-    const pairs=await page.evaluate(i=>works[i].paragraphs,i);
-    assert.equal(pairs.length,[6,6,6,1,2,4][i]);
+    const pairs=await page.evaluate(i=>window.stories[i].paragraphs,i);
+    assert.equal(pairs.length,6);
     for(const lang of ['en','zh','both']){
       await click('[data-mode="'+lang+'"]');
       assert.equal(await q('[data-mode="'+lang+'"]').getAttribute('aria-pressed'),'true');
@@ -115,7 +123,7 @@ async function check(browser,width,height,target){
         const values=await q('.passage p[lang="'+l+'"]').allTextContents();
         assert.deepEqual(values,lang===l||lang==='both'?pairs.map(p=>p[l]):[]);
       }
-      await screen([1,4].includes(i)?(i===1?'camera':'fog')+'-'+lang:null);
+      await screen(i===1?'camera-'+lang:null);
     }
     assert.match(await q('.references a').first().getAttribute('href'),/^https:\/\//);
     if(width>880){
@@ -124,6 +132,9 @@ async function check(browser,width,height,target){
     }
     await click('.contents');
   }
+  await click('.toc [data-go="2"]');
+  await click('.pager button:last-child');
+  assert.ok(await q('.catalogue').isVisible());
   await click('.brand');await q('.book').waitFor();
   assert.deepEqual(errors,[]);
   console.log(width,'OK',target===offline?'offline':'project');
