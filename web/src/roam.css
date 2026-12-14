@@ -157,7 +157,30 @@ main.page:has(.issue-front) {margin-top:0}
 .issue-front .long-question {font-size:clamp(18px,3.5vw,32px);line-height:1.45}
 .issue-front i {font:italic clamp(13px,2vw,21px) var(--latin)}
 .issue-front figure {position:relative;margin:0}
-.issue-front .issue-question {margin:0;grid-column:1/-1;border-top:1px solid #ffffff38;color:inherit;padding:12px 5%;font-family:var(--serif)}
+.magazine {--kai:"Kaiti SC",STKaiti,KaiTi,"LXGW WenKai",var(--serif)}
+.issue-front .issue-question {margin:0;grid-column:1/-1;border-top:1px solid #ffffff38;color:inherit;padding:12px 5%}
+.magazine .issue-question {font:clamp(18px,2vw,23px)/1.6 var(--kai);letter-spacing:.04em}
+.magazine-contents {margin:28px 0 16px;font:15px/1.6 var(--serif);text-align:left}
+.contents-heading {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding-bottom:10px;border-bottom:1px solid var(--ink)}
+.contents-heading h2 {margin:0;font:600 19px/1.5 var(--serif);letter-spacing:.16em}
+.contents-heading h2 i {margin-left:8px}
+.contents-heading .shelf-control button {color:var(--rust);letter-spacing:.06em;border-color:currentColor;min-height:44px}
+.contents-heading .shelf-control button:hover {background:var(--rust);color:var(--paper)}
+@media(max-width:480px){.contents-heading h2 i {display:none}}
+.magazine-contents i {font:italic 21px/1.3 var(--latin);color:var(--rust);letter-spacing:.02em}
+.magazine-contents a {display:grid;grid-template-columns:max-content minmax(0,1fr) auto;gap:clamp(12px,2vw,20px);align-items:baseline;padding:20px 0;text-decoration:none;color:var(--soft);border-bottom:1px solid var(--line)}
+.magazine-contents a>span {overflow-wrap:anywhere}
+.magazine-contents strong {display:block;font:600 clamp(19px,2vw,24px)/1.45 var(--serif);color:var(--ink);letter-spacing:.035em;margin-bottom:4px;text-wrap:balance}
+.magazine-contents .selection {display:block;color:var(--blue);font-size:17px;line-height:1.75;margin-top:8px}
+.magazine-contents a:is(:hover,:focus-visible) strong {color:var(--rust)}
+.issue-sources summary {font:16px/2.8 var(--serif);letter-spacing:.08em;cursor:pointer}
+.issue-sources .issue-letter {font-family:var(--serif)}
+.issue-opening:has(.magazine-contents) {align-items:start;padding-block:3svh}
+@media(max-width:760px){
+  .issue-opening:has(.magazine-contents) {gap:0}
+  .issue-opening:has(.magazine-contents) .issue-binding {display:none}
+  .issue-blurb .magazine-contents {margin-bottom:0}
+}
 .issue-front~.issue-progress {margin:10px 0;gap:6px;font:14px var(--serif)}
 .issue-front~.issue-progress .shelf-control button {min-height:44px;font:15px var(--serif)}
 .issue-front~.source-filter {gap:20px;border-bottom:1px solid var(--line)}

@@ -67,6 +67,7 @@ async function api(page,method,path,data,status=200) {
     await page.getByLabel('打开书架',{exact:true}).tap();
     assert.equal(await page.locator('.folio-current .folio-print').evaluate(el=>getComputedStyle(el).backgroundPosition),print);
     await page.locator('.folio-current[data-binding="'+id+'"] a').tap();
+    await page.locator('.issue-opening .issue-contents a').first().tap();
     await page.locator('.folio-spread').waitFor();
     assert(page.url().includes(book.sources[0].paragraph_id));
     const progress=page.waitForResponse(r=>r.url().endsWith('/api/visits/'+book.sources[1].paragraph_id));
@@ -153,8 +154,11 @@ async function api(page,method,path,data,status=200) {
     const again=await api(page,'POST','roam/search',{query:'夜航三帖',edition:true,featured:true});
     assert.equal(again.id,featured);
     assert.equal((await library()).issues.length,3);
-    await page.locator('.source-card h2 a').first().tap();
-    await page.locator('.reader-page .shelf-control button').tap();
+    const contents=page.locator('.magazine-contents a');
+    assert.equal(await contents.count(),poems.sources.length);
+    await contents.nth(1).tap();
+    await page.locator('.reader-stream + .shelf-control button').tap();
+    assert(page.url().includes(poems.sources[1].first_paragraph));
     await page.getByText('已保存到书架',{exact:true}).waitFor();
     assert((await library()).issues.find(i=>i.id===featured).saved);
     console.log('Invited edition, shelf, page turn, re-login, trail, archive, recommendations, removal and isolation passed.');

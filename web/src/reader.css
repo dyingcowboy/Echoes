@@ -5,6 +5,8 @@ main.page:has(.reader-page) {margin-top:0;padding-bottom:calc(102px + var(--safe
 .reader-back {display:inline-flex;align-items:center;gap:3px;min-height:44px;margin-left:-6px;text-decoration:none;font:16px var(--serif)}
 .reader-back svg {width:18px}
 .reader-switch {display:flex}
+.reader-toolbar,.reader-pages,.size-options,.reader-jump,.reader-actions {font-family:var(--serif);letter-spacing:.055em}
+.reader-switch button {letter-spacing:.06em}
 .reader-switch button,.reader-type,.size-options button {border:0;padding:0;font-size:15px;min-width:44px;min-height:44px}
 .reader-switch button[aria-pressed=true],.size-options button[aria-pressed=true] {background:transparent;color:var(--rust);font-weight:650;text-decoration:underline;text-underline-offset:7px}
 .reader-type {font:700 20px var(--latin);margin-right:-6px}

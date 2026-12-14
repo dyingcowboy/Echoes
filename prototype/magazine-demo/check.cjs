@@ -70,11 +70,28 @@ async function check(browser,width,height,target){
     await screen('index');
     assert.equal(await q('.audiolink:visible,.divider:visible').count(),0);
     assert.equal(await q('.toc button').count(),2);
+    assert.equal(await q('main .passage,.modes:visible').count(),0);
+    assert.deepEqual(await q('.toc button').evaluateAll(rows=>rows.map(row=>row.querySelector('span').firstChild.textContent)),
+      issue.works.map(w=>w.tocTitle));
+    assert.deepEqual(await q('.toc .guest').allInnerTexts(),issue.works.map(w=>w.name));
     await click('.info');
     assert.match(await q('dialog').innerText(),/CC BY 2.5/);
     assert.match(await q('dialog').innerText(),/梵高/);
     await click('.close');
-    await click('.preface .cross');
+    assert.equal(await q('.preface button').count(),0);
+    await click('.tools .save-issue');
+    assert.equal(await q('.tools .save-issue').getAttribute('aria-label'),'已在书架');
+    assert.equal(await q('.toc').isVisible(),true);
+    await page.reload();
+    await click('.tools .save-issue.saved');
+    assert.equal(await q('.shelf-entry').innerText(),issue.title);
+    await click('.shelf-entry');
+    await click('.toc [data-go="1"]');
+    assert.equal(await q('main .pages').getAttribute('data-index'),'1');
+    await click('.references .save-issue.saved');
+    await click('[data-remove]');
+    assert.equal(await q('.tools .save-issue').getAttribute('aria-label'),'保存到书架');
+    await click('main .passage .cross');
     for(const [i,w] of issue.works.entries()){
       assert.equal(await q('main .pages').getAttribute('data-index'),String(i));
       const prompt=q('[data-paragraph="'+w.focus+'"]').first();
@@ -92,7 +109,19 @@ async function check(browser,width,height,target){
     for(const [i,w] of issue.works.entries()){
       await click('.toc [data-go="'+i+'"]');
       assert.equal(await page.evaluate(()=>scrollY),0);
+      assert.equal(await q('main .pages').getAttribute('aria-label'),w.title);
+      assert.equal(await q('main .passage').first().getAttribute('data-paragraph'),'0');
       assert.equal(await q('.references a').first().getAttribute('href'),w.url);
+      if(!i){
+        await page.evaluate(()=>window.scrollTo(0,document.body.scrollHeight));
+        const position=await page.evaluate(()=>[scrollY,location.hash]);
+        await click('.references .save-issue');
+        assert.deepEqual(await page.evaluate(()=>[scrollY,location.hash]),position);
+        assert.equal(await q('.tools .save-issue.saved,.references .save-issue.saved').count(),2);
+        await click('.tools .save-issue');
+        await click('[data-remove]');
+        await page.evaluate(()=>window.scrollTo(0,0));
+      }
       for(const mode of ['both','zh','en']){
         await click('[data-mode="'+mode+'"]');
         await screen('article'+i+'-'+mode);

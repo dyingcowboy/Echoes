@@ -56,6 +56,10 @@ async function until(test) {
 (async()=>{
   open('#/issue/film');
   await until(()=>find('.source-card h2 a'));
+  assert.equal(find('.issue-sources').open,false);
+  assert.equal(find('.magazine-contents a').hash,find('.source-card h2 a').hash);
+  assert.equal(issue.resume_paragraph,undefined);
+  find('.issue-sources summary').click();
   assert.match(find('.magazine .eyeline').textContent,/№ 04/);
   assert.match(find('.intro small').textContent,/AI 编选/);
   assert.ok(find('.intro').textContent.endsWith(issue.introduction));
@@ -68,10 +72,10 @@ async function until(test) {
   assert.equal(find('.issue-front figcaption'),null);
   assert.equal(find('.issue-front [role="img"]').getAttribute('aria-label'),'本期主题版画');
   assert.equal(find('.issue-cover,.folio-volume,.issue-binding'),null);
-  find('.source-card h2 a').click();
+  find('.magazine-contents a').click();
   await until(()=>find('#line-first') && issue.resume_paragraph==='first');
   assert.deepEqual(writes,[]);
-  assert.ok(find('.reader-page .shelf-control button'));
+  assert.equal(find('.reader-stream + .shelf-control button').textContent,'保存到书架');
   assert.ok(find('.reader-page .press-vignette'));
   assert.equal(find('.press-vignette figcaption'),null);
   assert.equal(find('.reader-issue,.folio-spread'),null);
@@ -79,6 +83,7 @@ async function until(test) {
   await until(()=>issue.resume_paragraph==='end');
   find('.reader-back').click();
   await until(()=>find('.magazine .shelf-control button'));
+  assert.equal(find('.magazine-contents .shelf-control button').textContent,'保存到书架');
   find('.shelf-control button').click();
   await until(()=>find('.shelf-control [role=alert]'));
   assert.equal(issue.saved,false);
@@ -104,10 +109,15 @@ async function until(test) {
   find('.issue-rack a').click();
   await until(()=>find('.issue-blurb'));
   assert.match(find('.issue-blurb').textContent,/仅有来源预览或链接/);
+  assert.equal(find('.magazine-contents'),null);
   assert.equal(find('.read-issue'),null);
   open('#/study/reunion?issue=film');
   await until(()=>find('.issue-rack a'));
   find('.issue-rack a').click();
+  await until(()=>find('.magazine-contents a'));
+  assert.match(find('.magazine-contents a').hash,/essay\/first/);
+  assert.equal(issue.resume_paragraph,'end');
+  find('.issue-blurb .read-issue').click();
   await until(()=>find('#line-end') && w.location.hash.startsWith('#/read/essay/end?'));
   assert.match(find('.reader-back').hash,/from=shelf/);
   assert.equal(find('.reader-lead .folio-print').getAttribute('aria-label'),'本期主题版画');

@@ -8,7 +8,7 @@ const origin='http://echoes.test';
 const library={profile:{onboarding_complete:true},visits:[],notes:[],placements:[],issues:[],turns:[]};
 const volume=n=>({id:'v'+n,number:n,title:'城市与河流 · '+n,question:'每天走过的路如何成为诗？',saved:true,state:'ready'});
 const sources=['a','b'].map(revision=>({url:'https://example.org/'+revision,kind:'文章',title:'河流 '+revision,
-  revision,paragraph_id:revision+0,publisher:'Echoes',quote:'选段'}));
+  revision,coverage:'full',first_paragraph:revision+0,paragraph_id:revision+3,publisher:'Echoes',quote:'选段'}));
 const paragraphs=revision=>Array.from({length:50},(_,ordinal)=>({ordinal,id:revision+ordinal,
   original:'I keep walking along the river. '.repeat(8),translation:'沿河一直向前走。'.repeat(8)}));
 const visits=[],errors=[];
@@ -91,6 +91,15 @@ async function swipe(page,x,y,delta) {
       await p.keyboard.press('ArrowLeft');
       await active('v2');
       await p.keyboard.press('Enter');
+      await el('.magazine-contents').waitFor();
+      assert.equal(await el('.magazine-contents a').count(),2);
+      assert(await el('.magazine-contents a i').evaluateAll(numbers=>
+        numbers.every(n=>n.offsetHeight<=Math.ceil(parseFloat(getComputedStyle(n).lineHeight)))));
+      assert.doesNotMatch(await el('.magazine-contents').innerText(),/未署名/);
+      assert.deepEqual(visits,[]);
+      assert.equal(await el('.issue-sources[open],.reader-copy').count(),0);
+      await fit();
+      await el('.magazine-contents a').first().click();
       await el('#line-a0').waitFor();
       await el('.folio-flight').waitFor({state:'detached'});
       await fit();
@@ -124,7 +133,9 @@ async function swipe(page,x,y,delta) {
       await active('v1');
       assert.equal(await el('.folio-current .folio-solid').evaluate(n=>getComputedStyle(n).transitionDuration),'0s');
       await el('.issue-rack a').click();
-      await el('#line-a0').waitFor();
+      await el('.magazine-contents a').nth(1).click();
+      await el('#line-b0').waitFor();
+      assert.equal(visits.at(-1),'b0');
       assert.equal(await el('.folio-flight').count(),0);
       await context.close();
       assert.deepEqual(errors,[]);

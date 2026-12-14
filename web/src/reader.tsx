@@ -389,7 +389,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
     </div>
     {edition ? <Spread id={edition.id} back={via==='shelf'?shelfUrl(edition.id):'#/'+returnTo} style={bindingStyle(periodical(edition))}>
       {lead}<div className="folio-page">{stream}{notice && <p className="reader-muted">{notice}</p>}</div>
-    </Spread> : <>{lead}{summary && <SaveIssue issue={summary} refresh={refresh}/>}{stream}</>}
+    </Spread> : <>{lead}{stream}{summary && <SaveIssue key={summary.id} issue={summary} refresh={refresh}/>}</>}
     {!isPreview && !writing && !asking && <div className="reader-actions" role="group" aria-label={'第 '+(paragraph.ordinal+1)+' 段操作'}>
       <button disabled={marking} aria-pressed={paragraph.marked} aria-label={paragraph.marked?'取消摘录':'摘录这段'} onClick={()=>mark(paragraph)}>
         <Glyph name="mark"/>{paragraph.marked?'已摘录':'摘录'}</button>

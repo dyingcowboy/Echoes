@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第三台摄影机 · 回响电影手记 01</title>
 <style>
-:root{--paper:#f6f3e9;--ink:#172e2c;--muted:#596660;--red:#a33e26;--line:#cbc9bb;--song:"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",SimSun,serif;--roman:"Baskerville","Times New Roman",serif;--sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif}
+:root{--paper:#f6f3e9;--ink:#172e2c;--muted:#596660;--red:#a33e26;--line:#cbc9bb;--song:"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",SimSun,serif;--roman:"Baskerville","Times New Roman",serif;--kai:"Kaiti SC",STKaiti,KaiTi,"LXGW WenKai",var(--song);--sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft Yahei",sans-serif}
 *{box-sizing:border-box}
 html{font:16px var(--sans);color:var(--ink);background:var(--paper);scroll-padding:0 28px 28px}
 body,h1,h2,h3,p,figure,blockquote{margin:0}
@@ -22,9 +22,10 @@ header,footer{width:min(1200px,89%);margin:auto}
 header{height:87px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--ink)}
 .brand,.tools,.action,.audiolink,.contents{display:flex;align-items:center}
 .brand{gap:9px;font:bold 26px var(--song);letter-spacing:.08em}
-.brand i{font:16px var(--sans);letter-spacing:.1em}
+.brand i{font:16px var(--song);letter-spacing:.1em}
 .brand svg{width:37px;height:39px}
-.tools,.audiolink,.contents{font-size:14px;gap:9px}
+.tools,.audiolink,.contents{font:16px var(--song);gap:9px}
+.tools button,.leaf .textlink,.modes button,.pager button{font-family:var(--song);letter-spacing:.085em}
 .tools{gap:25px}
 .tools .divider{width:1px;height:15px;background:var(--line)}
 .audiolink span{font:italic 15px var(--roman);color:var(--muted)}
@@ -59,9 +60,9 @@ main{min-height:calc(100vh - 168px)}
 .board:before{content:"";position:absolute;z-index:2;inset:0;box-shadow:inset 0 1px 1px #fff7,inset 0 -1px 2px #260e004a;
  background:linear-gradient(90deg,#15262685,#fff3 1.55%,#37200e4d 2.85%,#fff6 3.35%,transparent 5.5%,#fff0 96%,#4736171f),linear-gradient(115deg,transparent 15%,#fff1 var(--gleam,40%),transparent 73%)}
 .cap,.base{position:absolute;left:7%;width:88%;display:flex;justify-content:space-between;align-items:center}
-.cap{top:3.3%;font:600 2.35cqw var(--sans);letter-spacing:.2em;border-bottom:1px solid;padding-bottom:1.4cqw}
-.cap i{font:bold 3.5cqw var(--song);letter-spacing:.2em}
-.name{font:normal 32cqw/.94 "Times New Roman",serif;letter-spacing:-.063em;position:absolute;top:9%;left:0;width:100%;padding-right:1.7%}
+.cap{top:3.3%;font:600 2.55cqw var(--song);letter-spacing:.2em;border-bottom:1px solid;padding-bottom:1.4cqw}
+.cap i{font:600 4cqw var(--kai);letter-spacing:.2em}
+.name{font:normal 30.3cqw/.96 Didot,"Bodoni 72",var(--roman);letter-spacing:-.055em;position:absolute;top:9.4%;left:0;width:100%;padding-right:1.7%}
 .picture{position:absolute;left:0;top:32.7%;width:100%;height:49.6%;object-fit:cover}
 .base{bottom:3.1%;text-align:left;font:italic 3.75cqw/1.1 var(--roman);border-top:1px solid;padding-top:1.45cqw}
 .base strong{font:900 6.7cqw/1.32 var(--song);display:block;letter-spacing:.08em}
@@ -152,7 +153,7 @@ header{height:66px}
 .brand i{font-size:15px}
 .brand svg{width:28px;height:32px}
 .tools{gap:12px}
-.tools button{gap:5px;font-size:13px}
+.tools button{gap:5px;font-size:15px}
 .audiolink span{display:none}
 h1{font-size:clamp(38px,11.4vw,56px);margin:10px 0 2px;line-height:1.22}
 .eyebrow{font-size:11px;gap:9px}
@@ -193,8 +194,8 @@ dialog{padding:28px 22px}
 .leaf.left{background:#faf6eb}
 .leaf:after{content:"";position:absolute;inset:0 0 0 auto;width:13%;pointer-events:none;background:linear-gradient(90deg,transparent,#6e441405 36%,#58340e0c 62%,#49362222 86%,#3b280f47 99%,#4e30116b)}
 .leaf.right:after{left:0;right:auto;transform:rotateY(180deg)}
-.folio-line{display:flex;justify-content:space-between;align-items:baseline;gap:7px;border-bottom:1px solid var(--line);padding-bottom:11px;margin-bottom:21px;letter-spacing:.08em;font-size:12px;color:var(--muted)}
-.folio-line i{font:italic 16px var(--roman);letter-spacing:.02em}
+.folio-line{display:flex;justify-content:space-between;align-items:baseline;gap:7px;border-bottom:1px solid var(--line);padding-bottom:11px;margin-bottom:21px;letter-spacing:.14em;font:15px var(--song);color:var(--muted)}
+.folio-line i{font:italic 18px var(--roman);letter-spacing:.02em}
 .pageno{position:absolute;bottom:19px;font:italic 16px var(--roman);color:var(--muted)}
 .right .pageno{right:10%}
 .plate{position:relative;overflow:hidden;height:clamp(126px,19svh,206px);margin-bottom:23px;background:#ddbe8a}
@@ -273,16 +274,19 @@ dialog{padding:28px 22px}
 .reading.in-work header{position:sticky;top:0;z-index:3;background:linear-gradient(var(--paper) 82%,transparent)}
 .tools button[hidden],.tools span[hidden],.modes[hidden]{display:none}
 .modes{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:clamp(16px,2vw,28px);white-space:nowrap}
-.modes button{padding:10px 1px 7px;border-bottom:2px solid transparent;color:var(--muted);font-size:15px}
+.modes button{padding:10px 1px 7px;border-bottom:1px solid transparent;color:var(--muted);font-size:17px}
 .modes button[aria-pressed=true],.modes button:hover{color:var(--red);border-color:currentColor}
 .preface .plate{height:clamp(164px,24svh,256px);margin-bottom:24px}
 .preface .plate img{object-position:50% 52%}
-.preface .question{color:var(--red);font-size:clamp(19px,1.54vw,24px);line-height:1.62;margin:8px 0}.preface .question span{display:inline-block}
-.catalogue .folio-line{margin-bottom:0}
-.work-title h1{font-size:clamp(26px,2.35vw,36px);letter-spacing:0;line-height:1.21}
+.preface h1{letter-spacing:.07em;font-weight:700}
+.preface .question{color:var(--red);font:clamp(20px,1.65vw,25px)/1.62 var(--kai);letter-spacing:.04em;margin:8px 0}.preface .question span{display:inline-block}
+.catalogue .folio-line{margin-bottom:0;border-bottom-color:var(--ink);color:var(--ink)}
+.catalogue .folio-line span{font-weight:600;letter-spacing:.2em}
+.catalogue .folio-line i{color:var(--red);font-size:21px}
+.work-title h1{font-size:clamp(26px,2.35vw,36px);letter-spacing:.035em;line-height:1.32;font-weight:700}
 .work-title h1[lang=en]{font:normal clamp(30px,2.8vw,43px)/1.12 var(--roman);letter-spacing:-.025em}
 .work-title i{display:block;font:italic 20px/1.35 var(--roman);margin-bottom:9px}
-.work-title .by{font-size:14px;margin:0 0 8px}
+.work-title .by{font:italic 17px/1.55 var(--roman);margin:0 0 8px}
 .passage{margin:14px 0 0}
 .passage p{margin:0}
 .passage p[lang=en]{font:clamp(19px,1.45vw,23px)/1.53 var(--roman)}
@@ -317,18 +321,20 @@ dialog{padding:28px 22px}
  .leaf.right:has(.passage){padding-top:0}
  .in-work .contents svg,.in-work .brand svg{display:none}
  .modes{gap:14px}
- .modes button,.in-work .contents,.in-work .brand i{font-size:14px}
+ .modes button,.in-work .contents,.in-work .brand i{font-size:15px}
 }
 @media(max-width:360px){
  .modes{gap:10px}
- .modes button,.in-work .contents,.in-work .brand i{font-size:13px}
+ .modes button,.in-work .contents,.in-work .brand i{font-size:14px;letter-spacing:.03em}
  .toc button{font-size:16px;gap:6px;padding:14px 0}
 }
 .published .board{background:#e1e6dc;color:#1d303f}
 .published .spine{background:linear-gradient(90deg,#0d1f31,#4b6370 16%,#203c4e 65%,#405262 94%,#0d2231)}
 .published .picture{object-position:50% 53%}
 .published .base strong{letter-spacing:.12em}
-.published .toc .thread{margin-top:14px}
+.published .toc button{font-size:clamp(20px,1.85vw,27px);letter-spacing:.045em;text-wrap:pretty}
+.published .toc .thread{margin-top:10px;letter-spacing:0}
+.toc .guest{display:block;font:18px/1.6 var(--kai);color:var(--red);letter-spacing:.08em;margin-top:6px}
 .published .prompt p{color:var(--red);font-weight:600}
 .published .prompt{border-top:1px solid var(--line);margin-top:30px;padding-top:22px}
 .published .passage{overflow-wrap:anywhere}
@@ -336,7 +342,6 @@ dialog{padding:28px 22px}
 .published .passage[data-paragraph="0"] p{font:14px/1.55 var(--sans);color:var(--muted)}
 .published .passage p[lang=en]{hyphens:auto}
 .published .leaf .cross{font-size:15px;margin:18px 0 4px}
-.published .preface .cross{margin-top:24px}
 .published .toc button{padding-block:26px}
 .published .work-title .by{margin-top:16px}
 .published .work-title .by a{text-decoration:none}
@@ -357,11 +362,32 @@ dialog{padding:28px 22px}
  .published .preface .scene{margin-top:16px}
 }
 @media(max-width:880px){
- .published .preface .cross{margin-top:14px}
- .published .toc button{padding-block:20px}
+ .published .toc button{padding-block:18px;font-size:clamp(18px,5vw,21px);letter-spacing:.02em}
+ .published .toc .thread{margin-top:5px}
+ .toc .guest{font-size:16px;margin-top:3px}
+ .folio-line{font-size:14px}
+ .folio-line i{font-size:16px}
  .published .preface .question{line-height:1.55}
  .published .catalogue{padding-top:16px}
  .published .passage p[lang=en]{font-size:19px}
+}
+.save-issue{display:inline-flex;gap:7px;align-items:center;justify-content:center;min-height:44px;color:var(--red);font:16px var(--song);letter-spacing:.06em}
+.save-issue svg{width:17px;height:21px;fill:none;stroke:currentColor;stroke-width:1.5}
+.save-issue.saved svg{fill:currentColor}
+.references .save-issue{display:flex;margin:26px auto 0;border:1px solid var(--red);border-radius:2px;padding:0 20px}
+.references .save-issue:hover{background:var(--red);color:var(--paper)}
+.shelf-entry{width:100%;display:flex;align-items:center;gap:20px;margin:22px 0;padding:18px 0;border-block:1px solid var(--line);font:600 22px var(--song)}
+.shelf-entry img{width:74px;aspect-ratio:3/4;object-fit:cover;box-shadow:1px 3px 6px #172e2c30}
+.shelf-entry svg{margin-left:auto}
+body:not(.reading) .tools .save-issue{display:none}
+@media(max-width:760px){
+ .in-work .tools .save-issue span,body:not(.published) .tools .save-issue span{display:none}
+ .in-work .tools,.reading:not(.published) .tools{gap:6px}
+ .in-work .tools .save-issue,.reading:not(.published) .tools .save-issue{min-width:34px}
+}
+@media(max-width:360px){
+ .reading:not(.published) .tools .audiolink span{display:none}
+ .in-work .tools{gap:3px}
 }
 </style>
 <div id="viewport"><header>
@@ -454,9 +480,45 @@ function cover(){
  </span></span></span></button>
  </figure>`;
 }
+const shelfKey='echoes.magazine.saved.'+issue.number+'.'+issue.title;
+function onShelf(){
+ try{return localStorage.getItem(shelfKey)==='1'}catch{return false}
+}
+function showSaved(button,saved){
+ const label=saved?'已在书架':'保存到书架';
+ button.classList.toggle('saved',saved);
+ button.setAttribute('aria-label',label);
+ button.title=saved?'查看书架':label;
+ button.querySelector('span').textContent=label;
+}
+function shelfButton(){
+ const button=document.createElement('button');
+ button.className='save-issue';
+ button.innerHTML='<svg viewBox="0 0 18 22" aria-hidden="true"><path d="M3 2H15V20L9 16L3 20Z" stroke-linejoin="round"/></svg><span></span>';
+ showSaved(button,onShelf());
+ return button;
+}
+function updateShelf(){
+ const saved=onShelf();
+ document.querySelectorAll('.save-issue').forEach(button=>showSaved(button,saved));
+}
+function changeShelf(save){
+ try{
+  if(save)localStorage.setItem(shelfKey,'1');
+  else localStorage.removeItem(shelfKey);
+  if(onShelf()!==save)throw new Error();
+  if(sheet.open)sheet.close();
+  updateShelf();
+ }catch{
+  inner.innerHTML='<h2 id="dialogName">书架暂时不可用</h2><p>浏览器无法保存本地记录，仍可继续阅读。</p>';
+  if(!sheet.open)sheet.showModal();
+ }
+}
+document.querySelector('.tools').append(shelfButton());
+window.addEventListener('storage',updateShelf);
 function contents(){
  const rows=works.map((work,i)=>`<button data-go="${i}"><em>${num(i)}</em>
-   <span>${escapeText(work.name||work.title)}<span class="thread">${escapeText(work.thread||threads[work.id])}</span></span>${arrow}</button>`);
+   <span>${escapeText(work.tocTitle||work.name||work.title)}${work.tocTitle?`<span class="guest">${escapeText(work.name)}</span>`:''}<span class="thread">${escapeText(work.thread||threads[work.id])}</span></span>${arrow}</button>`);
  return `<div class="textpage"><article class="pages" data-index="-1" aria-label="本期目录">
   <section class="leaf left preface">
    <div class="folio-line"><span>${escapeText(issue.section)}</span><i>Echoes　№ ${issue.number}</i></div>
@@ -464,11 +526,10 @@ function contents(){
    <h1>${escapeText(issue.title)}</h1>
    <p class="question">${issue.question.map(q=>'<span>'+escapeText(q)+'</span>').join('')}</p>
    <p class="scene">${escapeText(issue.opening)}</p>
-   ${published?`<button class="textlink cross" data-answer="0">从这个问题读起 ${arrow}</button>`:''}
   </section>
   <section class="leaf right catalogue">
    <div class="folio-line"><i>Contents</i><span>本期目录</span></div>
-   <div class="toc">${rows.join('')}</div>
+   <nav class="toc" aria-label="本期目录">${rows.join('')}</nav>
   </section></article></div>`;
 }
 function article(i){
@@ -498,7 +559,7 @@ function article(i){
   return `<section class="leaf ${right?'right':'left'}">
    <div class="folio-line"><i>${right?escapeText(issue.subtitle):'Echoes　№ '+issue.number}</i><span>${right?escapeText(issue.title):num(i)+'　'+escapeText(issue.section)}</span></div>
    ${!right||parallel?title:''}${body}
-   ${right?`<div class="references">${published?'原刊':'参考资料'}　${links}</div>`:''}
+   ${right?`<div class="references">${published?'原刊':'参考资料'}　${links}${shelfButton().outerHTML}</div>`:''}
   </section>`;
  };
  return `<div class="textpage"><article class="pages${parallel?' parallel':published?' linear':''}" style="--rows:${size+3}" data-index="${i}" aria-label="${escapeText(work.title)}">
@@ -547,7 +608,10 @@ function lab(){
  <button class="action" data-go="1">为什么需要第三台摄影机？ ${arrow}</button></section></div>`;
 }
 function openPanel(mode){
- if(published&&mode==='about')inner.innerHTML=`<div class="colophon"><h2 id="dialogName">出版信息</h2>
+ if(mode==='shelf')inner.innerHTML=`<h2 id="dialogName">我的书架</h2>
+   <button class="shelf-entry" data-go="index"><img src="${imagePath}" alt="">${escapeText(issue.title)} ${arrow}</button>
+   <button class="textlink" data-remove>从书架取下</button>`;
+ else if(published&&mode==='about')inner.innerHTML=`<div class="colophon"><h2 id="dialogName">出版信息</h2>
    <p>回响 · ${escapeText(issue.section)} ${issue.number}<br>${escapeText(issue.title)}</p>
    <p>${works.map(w=>ext(w.url,w.subtitle)).join('<br>')}</p>
    <p>${escapeText(issue.credit)} ${ext(works[0].license,'CC BY 2.5')}</p>
@@ -759,6 +823,10 @@ window.addEventListener('keydown',e=>{
 document.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
  const d=b.dataset;
+ if(b.classList.contains('save-issue')){
+  if(onShelf())openPanel('shelf');else changeShelf(true);
+ }
+ if('remove' in d)changeShelf(false);
  if('modal' in d)openPanel(d.modal);
  if('go' in d)go(d.go);
  if('answer' in d)go(d.answer,false,true);
