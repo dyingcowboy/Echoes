@@ -3,7 +3,7 @@ import {api,go,sourceName,type Library,type Run} from './data';
 import {Glyph} from './print';
 import {TalkCompanion} from './talkCompanion';
 import {useTalkVoice} from './talkVoice';
-import {cloudAI,cloudTest,isPreview} from './preview';
+import {cloudAI,cloudTest,invitedPreview,isPreview} from './preview';
 import {talkTurnLink,ThoughtEntryForm} from './thoughtTrail';
 import {streamReply} from './cloudAI';
 import './talk.css';
@@ -196,12 +196,13 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
     setPending(true);setPendingLine(prompt);setPartial('');
     try{
       const body={question:prompt,anchor:anchor || null,previous:turn?.id || null,
+        ...(invitedPreview && !turn && !previous && !anchor && params.get('intro')==='1' ? {from_first_visit:true} : {}),
         ...(thought ? {thought_id:thought.id} : {})};
       const next=cloudAI ? await streamReply(body,setPartial) : await api<Conversation>('dialogue','POST',body);
       if(location.hash!==sentFrom)return null;
       setTurn(next);internalTurn.current=next.id;setJustArrived(Boolean(next.candidate));setRevealed(false);
       setMatches(null);if(!spoken)setQuestion('');
-      const target=new URLSearchParams(params);target.delete('q');target.delete('moment');target.set('turn',next.id);
+      const target=new URLSearchParams(params);target.delete('q');target.delete('intro');target.delete('moment');target.set('turn',next.id);
       go('talk'+(anchor?'/'+anchor:'')+'?'+target);
       run(refresh);
       return next.answer;
