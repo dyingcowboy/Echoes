@@ -1,4 +1,10 @@
 {
   "framework": "fastapi",
-  "regions": ["iad1"]
+  "regions": ["iad1"],
+  "git": {
+    "deploymentEnabled": {
+      "**": false,
+      "codex/echoes-preview": true
+    }
+  }
 }

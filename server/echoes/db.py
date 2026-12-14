@@ -1,5 +1,6 @@
 """Transactions for the single-reader service. Rows expose column names."""
 from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -47,8 +48,31 @@ def public_url(raw):
     return urlunsplit((url.scheme, netloc, url.path or "/", url.query, ""))
 
 
+room = ContextVar("echoes_room", default=None)
+
+
+def invited():
+    return os.getenv("ECHOES_INVITED_PREVIEW") == "1"
+
+
+def select_room(conn, slot):
+    # Never include public as a fallback for guests, even if a table is missing.
+    if type(slot) is not int or not 0 <= slot <= 999:
+        raise Problem("书房会话已失效。", 401)
+    schema = "public" if slot == 0 else f"bookroom_{slot}"
+    conn.execute("SELECT set_config('search_path', %s, true)", (schema,))
+
+
 @contextmanager
 def transaction():
+    with shared() as conn:
+        if invited():
+            select_room(conn, room.get())
+        yield conn
+
+
+@contextmanager
+def shared():
     import psycopg
     from psycopg.rows import dict_row
     dsn = os.getenv("DATABASE_URL")

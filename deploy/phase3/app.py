@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 os.environ["ECHOES_TEST_DATABASE_URL"] = os.getenv("ECHOES_AI_DATABASE_URL", "")
 
 from base import allowed, app
-from cloud import LIMIT, TOKENS, PreviewAI, totals
+from cloud import LIMIT, TOKENS, PreviewAI, meter, totals
 from echoes import db, dialogue, editorial
 
 allowed["GET"] += r"|/api/(ai/usage|dialogue/[a-f0-9]{32})"
@@ -117,7 +117,7 @@ def sample():
 
 @app.get("/api/ai/usage")
 def usage():
-    with db.transaction() as c:
+    with meter() as c:
         data = totals(c)
         committed = db.one(c, "SELECT committed FROM budget WHERE id=1")["committed"]
     return {**data, "token_limit": TOKENS, "upper_yuan": committed / 1e6, "limit_yuan": LIMIT / 1e6}

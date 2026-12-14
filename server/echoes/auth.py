@@ -54,6 +54,9 @@ def authenticated(token):
 
 @router.post("/api/session")
 def login(body: Login, request: Request):
+    if db.invited():
+        from . import rooms
+        return rooms.enter(body, request)
     with attempt_lock:
         now = monotonic()
         while attempts and attempts[0] < now - 60:
@@ -72,6 +75,10 @@ def login(body: Login, request: Request):
         conn.execute("DELETE FROM reader_sessions WHERE expires_at <= now()")
         conn.execute("INSERT INTO reader_sessions(digest,expires_at) VALUES(%s,now()+interval '30 days')",
                      (session_digest(token),))
+    return signed_in(token, request)
+
+
+def signed_in(token, request):
     response = JSONResponse({"signed_in": True}, headers={"Cache-Control": "no-store"})
     response.set_cookie(COOKIE, token, max_age=30*86400, httponly=True, samesite="lax",
                         secure=request.url.scheme == "https" or request.url.hostname not in ("localhost","127.0.0.1","::1","testserver"))
@@ -80,8 +87,9 @@ def login(body: Login, request: Request):
 
 @router.delete("/api/session")
 def logout(request: Request):
-    with db.transaction() as conn:
-        conn.execute("DELETE FROM reader_sessions WHERE digest=%s", (session_digest(request.cookies.get(COOKIE, "")),))
+    with db.shared() as conn:
+        table = "echoes_access.sessions" if db.invited() else "reader_sessions"
+        conn.execute(f"DELETE FROM {table} WHERE digest=%s", (session_digest(request.cookies.get(COOKIE, "")),))
     result = JSONResponse({"signed_in": False}, headers={"Cache-Control": "no-store"})
     result.delete_cookie(COOKIE)
     return result

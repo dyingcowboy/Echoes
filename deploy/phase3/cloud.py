@@ -27,8 +27,12 @@ def totals(c):
         FROM requests""")
 
 
+def meter():
+    return db.shared() if db.invited() else db.transaction()
+
+
 def reserve(kind, amount, tokens):
-    with db.transaction() as c:
+    with meter() as c:
         # Serialize the check and the reservation across all warm/cold function instances.
         db.one(c, "SELECT id FROM budget WHERE id=1 FOR UPDATE")
         usage = totals(c)
@@ -42,7 +46,7 @@ def reserve(kind, amount, tokens):
 
 
 def settle(key, amount, status, usage=None):
-    with db.transaction() as c:
+    with meter() as c:
         if usage is not None:
             c.execute("UPDATE requests SET prompt_tokens=%s,completion_tokens=%s WHERE id=%s",
                       (*usage, key))
@@ -116,6 +120,8 @@ class PreviewAI(Provider):
             raise db.Problem("对谈上下文过长，请精简问题或新开一轮。", 413)
         payload = {"model": "deepseek-flash", "thinking": {"type": "disabled"}, "messages": messages,
                    "stream": True, "stream_options": {"include_usage": True}, "max_tokens": OUTPUT}
+        if kind == "onboarding":
+            payload["response_format"] = {"type": "json_object"}
         amount = upper * 2 + OUTPUT * 8
         key = self.begin(kind, amount, upper + OUTPUT)
         stats = {}
@@ -137,7 +143,8 @@ class PreviewAI(Provider):
             settle(key, amount, status, usage)
 
     def generate(self, instruction, user_text, **kwargs):
-        answer = "".join(self.stream(instruction, user_text, "translation")).strip()
+        kind = "onboarding" if kwargs.get("json_output") else "translation"
+        answer = "".join(self.stream(instruction, user_text, kind)).strip()
         if not answer:
             raise db.Problem("未获取有效译文。", 502)
         return answer

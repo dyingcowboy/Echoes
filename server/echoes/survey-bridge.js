@@ -4,7 +4,7 @@ async function go(destination) {
   if (view.welcome21 && view.stage !== 'result') {
     try {
       const response=await fetch('/api/profile/skip',{method:'POST'});
-      if (!response.ok) throw new Error();
+      if (!response.ok || (await response.json()).saved !== true) throw new Error();
     } catch {
       toast('初访进度暂时无法保存，请再试一次。'); return;
     }

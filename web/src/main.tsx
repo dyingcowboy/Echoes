@@ -7,10 +7,10 @@ import { Reader } from './reader';
 
 import { Study } from './study';
 import { Talk } from './talk';
-import { Login } from './login';
+import { Invitations, Login } from './login';
 import { Portrait } from './portrait';
 import { Masthead } from './print';
-import { cloudAI, cloudTest, isPreview, unavailable } from './preview';
+import { cloudAI, cloudTest, invitedPreview, isPreview, unavailable } from './preview';
 import { CloudSearch } from './cloudAI';
 import './edition.css';
 
@@ -20,11 +20,13 @@ function App() {
   const [error, setError] = useState('');
   const [signedOut, setSignedOut] = useState(false);
   const latest = useRef(0);
+  const tab = useRef<BroadcastChannel | null>(null);
+  const hasSession = useRef(false);
 
   async function refresh() {
     const request = ++latest.current;
     const result = await api<Library>('library');
-    if (request === latest.current) { setLibrary(result); setSignedOut(false); }
+    if (request === latest.current) { hasSession.current = true; setLibrary(result); setSignedOut(false); }
   }
   const run: Run = action => {
     setError('');
@@ -33,10 +35,21 @@ function App() {
   useEffect(() => {
     const navigate = () => { setHash(location.hash); setError(''); };
     window.addEventListener('hashchange', navigate);
-    const signOut = () => { latest.current++; setSignedOut(true); setLibrary(null); setError(''); };
+    if (invitedPreview && 'BroadcastChannel' in window) {
+      tab.current = new BroadcastChannel('echoes-session');
+      tab.current.onmessage = () => { location.replace('/#/roam'); location.reload(); };
+    }
+    const signOut = () => {
+      if (invitedPreview && hasSession.current) {
+        tab.current?.postMessage('logout');
+        location.hash = '#/roam';
+      }
+      hasSession.current = false; latest.current++; setSignedOut(true); setLibrary(null); setError('');
+    };
     window.addEventListener('echoes-sign-out', signOut);
     run(refresh);
     return () => {
+      tab.current?.close();
       window.removeEventListener('hashchange', navigate);
       window.removeEventListener('echoes-sign-out', signOut);
     };
@@ -56,8 +69,11 @@ function App() {
   }, [page, id, anchor, firstVisit, signedOut]);
 
   function content() {
-    if (signedOut) return <Login onLogin={async () => { setError(''); await refresh(); }} />;
+    if (signedOut) return <Login onLogin={async () => {
+      tab.current?.postMessage('login'); setError(''); await refresh();
+    }} />;
     if (!library) return error ? <button onClick={() => run(refresh)}>重新连接</button> : <p>正在打开回响…</p>;
+    if (invitedPreview && survey) return <Portrait firstVisit={firstVisit} {...props} />;
     if (cloudTest && page === 'roam') {
       const sample = library.visits[0];
       return <section className="roam-page">
@@ -65,7 +81,9 @@ function App() {
         {cloudAI && <p><a href="#/talk">与尤利西斯对谈 →</a></p>}
         {sample && <a className="open-pick" href={'#/read/' + sample.revision}>阅读样文，摘录或写手记 →</a>}
         <p><a href="#/study/thoughts">我的手记</a>　<a href="#/study/marks">我的摘录</a>　<a href="#/study/media">影音收藏</a></p>
+        {invitedPreview && <p><a href="#/welcome">开始初访问卷</a>　<a href="#/portrait">我的文化画像</a></p>}
         <a href="#/study/settings">账号与退出</a>
+        {invitedPreview && 'can_invite' in library && library.can_invite === true && <Invitations/>}
         {cloudAI && <CloudSearch run={run}/>}
       </section>;
     }
@@ -93,7 +111,7 @@ function App() {
   return <div className={navigation ? 'journal with-tabs' : 'journal'}>
     {!reader && <Masthead active={active} navigate={navigation}/>}
     {cloudTest && <p style={{textAlign:'center',fontSize:13,color:'#805332'}}>云端测试书房 · {cloudAI
-      ? '对谈、相关记忆、翻译和检索会发给 DeepSeek 计费。请只用测试资料。'
+      ? (invitedPreview ? '初访回答、' : '') + '对谈、相关记忆、翻译和检索会发给 DeepSeek 计费。请只用测试资料。'
       : '请只用测试资料，手记和收藏会保存'}</p>}
     {isPreview && !reader && <p style={{textAlign:'center',fontSize:13,color:'#805332'}}>回响试读版 · 仅供浏览，未连接私人书房与 AI 服务</p>}
     <main className={survey ? 'page survey-page' : 'page'}>{error && !signedOut && <p role="alert">{error}</p>}{content()}</main>

@@ -1,0 +1,33 @@
+# 邀请制书房与初访
+
+2026-12-14 · [固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/) · [版本地址](https://echoes-30mzow7ex-echoes23.vercel.app/) · [部署包](https://github.com/dyingcowboy/Echoes/commit/1d9c9736284000d479217db7961039ef0c4f4121) · [部署详情](https://vercel.com/echoes23/echoes/5XqcFJKUvPtHw9Ee1s4LRj4gpnNK)
+
+## 使用方式
+
+1. 先通过 Vercel 访问保护。书房主人在「漫游 → 邀请新读者」生成一次性邀请码。请单独保管，只交给已有访问权限的受邀人。邀请码仅在生成时显示，24 小时后失效。
+2. 受邀人在相同网址的登录页点「有邀请码？注册书房」。已登录的人可从「账号与退出」退出，或使用独立浏览器会话。注册成功自动登录，打开「初次见面」。
+3. 可以输入作品名或手选作品，选择「挑几个答案」或「多聊两句」。点「先去漫游」跳过，以后点[开始初访问卷](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/#/welcome)补做。[我的文化画像](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/#/portrait)能翻看文艺卡。旧书房保留已完成标记。
+4. 仅填写合成测试资料。生成卡片、追问和其他 AI 功能会将必要内容发送给 DeepSeek。所有读者共用原来的 ¥0.25 和 50,000 tokens 累计上限。未开放豆瓣导入、自动编选、尤里卡或自助找回密码。
+
+## 数据边界
+
+- 主人仍用仅限 Preview 的 `ECHOES_TEST_READER` 账号名和 bcrypt 摘要。旧的固定版本地址可能接受之前的凭据。既有不可变部署没有删除，旧版会话不受新版认可。
+- 在 `phase3-ai` 分支上新增 `echoes_access`，保存邀请摘要、账号名、bcrypt 密码摘要、会话摘要和登录限流。邀请领取、账号绑定、会话创建使用同一事务。主人使用原有 `public` 书房，另预留 6 间独立书房。已注册的账号长期占用名额。未使用的邀请码过期后可重新发放。
+- 每次请求从服务端会话确认书房，每个业务事务只查该书房的 PostgreSQL schema。未设置身份时拒绝业务查询。所有人共用受限数据库角色，隔离依赖应用绑定事务，数据库没有按用户分配独立角色。登录、限流与 AI 记账走共享表。仅用于受保护的小规模测试。
+- 手记、收藏、对谈和问卷属于各自的书房。浏览器字号、阅读模式和段落位置仍是本机偏好。同一浏览器的标签页共用登录状态。不同人请用不同浏览器配置文件或设备。
+- 本次仅更新专用 Preview 分支，保留既有 Preview，未修改 DNS、Production、数据库连接或模型密钥。回退到第三阶段单人版时受邀人将无法登录。代码回退不会清除他们的数据。
+
+## 复测
+
+从本地源码检查点 `codex/echoes-invited-source` 构建。要求项目的 Python 虚拟环境、前端依赖、Docker 的 `postgres:17-alpine`、Node 可解析的 Playwright 及 Chrome。脚本会临时占用本机 18769 端口，使用一次性 PostgreSQL、合成账号和模拟模型，不连接云端。
+
+```bash
+bash deploy/phase4/test.sh
+stage=$(mktemp -d)
+bash deploy/phase4/build.sh "$stage"
+(cd "$stage" && vercel deploy --dry --environment preview --project echoes --scope echoes23)
+```
+
+数据库迁移使用本机临时直连，运行 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate`。脚本会核对 PG17、目标分支与样文。云端使用原有池化连接。不要把包含环境变量、私人内容、原始原型或迁移脚本的目录推送至部署分支。
+
+本地验证包含两个浏览器会话竞争一个邀请码、手记同 ID 写入隔离、收藏和对话越权拒绝、重新登录、跳过与补做。线上用合成账号完成注册，检查重复邀请码和越权请求，生成并回读一张真实文艺卡。本次模型用量增加 456 tokens，费用上界增加 ¥0.001194。验证使用手机尺寸的桌面 Chrome，未覆盖真实手机或未获 Vercel 授权的外部用户。

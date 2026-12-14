@@ -141,7 +141,7 @@ def finish_conversation(body, provider):
         raise db.Problem("先选一部想聊的作品。", 422)
     with db.transaction() as conn:
         # A double submit or lost HTTP response must return the same issued card.
-        conn.execute("SELECT pg_advisory_xact_lock(hashtext('echoes.first-conversation'))")
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext(current_schema() || '.first-conversation'))")
         row = conn.execute("SELECT portrait,self_reported_mbti FROM profile WHERE id=1").fetchone()
         context = body.model_dump()
         context["marks"] = [m for m in context["marks"] if body.route == "douban" and m["title"] == body.work][:1]
@@ -277,5 +277,6 @@ def questionnaire():
         row = c.execute("SELECT portrait,history FROM profile WHERE id=1").fetchone()
     cards = {"portrait": row and row["portrait"], "portraitHistory18": row["history"] if row else []}
     stored = json.dumps(cards, ensure_ascii=True).replace("<", "\\u003c")
-    return HTMLResponse(survey_template()[0].replace("__READER_CARDS__", stored, 1),
+    template = (Path(__file__).with_name("initial.html").read_text() if db.invited() else survey_template()[0])
+    return HTMLResponse(template.replace("__READER_CARDS__", stored, 1),
                         headers={"Cache-Control": "no-store", "Content-Security-Policy": "frame-ancestors 'self'"})

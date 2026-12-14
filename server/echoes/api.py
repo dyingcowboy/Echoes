@@ -44,11 +44,25 @@ async def same_origin(request:Request, call_next):
         return JSONResponse({"detail":"请求来源不匹配。"},status_code=403)
     path = request.url.path
     private = path.startswith("/api/") or path == "/initial-visit.html"
-    if private and not (path == "/api/session" and request.method == "POST"):
-        if not await run_in_threadpool(auth.authenticated, request.cookies.get(auth.COOKIE)):
+    anonymous = request.method == "POST" and (path == "/api/session" or (db.invited() and path == "/api/register"))
+    slot = None
+    if private and not anonymous:
+        cookie = request.cookies.get(auth.COOKIE)
+        if db.invited():
+            try:
+                slot = await run_in_threadpool(rooms.lookup, cookie)
+            except db.Problem as exc:
+                return JSONResponse({"detail":str(exc)}, status_code=exc.status, headers={"Cache-Control":"no-store"})
+        elif await run_in_threadpool(auth.authenticated, cookie):
+            slot = 0
+        if slot is None:
             return JSONResponse({"detail": "请先登录私人书房。"}, status_code=401,
                                 headers={"Cache-Control": "no-store"})
-    response = await call_next(request)
+    scope = db.room.set(slot)
+    try:
+        response = await call_next(request)
+    finally:
+        db.room.reset(scope)
     if private:
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -87,7 +101,8 @@ class Writing(BaseModel):
 @app.get("/api/library")
 def library():
     with db.transaction() as c:
-        return {"visits":db.shelf(c),"notes":dialogue.thoughts(c),"placements":db.rows(c,"""SELECT l.spot,l.paragraph_id,p.revision_id AS revision,p.original
+        return {**({"can_invite": db.room.get() == 0} if db.invited() else {}),
+          "visits":db.shelf(c),"notes":dialogue.thoughts(c),"placements":db.rows(c,"""SELECT l.spot,l.paragraph_id,p.revision_id AS revision,p.original
           FROM placements l JOIN paragraphs p ON p.id=l.paragraph_id"""),
           "media":db.rows(c,"SELECT id,title,url,medium,publisher,byline,saved_at,jsonb_array_length(cues) AS count FROM media_items ORDER BY saved_at DESC"),
           "issues":db.rows(c,"SELECT e.id,e.question,e.title,j.state FROM editions e JOIN jobs j ON j.id=e.id ORDER BY e.created_at DESC"),
@@ -347,6 +362,9 @@ app.include_router(dialogue.router)
 
 
 app.include_router(auth.router)
+if db.invited():
+    from . import rooms
+    app.include_router(rooms.router)
 app.include_router(douban.router)
 app.include_router(onboarding.router)
 app.include_router(media.router)
