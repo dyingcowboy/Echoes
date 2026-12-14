@@ -13,12 +13,15 @@ if __name__ == "__main__" and not __package__:
     # The client uses python -I and passes this file's absolute path.
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echoes import db, source
+from echoes import channels, db, source
 
 
-TYPES = ("application/rss+xml", "application/atom+xml", "application/xml", "text/xml")
+FEEDS = ("application/rss+xml", "application/atom+xml")
+TYPES = FEEDS + ("application/xml", "text/xml")
+HTML = ("text/html", "application/xhtml+xml")
+MAX_BYTES = 1_048_576
 TOOL = {
-    "name": "read_feed", "description": "Read recent public RSS or Atom entries.",
+    "name": "read_feed", "description": "Read public RSS, Atom, podcast or topic entries.",
     "annotations": {"readOnlyHint": True},
     "inputSchema": {"type": "object", "properties": {"url": {"type": "string", "maxLength": 2048}},
                     "required": ["url"], "additionalProperties": False},
@@ -28,6 +31,71 @@ TOOL = {
 class _FeedTree(ET.TreeBuilder):
     def doctype(self, name, pubid, system):
         raise ValueError("不支持 DTD。")
+
+    def end(self, tag):
+        node = super().end(tag)
+        # XHTML children lose their tags in itertext(). Strip non-reading content first.
+        if tag.rsplit("}", 1)[-1].lower() in ("script", "style"):
+            node.clear()
+        return node
+
+
+class _FeedLinks(HTMLParser):
+    embedded = ("title", "script", "style", "noscript", "template")
+
+    def __init__(self):
+        super().__init__()
+        self.base = None
+        self.links = []
+        self.finished = False
+        self.depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        if self.finished:
+            return
+        if tag in self.embedded:
+            self.depth += 1
+        if self.depth:
+            return
+        if tag not in ("html", "head", "base", "link", "meta"):
+            self.finished = True
+            return
+        a = dict(attrs)
+        href = (a.get("href") or "").strip()
+        if tag == "base" and "href" in a and self.base is None:
+            self.base = href
+        rel = (a.get("rel") or "").lower().split()
+        if (tag == "link" and "alternate" in rel and "stylesheet" not in rel
+                and (a.get("type") or "").strip().lower() in FEEDS and href):
+            self.links.append(href)
+
+    def handle_endtag(self, tag):
+        if self.depth and tag in self.embedded:
+            self.depth -= 1
+        elif tag == "head":
+            self.finished = True
+
+    def handle_data(self, data):
+        if not self.depth and data.strip():
+            self.finished = True
+
+
+def _discover(origin, page):
+    links = _FeedLinks()
+    links.feed(page)
+    links.close()
+    base = urljoin(origin, links.base or "")
+    for href in links.links:
+        if href.startswith("#") or len(href) > 2048 or "\\" in href or any(ord(c) < 32 for c in href):
+            continue
+        try:
+            url = db.public_url(urljoin(base, href))
+        except (db.Problem, ValueError):
+            continue
+        if (url != origin and len(url) <= 2048 and url.startswith("https://")
+                and urlsplit(url).netloc == urlsplit(origin).netloc):
+            return url
+    raise ValueError("未找到同源公开订阅。")
 
 
 class _Plain(HTMLParser):
@@ -51,7 +119,13 @@ class _Plain(HTMLParser):
 
 def _text(node, *names, limit=160):
     for name in names:
-        child = node.find("{*}" + name)
+        if name == "content":
+            child = node.find("{http://www.w3.org/2005/Atom}content" if "}" in node.tag else "content")
+            if child is None or "src" in child.attrib or child.get("type", "text").lower() not in (
+                    "text", "html", "xhtml", "text/plain", "text/html", "application/xhtml+xml"):
+                continue
+        else:
+            child = node.find("{*}" + name)
         if child is not None:
             parser = _Plain()
             parser.feed(" ".join(child.itertext())[:4096])
@@ -87,8 +161,16 @@ def _links(entry, atom):
 
 
 def read_feed(url):
-    origin, _, raw, _ = source.public_resource(url, accept=", ".join(TYPES), mime_types=TYPES,
-                                               limit=1_048_576, https_only=True)
+    entries = channels.read_channel(url)
+    if entries is not None:
+        return entries
+    origin, mime, raw, charset = source.public_resource(url, accept=", ".join(TYPES + HTML),
+                                                        mime_types=TYPES + HTML, limit=MAX_BYTES, https_only=True)
+    if mime in HTML:
+        page = source.decode_page(raw, mime, charset)
+        feed = _discover(origin, page)
+        origin, _, raw, _ = source.public_resource(feed, accept=", ".join(TYPES), mime_types=TYPES,
+                                                   limit=MAX_BYTES - len(raw), https_only=True)
     root = ET.fromstring(raw, ET.XMLParser(target=_FeedTree()))
     atom = root.tag in ("{http://www.w3.org/2005/Atom}feed", "feed")
     channel = root if atom else root.find("channel") if root.tag == "rss" else None
@@ -98,6 +180,7 @@ def read_feed(url):
     items = []
     seen = set()
     credits = ("author/{*}name", "creator") if atom else ("creator", "author")
+    excerpts = ("summary", "content") if atom else ("description", "summary")
     for entry in channel.findall("{*}entry" if atom else "item"):
         title = _text(entry, "title")
         link, kind = _links(entry, atom)
@@ -111,7 +194,7 @@ def read_feed(url):
             continue
         seen.add(target)
         items.append({"title": title, "url": target, "publisher": publisher,
-                      "excerpt": _text(entry, "description", "summary", limit=480),
+                      "excerpt": _text(entry, *excerpts, limit=480),
                       "byline": _text(entry, *credits, limit=120),
                       "date": _date(_text(entry, "pubDate", "published", "date", "updated")), "kind": kind})
         if len(items) == 20:
