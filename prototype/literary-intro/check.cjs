@@ -32,17 +32,31 @@ async function check(browser) {
   ])
   async function checkPair(){
     const items = await picks.evaluateAll(cards => Promise.all(cards.map(async card => {
-      const img = card.querySelector('img')
-      await img.decode()
+      const img = card.querySelector('.art img')
+      await Promise.all([...card.querySelectorAll('img')].map(image => image.decode()))
       const title = card.querySelector('strong')
+      const paper = card.querySelector('.pencil')
+      const scene = card.querySelector('.scene')
+      const bounds = card.getBoundingClientRect()
+      const frame = paper.getBoundingClientRect()
+      const variant = document.documentElement.dataset.variant
+      const sceneVisible = variant === 'A' || (variant === 'B' && innerWidth <= 730)
+      const sketch = scene?.getBoundingClientRect()
       return {text:card.innerText.trim(), name:title.innerText, color:getComputedStyle(title).color,
+        framed:frame.width >= bounds.width && frame.height >= bounds.height,
+        decorative:[paper,scene].filter(Boolean).every(layer => layer.alt === '' && getComputedStyle(layer).pointerEvents === 'none'),
+        scene:scene?.getAttribute('src'), sceneVisible, drawn:sketch?.height > 0,
+        clear:!sketch?.height || sketch.top > title.getBoundingClientRect().bottom,
         background:getComputedStyle(card).backgroundColor, singleLine:title.offsetHeight <= parseFloat(getComputedStyle(title).lineHeight)+1,
         source:img.getAttribute('src'), width:img.naturalWidth, height:img.naturalHeight, fit:getComputedStyle(img).objectFit}
     })))
     assert.equal(items.length,2)
     assert.notEqual(items[0].source,items[1].source)
     assert.notEqual(items[0].background,items[1].background)
-    for(const {text,name,source,width,height,fit,background,color,singleLine} of items){
+    for(const item of items){
+      const {text,name,source,width,height,fit,background,color,singleLine} = item
+      assert(item.framed && item.decorative, 'Check paper and click target for '+name)
+      assert(item.clear, 'Sketch overlaps '+name)
       assert(singleLine, 'Wrapped title '+name)
       const [dark,light] = [color,background].map(luminance).sort((a,b)=>a-b)
       const contrast = (light+.05)/(dark+.05)
@@ -52,9 +66,14 @@ async function check(browser) {
       assert.equal(text,name)
       if(covers.has(name)){
         assert.equal(source,'posters/'+covers.get(name)+'.jpg')
+        assert.equal(item.scene,'sketch/'+covers.get(name)+'.svg')
+        assert.equal(item.drawn,item.sceneVisible)
         assert(height > width)
         assert.equal(fit,'contain')
-      }else assert.match(source,/^photos\/[a-z-]+\.jpg$/)
+      }else{
+        assert.match(source,/^photos\/[a-z-]+\.jpg$/)
+        assert.equal(item.scene,undefined)
+      }
       assert(width > 0)
       artwork.set(source,background)
     }
@@ -62,7 +81,8 @@ async function check(browser) {
   }
   const snap = name => process.env.ECHOES_INTRO_SHOTS === '1' &&
     page.screenshot({path:'output/playwright/literary-'+name+'.png',fullPage:true,animations:'disabled'})
-  for (const [width,height] of [[390,844],[1280,840],[320,667]]) {
+  const viewports = [[390,844],[1280,840],[320,667],[320,568]]
+  for (const [width,height] of viewports) {
     await page.setViewportSize({width,height})
     for(const variant of ['A','B','C']){
       await page.goto(start+'?variant='+variant)
@@ -75,21 +95,21 @@ async function check(browser) {
       await checkPair()
       if(variant === 'C' && width <= 730){
         const tiles = await picks.evaluateAll(cards => cards.map(card => ({
-          cover:card.querySelector('img').getBoundingClientRect().toJSON(),
+          cover:card.querySelector('.art img').getBoundingClientRect().toJSON(),
           title:card.querySelector('strong').getBoundingClientRect().toJSON()
         })))
         assert(tiles[0].cover.right < tiles[1].cover.left)
         for(const {cover,title} of tiles) assert(cover.bottom <= title.top)
       }
-      await snap(variant+'-'+width)
+      await snap(variant+'-'+width+(height===568 ? '-short' : ''))
       for(const stage of ['open','choice','letter']){
         const layout = await page.evaluate(() => ({
           overflow: document.documentElement.scrollWidth > innerWidth,
-          choicesEnd: document.querySelector('.choices')?.getBoundingClientRect().bottom,
+          actionsEnd: document.querySelector('.actions').getBoundingClientRect().bottom,
           navigation: document.querySelector('nav').getBoundingClientRect().top
         }))
         assert(!layout.overflow, [width,variant,stage].join(' '))
-        if(stage === 'open') assert(layout.choicesEnd < layout.navigation,JSON.stringify({width,variant,layout}))
+        if(stage === 'open') assert(layout.actionsEnd < layout.navigation,JSON.stringify({width,variant,layout}))
         if(stage === 'letter') break
         if(stage === 'choice') await checkPair()
         if(variant === 'C' && width > 730) await page.locator('.stage .art').first().click()
@@ -164,9 +184,11 @@ async function check(browser) {
   assert.match(await phone.locator('.letter').innerText(),/过期日收藏家/)
   await phone.reload()
   assert.equal(await phone.locator('.pick').count(),2)
+  await phone.locator('.pick').last().tap({position:{x:12,y:14}})
+  assert.match(await phone.locator('.crumb').innerText(),/武林外传/)
   assert.deepEqual(errors,[])
   console.log('Minimum text contrast',minimumContrast.toFixed(2))
-  console.log('OK · 3 layouts × 3 viewports, 16 branches, 4 posters + 15 photos, back, skip, keyboard, motion, offline, touch')
+  console.log('OK · 3 layouts × '+viewports.length+' viewports, 16 branches, 4 posters + sketches, 15 photos, back, skip, keyboard, motion, offline, touch')
 }
 chromium.launch({channel:'chrome'}).then(async browser => {
   try { await check(browser) } finally { await browser.close() }
