@@ -1,5 +1,47 @@
 # Echoes 部署与迁移
 
+## Git 分支预览
+
+2026-12-14 · [当前邀请制版本](phase4/README.md) · [固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/) · [初访问卷](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/#/welcome)。多人版复测使用第四阶段的构建脚本。下文保留原单人部署记录。
+
+### 原单人 Git 预览
+
+2026-12-14 · [固定试用入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/) · [本次不可变地址](https://echoes-3xo8ss4go-echoes23.vercel.app/) · [提交 5d7ea0e](https://github.com/dyingcowboy/Echoes/commit/5d7ea0e459567c0be2328f1f8199960f073137c7) · [部署详情](https://vercel.com/echoes23/echoes/GChNMGGErp2wFHwkFGCz5YX9LxwF)
+
+固定入口随 `codex/echoes-preview` 的成功部署更新。第三阶段全栈测试版使用同一套 Vercel 访问保护、书房测试账号、Neon `phase3-ai` 分支和限额。只使用合成资料。先登录有访问权的 Vercel 账号，再登录测试书房。切换域名需要重新登录。
+
+### 发布边界
+
+- GitHub 私有仓库 `dyingcowboy/Echoes` 已连接 `echoes23/echoes`。部署分支只保存审核后的构建包，来源为 `ebe4ddc` 的干净构建及两处部署修正。只接受 Vercel 提供的本次部署域名与[分支域名](https://vercel.com/docs/environment-variables/system-environment-variables#vercel_branch_url)。保留三份旧 Preview，未同步开发工作区中的未提交功能。
+- 部署包的 [Git 部署规则](https://vercel.com/docs/project-configuration/git-configuration#gitdeploymentenabled)仅允许专用分支触发。其他分支按各自版本的配置执行。仓库根目录仍为第一阶段静态配置，开发分支的推送不会更新上述固定入口。不要把构建包合并进源码分支。Vercel 生产分支为 `main`，向它推送可能触发 [Production](https://vercel.com/docs/git#production-branch)，本次没有向它推送。
+- 现有四项机密都限定 Preview，仍可能被同项目其他可信度不足的 Preview 构建读取。[分支变量](https://vercel.com/docs/environment-variables#preview-environment-variables)支持按分支配置。开放协作前应将机密收窄到可信分支并验证其他分支无法读取。当前未调整原有变量和项目保护设置。
+
+### 复测与更新
+
+先在干净、已检验的源码版本上构建。切勿直接上传整个工作区。下列命令在仓库外准备新包并验证服务入口，均不发布。
+
+```bash
+stage=$(mktemp -d)
+bash deploy/phase3/build.sh "$stage"
+.venv/bin/python -I -B server/tests/preview_package.py "$stage"
+(cd "$stage" && vercel deploy --dry --environment preview --scope echoes23 --project echoes)
+git ls-remote --heads origin refs/heads/codex/echoes-preview refs/heads/main
+```
+
+核对上传清单和上一版部署包差异，确保没有环境文件、凭据、私人材料和开发产物。独立索引从最新的部署分支提交开始，只加入审核过的文件，清除过期带哈希资源，检查变更后提交。仅在本地部署分支已指向该新提交、确认目标仍为 Preview 后推送。禁止强推。
+
+```bash
+git diff --stat origin/codex/echoes-preview..codex/echoes-preview
+git push origin refs/heads/codex/echoes-preview:refs/heads/codex/echoes-preview
+vercel inspect https://echoes-git-codex-echoes-preview-echoes23.vercel.app --scope echoes23
+```
+
+检查 GitHub 的 Vercel 状态、部署来源与提交号，核实目标为 Preview。固定地址异常时先用上一版独立地址，必要时在部署分支上新建回退提交。旧包仍共享测试数据库，代码回退不回滚数据。
+
+本次验收通过 60 项后端测试和 10 组前端回归。原包拒绝固定域名，修正后隔离测试覆盖新旧域名、陌生域名拒绝、身份校验、禁止长任务与非 Preview 保护。Vercel 文件树 API 对本次 Git 部署返回 404，改用 GitHub 远端树逐一核对全部 36 个文件，确认 Vercel 指向同一提交。18 个线上静态文件与构建包哈希一致，两张图片在连接中断后重试成功。
+
+固定入口匿名访问返回 302，Vercel 登录后首页和健康检查返回 200，书房未登录时私有接口返回 401。Chrome 390 像素视口写入合成手记，在全新会话回读并移除该条测试记录。真实 DeepSeek 回复分 19 次显示，刷新后回读一致。新增一次调用、546 tokens、费用上界 ¥0.001452，验收结束时累计 2,132 tokens 和 ¥0.016310。测试浏览器仅访问分支域名，未进行真机关机测试。
+
 ## Vercel 试读预览
 
 2026-12-13 · [打开 Preview](https://echoes-g459s05jr-echoes23.vercel.app/) · [部署详情](https://vercel.com/echoes23/echoes/GHP8NJ5UEwRT3SwkHJ5Rvx2HCdPT)。需要登录有项目访问权的 Vercel 账号。匿名请求返回 302。Chrome 已在该地址打开《开往诗里的公交车》并切换译文。390 像素移动视口验证使用同一份本地静态构建，未测 iPhone 真机。
