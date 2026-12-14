@@ -1,11 +1,10 @@
 """The AI Preview has one reader and one shared, persistent spend limit."""
 import json
 import os
-from time import monotonic
 from urllib.request import Request
 
 from echoes import db
-from echoes.provider import Provider
+from echoes.provider import Provider, decode_stream
 
 # Millionths of a yuan. Use Flash peak prices, assuming all input misses the cache.
 LIMIT = 250_000
@@ -51,34 +50,6 @@ def settle(key, amount, status, usage=None):
             c.execute("UPDATE requests SET prompt_tokens=%s,completion_tokens=%s WHERE id=%s",
                       (*usage, key))
         db.settle(c, key, amount, status)
-
-
-def decode_stream(response, stats):
-    finish = None
-    deadline = monotonic() + 50
-    size = 0
-    for line in response:
-        size += len(line)
-        if monotonic() > deadline or size > 1_000_000:
-            break
-        if not line.startswith(b"data:"):
-            continue
-        data = line[5:].strip()
-        if data == b"[DONE]":
-            if finish == "stop":
-                return
-            break
-        event = json.loads(data)
-        if event.get("error"):
-            break
-        if event.get("usage"):
-            stats.update(event["usage"])
-        for choice in event.get("choices", []):
-            finish = choice.get("finish_reason") or finish
-            text = choice.get("delta", {}).get("content")
-            if isinstance(text, str) and text:
-                yield text
-    raise db.Problem("模型回复中断或超过长度限制，未保存本轮。", 502)
 
 
 class PreviewAI(Provider):

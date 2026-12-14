@@ -26,7 +26,7 @@ async function fetch(route, {method, body}={}) {
     assert.equal(request.thought_id,noteId);
     return reply({paragraphs:[],notes:[{id:noteId,body:entries[0].body,author:'我'}]});
   }
-  if (route === '/api/dialogue' && method === 'POST') {
+  if (route === '/api/dialogue?stream=true' && method === 'POST') {
     messages.push(request);
     const {question, previous, thought_id} = request;
     const id = String(messages.length);
@@ -35,7 +35,7 @@ async function fetch(route, {method, body}={}) {
     library.turns.unshift({id, question, has_moment:!!candidate});
     turns[id] = {id, question, answer:'回复'+id, notes, paragraphs:request.anchor ? [passage] : [], saved_note:null, candidate,
       earlier:previous ? [...turns[previous].earlier, turns[previous]] : []};
-    return reply(turns[id]);
+    return new Response(JSON.stringify({delta:turns[id].answer})+'\n'+JSON.stringify({turn:turns[id]})+'\n');
   }
   if (route==='/api/dialogue/2/keep' && method==='PUT') {
     library.notes.push({id:noteId, turn_id:'2', body:thought, personal:'', caption:'', saved_at:'2026-12-12T10:00:00Z'});
@@ -61,6 +61,7 @@ function open(hash) {
   w?.close();
   w = new JSDOM(html,{url:'https://echoes.test/'+hash,runScripts:'outside-only',pretendToBeVisual:true}).window;
   w.fetch=fetch;
+  w.TextDecoder=TextDecoder;
   w.scrollTo = w.scrollBy = w.HTMLElement.prototype.scrollIntoView = ()=>{};
   w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
   w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};

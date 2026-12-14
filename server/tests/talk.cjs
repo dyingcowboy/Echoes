@@ -7,6 +7,7 @@ const index=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const bundle=fs.readFileSync(path.join(root,index.match(/src="(\/assets\/[^"]+\.js)"/)[1]),'utf8');
 const w=new JSDOM(index,{url:'https://echoes.test/#/talk',runScripts:'outside-only',pretendToBeVisual:true}).window;
 const d=w.document,find=sel=>d.querySelector(sel);
+w.TextDecoder=TextDecoder;
 w.scrollTo=()=>{};
 w.HTMLElement.prototype.scrollIntoView=function(){};
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
@@ -19,13 +20,14 @@ const transcript={},thought='镜头没有动，观众却在跟着等待。';
 w.fetch=async (route,options)=>{
   let data;
   if(route==='/api/library')data=library;
-  else if(route==='/api/dialogue' && options.method==='POST'){
+  else if(route==='/api/dialogue?stream=true' && options.method==='POST'){
     const {question,previous}=JSON.parse(options.body);
     const id=String(library.turns.length+1);
     const candidate=previous?{thought,quotes:{'turn:1':transcript[previous].question,'turn:2':question},reader_rating:null}:null;
     library.turns.unshift({id,question,has_moment:!!candidate});
     data=transcript[id]={id,question,answer:'第'+id+'次回答',earlier:previous?[transcript[previous]]:[],
       paragraphs:[],notes:[],candidate,saved_note:null};
+    return new Response(JSON.stringify({delta:data.answer})+'\n'+JSON.stringify({turn:data})+'\n');
   }else if(route.startsWith('/api/dialogue/'))data=transcript[route.split('/').pop()];
   assert.ok(data,route);
   return {ok:true,json:async()=>data};
@@ -46,6 +48,8 @@ async function send(text,id){
   Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype,'value').set.call(field,text);
   field.dispatchEvent(new w.Event('input',{bubbles:true}));
   await wait(()=>!find('.send-button').disabled);
+  field.focus();
+  assert.equal(find('.send-button').dispatchEvent(new w.MouseEvent('mousedown',{bubbles:true,cancelable:true})),false);
   find('.send-button').click();
   await wait(()=>w.location.hash==='#/talk?turn='+id && !field.value && d.body.textContent.includes('第'+id+'次回答'));
 }
