@@ -20,6 +20,36 @@ class SetupRules(unittest.TestCase):
             with self.assertRaises((ValidationError, db.Problem)):
                 onboarding.save_setup(onboarding.FirstSetup(subject="chungking", detail="bowl"))
 
+    def test_every_path_has_a_visible_reason_and_an_initial_portrait(self):
+        paths = {}
+        for group in onboarding.pair_groups():
+            self.assertEqual(len(group), 2)
+            for subject in group:
+                self.assertEqual(len(subject["options"]), 2)
+                for option in subject["options"]:
+                    key = subject["id"], option["id"]
+                    with self.subTest(path=key):
+                        initial = onboarding.FirstSetup(subject=key[0], detail=key[1]).preferences()
+                        portrait = initial["portrait"]
+                        self.assertEqual(initial["scene"], subject["scene"])
+                        self.assertEqual(initial["interest"], option["interest"])
+                        self.assertTrue(all(s.strip() for s in (initial["scene"], initial["interest"], portrait["lead"])))
+                        self.assertEqual(portrait["title"], onboarding.CHARACTERS[portrait["trait"]])
+                        self.assertNotIn(option["title"], onboarding.initial_taste(initial))
+                        paths[key] = portrait["trait"]
+        self.assertEqual(len(paths), 16)
+        self.assertEqual(set(paths.values()), set(onboarding.CHARACTERS))
+        self.assertEqual(paths["chungking", "tape"], "echo")
+        self.assertEqual(paths["chungking", "pineapple"], "story")
+        self.assertEqual(paths["wong", "tape"], "form")
+
+    def test_client_cannot_assign_interests_or_a_personality(self):
+        initial = onboarding.FirstSetup(subject="chungking", detail="tape", tags=["爵士乐"],
+                                        portrait={"trait": "world"}, interest="自行改写").preferences()
+        self.assertNotIn("tags", initial)
+        self.assertEqual(initial["portrait"]["title"], "余韵收藏家")
+        self.assertNotEqual(initial["interest"], "自行改写")
+
 
 @unittest.skipUnless(os.getenv("DATABASE_URL"), "需要本地 PostgreSQL")
 class FirstVisit(unittest.TestCase):
@@ -87,12 +117,11 @@ class FirstVisit(unittest.TestCase):
                         onboarding.save_profile(onboarding.Profile(taste=""))
 
                     mark = {"title": "某作品", "status": "想读"}
-                    setup = onboarding.FirstSetup(subject="chungking", detail="tape",
-                                                  tags=["爵士乐", "爵士乐"], mark=mark)
+                    setup = onboarding.FirstSetup(subject="chungking", detail="tape", mark=mark)
                     initial = onboarding.save_setup(setup)["initial"]
                     self.assertEqual(initial["subject"], "chungking")
                     self.assertEqual(initial["detail"], "tape")
-                    self.assertEqual(initial["tags"], ["爵士乐"])
+                    self.assertEqual(initial["portrait"]["trait"], "echo")
                     self.assertEqual(initial["mark"], mark)
                     self.assertEqual(onboarding.save_setup(setup)["initial"], initial)
                     with self.assertRaises(db.Problem) as conflict:
@@ -101,7 +130,8 @@ class FirstVisit(unittest.TestCase):
                     row = conn.execute("SELECT initial_preferences,onboarding_complete,taste FROM profile").fetchone()
                     self.assertEqual(row["initial_preferences"], initial)
                     self.assertTrue(row["onboarding_complete"])
-                    for fact in ("重庆森林", "那盘磁带", "爵士乐", "某作品"):
+                    facts = ("重庆森林", "那盘磁带", initial["scene"], initial["interest"], "某作品")
+                    for fact in facts:
                         self.assertIn(fact, row["taste"])
                     body = onboarding.FirstConversation(**inputs)
                     empty = body.model_copy(deep=True)
@@ -125,7 +155,7 @@ class FirstVisit(unittest.TestCase):
                     stored = conn.execute("SELECT portrait,taste,history FROM profile").fetchone()
                     self.assertEqual(stored["portrait"]["title"], "形式玩家")
                     self.assertEqual(stored["portrait"]["conversation"]["initial"], initial)
-                    for fact in ("重庆森林", "那盘磁带", "爵士乐", "某作品"):
+                    for fact in facts:
                         self.assertIn(fact, stored["taste"])
                     self.assertIn("平日没注意的剪辑", stored["taste"])
                     self.assertEqual(stored["history"], [])
@@ -140,8 +170,9 @@ class FirstVisit(unittest.TestCase):
 
                     # Issuing directly uses the two answers already in the profile.
                     direct = onboarding.FirstConversation(
-                        route="cards", work="重庆森林", picks=["重庆森林"], tags=["爵士乐"],
+                        route="cards", work="重庆森林", picks=["重庆森林"],
                         replies=[{"question": "想看哪一部？", "choice": "重庆森林"},
                                  {"question": "会留下什么？", "choice": "那盘磁带"}])
-                    onboarding.finish_conversation(direct, provider)
+                    direct_card = onboarding.finish_conversation(direct, provider)
+                    self.assertEqual(direct_card["title"], "余韵收藏家")
                     self.assertEqual(conn.execute("SELECT taste FROM profile").fetchone()["taste"], row["taste"])

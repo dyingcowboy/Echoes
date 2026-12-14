@@ -23,7 +23,7 @@ async function api(page,method,path,data,status=200) {
     const {invitation}=await api(host,'POST','invitations');
     const login={username:'r'+randomUUID().slice(0,8),password:randomUUID()};
     await api(page,'POST','register',{...login,invitation});
-    await api(page,'POST','onboarding/setup',{subject:'chungking',detail:'tape',tags:[],mark:null});
+    await api(page,'POST','onboarding/setup',{subject:'chungking',detail:'tape',mark:null});
     await page.addInitScript(()=>localStorage.setItem('echoes.reader.mode','原文'));
     const library=()=>api(page,'GET','library');
     const before=await library();
