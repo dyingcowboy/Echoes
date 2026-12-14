@@ -6,7 +6,8 @@ import {Glyph} from './print';
 import {readingTrail,type ReadingTrail} from './readingTrail';
 import {newThoughtId} from './thoughtTrail';
 import {isPreview,cloudTest} from './preview';
-import {SaveIssue} from './issueShelf';
+import {EditionNav, shelfUrl} from './issueShelf';
+import {bindingStyle,periodical,Spread} from './folio';
 import './reader.css';
 
 type Mode = '原文' | '译文' | '双语对照';
@@ -112,7 +113,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   useLayoutEffect(()=>{
     if(jumped.current && paragraph) {
       jumped.current=false;
-      scrollToLine(paragraph.id);
+      if(!edition || paragraph.ordinal>0)scrollToLine(paragraph.id);
     }
   },[paragraph?.id,article?.id]);
   useLayoutEffect(()=>{
@@ -259,12 +260,11 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   const title = article.title===new URL(article.url).hostname ? '原刊未提供题名 · '+sourceName(article.url) : article.title;
   const back = <a className="reader-back" aria-label={returnLabel} href={'#/'+returnTo} onClick={event=>{
     if(saving || submitting || (writing && body.trim() && !confirm('放弃尚未保存的手记？')))event.preventDefault();
-  }}><Glyph name="back"/>{returnLabel.slice(2)}</a>;
+  }}><Glyph name="back"/>{edition?(via==='shelf'?'目录':'合上'):returnLabel.slice(2)}</a>;
   const sourceLink = <a href={article.url} target="_blank" rel="noreferrer">{isPreview?'相关访谈':'打开原刊'} ↗</a>;
   const notice=article.notice?.trim()==='正文已对照公开原刊。' ? '' : article.notice;
   const lead = <div className="reader-lead">
-    {edition && <div className="reader-issue"><a href={'#/'+returnTo}>《{edition.title||edition.question}》 · 目录</a>
-      <SaveIssue issue={edition} refresh={refresh}/></div>}
+    {edition && <small className="reader-number">回响　／　№ {periodical(edition).number}</small>}
     <p className="eyeline">{isPreview?'回响　／　原创双语样文 · 只读':<>
       <Byline item={article}/>　／　{article.coverage==='link'?'来源预览':article.coverage==='preview'?'原刊短摘':'原刊阅读'}
     </>}</p>
@@ -272,6 +272,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
     {question && <p className="reader-origin">从「{question}」读到这里</p>}
     {sourceLink}
     <PressArt url={article.url} imageUrl={article.image_url} caption={article.image_caption}/>
+    {edition && <span className="folio-print" style={bindingStyle(periodical(edition))} role="img" aria-label="本期版画 · AI 生成"/>}
   </div>;
   if (!paragraph) return <article className="reader-page">{back}{lead}<div className="reader-empty"><h2>暂未取得原文</h2>
     {article.synopsis && <><small>来源预览</small><p>{article.synopsis}</p></>}
@@ -320,35 +321,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
     const from='read/'+revision+'/'+p.id+(here.size?'?'+here:'');
     return '#/talk/'+p.id+'?'+new URLSearchParams({q:question,from});
   }
-  return <article className="reader-page" ref={page} style={{'--reader-size':fontSize+'px'} as React.CSSProperties}>
-    <div className="reader-toolbar" ref={toolbar}>
-      {back}
-      <div className="reader-switch" role="group" aria-label="阅读模式">{modes.map(m=><button key={m} aria-label={m} aria-pressed={mode===m} onClick={()=>switchMode(m)}>{m==='双语对照'?'双语':m}</button>)}</div>
-      <button className="reader-type" aria-label="字号与段落" aria-haspopup="dialog" onClick={()=>settings.current?.showModal()}>Aa</button>
-      <dialog ref={settings} className="print-sheet" aria-label="阅读设置" onClick={e=>{if(e.target===settings.current)settings.current.close()}}>
-        <div><header><h2>阅读设置</h2><button aria-label="关闭设置" onClick={()=>settings.current?.close()}><Glyph name="close"/></button></header>
-          <div className="size-options">{sizes.map((size,i)=><button key={size} aria-pressed={fontSize===size} onClick={()=>{
-            settings.current?.close();
-            if(size===fontSize)return;
-            pinPosition();setFontSize(size);
-            try {localStorage.setItem('echoes.reader.size',String(size));} catch { /* Per-page size only. */ }
-          }}>{['小','标准','大','特大'][i]}</button>)}</div>
-          <label className="reader-jump">跳到段落
-            <select aria-label="选择段落" value={paragraph.id} onChange={e=>{
-              const next=list.find(item=>item.id===e.target.value);
-              settings.current?.close();if(next)navigate(next);
-            }}>
-              {list.map(item=><option value={item.id} key={item.id}>第 {item.ordinal+1} 段 · {item.original.slice(0,36)}</option>)}
-            </select></label>
-          <div className="reader-pages">
-            <button disabled={paragraph.ordinal===0} onClick={()=>{settings.current?.close();navigate(list[paragraph.ordinal-1])}}>上一段</button>
-            <button disabled={paragraph.ordinal===list.length-1} onClick={()=>{settings.current?.close();navigate(list[paragraph.ordinal+1])}}>下一段</button>
-          </div>
-        </div>
-      </dialog>
-    </div>
-    {lead}
-    <div className="reader-stream">{list.map(p=>{
+  const stream=<div className="reader-stream">{list.map(p=>{
       const active=p.id===paragraph.id;
       const n=p.ordinal+1;
       const notes=article.notes.filter(note=>note.paragraph_id===p.id);
@@ -384,7 +357,38 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
         }}><label htmlFor="follow-up">沿第 {n} 段追问</label><input id="follow-up" value={followUp} autoFocus required maxLength={500} onChange={e=>setFollowUp(e.target.value)}/>
         <div><button type="button" disabled={submitting} onClick={()=>setAsking(false)}>取消</button> <button disabled={submitting||!followUp.trim()}>从原段开始 AI 搜索</button></div></form>}
       </section>;
-    })}</div>
+    })}</div>;
+  return <article className="reader-page" ref={page} style={{'--reader-size':fontSize+'px'} as React.CSSProperties}>
+    <div className="reader-toolbar" ref={toolbar}>
+      {back}
+      <div className="reader-switch" role="group" aria-label="阅读模式">{modes.map(m=><button key={m} aria-label={m} aria-pressed={mode===m} onClick={()=>switchMode(m)}>{m==='双语对照'?'双语':m}</button>)}</div>
+      <button className="reader-type" aria-label="字号与段落" aria-haspopup="dialog" onClick={()=>settings.current?.showModal()}>Aa</button>
+      <dialog ref={settings} className="print-sheet" aria-label="阅读设置" onClick={e=>{if(e.target===settings.current)settings.current.close()}}>
+        <div><header><h2>阅读设置</h2><button aria-label="关闭设置" onClick={()=>settings.current?.close()}><Glyph name="close"/></button></header>
+          <div className="size-options">{sizes.map((size,i)=><button key={size} aria-pressed={fontSize===size} onClick={()=>{
+            settings.current?.close();
+            if(size===fontSize)return;
+            pinPosition();setFontSize(size);
+            try {localStorage.setItem('echoes.reader.size',String(size));} catch { /* Per-page size only. */ }
+          }}>{['小','标准','大','特大'][i]}</button>)}</div>
+          <label className="reader-jump">跳到段落
+            <select aria-label="选择段落" value={paragraph.id} onChange={e=>{
+              const next=list.find(item=>item.id===e.target.value);
+              settings.current?.close();if(next)navigate(next);
+            }}>
+              {list.map(item=><option value={item.id} key={item.id}>第 {item.ordinal+1} 段 · {item.original.slice(0,36)}</option>)}
+            </select></label>
+          <div className="reader-pages">
+            <button disabled={paragraph.ordinal===0} onClick={()=>{settings.current?.close();navigate(list[paragraph.ordinal-1])}}>上一段</button>
+            <button disabled={paragraph.ordinal===list.length-1} onClick={()=>{settings.current?.close();navigate(list[paragraph.ordinal+1])}}>下一段</button>
+          </div>
+        </div>
+      </dialog>
+      {edition && <EditionNav issue={edition} revision={revision} url={article.url} via={via||''} refresh={refresh} locked={writing||asking||saving||submitting}/>}
+    </div>
+    {edition ? <Spread id={edition.id} back={via==='shelf'?shelfUrl(edition.id):'#/'+returnTo} style={bindingStyle(periodical(edition))}>
+      {lead}<div className="folio-page">{stream}{notice && <p className="reader-muted">{notice}</p>}</div>
+    </Spread> : <>{lead}{stream}</>}
     {!isPreview && !writing && !asking && <div className="reader-actions" role="group" aria-label={'第 '+(paragraph.ordinal+1)+' 段操作'}>
       <button disabled={marking} aria-pressed={paragraph.marked} aria-label={paragraph.marked?'取消摘录':'摘录这段'} onClick={()=>mark(paragraph)}>
         <Glyph name="mark"/>{paragraph.marked?'已摘录':'摘录'}</button>
@@ -397,7 +401,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
       }}><Glyph name="talk"/>对谈</a>
       <button aria-label="沿这段追问" onClick={()=>ask(paragraph,'')}><Glyph name="search"/>追问</button>
     </div>}
-    {notice && <p className="reader-muted">{notice}</p>}
+    {!edition && notice && <p className="reader-muted">{notice}</p>}
     {!isPreview && trail && !writing && !asking && ('href' in trail ?
       <a className="reader-trail" href={trail.href}><span>{trail.question}<small>{trail.source}</small></span><Glyph name="arrow"/></a> :
       <button className="reader-trail" onClick={()=>{

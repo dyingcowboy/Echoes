@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { api, type Library, type Run } from './data';
+import { api, type Issue, type Library, type Run } from './data';
+import { OpenIssue } from './issueShelf';
+import { captureFolio } from './folio';
 import { Magazine, Roam } from './roam';
 import { MediaDesk } from './media';
 import { Reader } from './reader';
@@ -19,6 +21,7 @@ function App() {
   const [library, setLibrary] = useState<Library | null>(null);
   const [error, setError] = useState('');
   const [signedOut, setSignedOut] = useState(false);
+  const catalog = useRef<Issue|null>(null);
   const latest = useRef(0);
   const tab = useRef<BroadcastChannel | null>(null);
   const hasSession = useRef(false);
@@ -33,7 +36,7 @@ function App() {
     void action().catch(reason => setError(reason instanceof Error ? reason.message : '请求失败，请重试。'));
   };
   useEffect(() => {
-    const navigate = () => { setHash(location.hash); setError(''); };
+    const navigate = () => { captureFolio(); setHash(location.hash); setError(''); };
     window.addEventListener('hashchange', navigate);
     if (invitedPreview && 'BroadcastChannel' in window) {
       tab.current = new BroadcastChannel('echoes-session');
@@ -44,6 +47,7 @@ function App() {
         tab.current?.postMessage('logout');
         location.hash = '#/roam';
       }
+      catalog.current = null;
       hasSession.current = false; latest.current++; setSignedOut(true); setLibrary(null); setError('');
     };
     window.addEventListener('echoes-sign-out', signOut);
@@ -63,6 +67,7 @@ function App() {
   const props = { refresh, run };
 
   useEffect(() => {
+    if(!['issue','read','media'].includes(page))catalog.current=null;
     window.scrollTo(0, 0);
     const titles: Record<string, string> = {roam:'漫游', issue:'漫游专题', media:'音视频', read:'阅读', study:'书房', talk:'对谈', portrait:'文化画像'};
     document.title = (signedOut ? '登录' : firstVisit ? '初次见面' : titles[page] || '漫游') + ' · 回响 Echoes';
@@ -114,7 +119,7 @@ function App() {
       ? (invitedPreview ? '初访回答、' : '') + '对谈、相关记忆、翻译和检索会发给 DeepSeek 计费。请只用测试资料。'
       : '请只用测试资料，手记和收藏会保存'}</p>}
     {isPreview && !reader && <p style={{textAlign:'center',fontSize:13,color:'#805332'}}>回响试读版 · 仅供浏览，未连接私人书房与 AI 服务</p>}
-    <main className={survey ? 'page survey-page' : 'page'}>{error && !signedOut && <p role="alert">{error}</p>}{content()}</main>
+    <main className={survey ? 'page survey-page' : 'page'}>{error && !signedOut && <p role="alert">{error}</p>}<OpenIssue.Provider value={catalog}>{content()}</OpenIssue.Provider></main>
   </div>;
 }
 

@@ -3,7 +3,9 @@ import {api,go,sourceName,type Library,type Medium,type Run} from './data';
 import {Byline,creditText} from './credit';
 import {detectMedia,mediaLink,youtubeId} from './links';
 import {Glyph} from './print';
-import {cloudTest} from './preview';
+import {cloudTest,isPreview} from './preview';
+import {EditionNav,shelfUrl} from './issueShelf';
+import {Spread} from './folio';
 import './media.css';
 
 type Cue={start:number;end:number;text:string;translation:string};
@@ -141,9 +143,10 @@ export function MediaDesk({params,id,library,refresh,run}:{params:URLSearchParam
   }
   function change(next:RecordItem){setStatus('');setItem(next);}
   const total=item?.cues.length||0,done=item?.cues.filter(c=>c.translation).length||0;
-  return <section className="media-desk">
-    <div className="media-nav"><a href={back}><Glyph name="back"/>{backTitle}</a>
-      {item&&!cloudTest?<a href="#/media">解析新链接</a>:<a href="#/study/media">音视频收藏 <Glyph name="arrow"/></a>}</div>
+  const edition=!cloudTest && !isPreview && issue?library.issues.find(s=>s.id===issue):undefined;
+  const nav=<div className="media-nav"><a href={back}><Glyph name="back"/>{backTitle}</a>
+      {item&&!cloudTest?<a href="#/media">解析新链接</a>:<a href="#/study/media">音视频收藏 <Glyph name="arrow"/></a>}</div>;
+  const content=<>
     {busy==='load'&&!item&&<div role="status" className="media-wait"><Glyph name="wave"/>{id?'正在翻开收藏…':'正在读取节目与公开字幕…'}
       {!id&&/^https?:\/\//i.test(url)&&<p><a href={url} target="_blank" rel="noreferrer">先去 {sourceName(url)} 播放 ↗</a></p>}</div>}
     {!item&&!busy&&<form className="media-entry" onSubmit={e=>{e.preventDefault();location.hash=mediaLink(link.trim(),detectMedia(link.trim())||mode);}}>
@@ -207,5 +210,13 @@ export function MediaDesk({params,id,library,refresh,run}:{params:URLSearchParam
         }}>移除收藏</button>}
       </div>}
     </>}
+  </>;
+  return <section className="media-desk">{nav}
+    {edition && (item || url) ? <>
+      <EditionNav issue={edition} url={item?.url||url} via={context} refresh={refresh} locked={busy==='translate'}/>
+      <Spread id={edition.id} back={context==='shelf'?shelfUrl(edition.id):back}>
+        <div className="folio-page">{content}</div>
+      </Spread>
+    </> : content}
   </section>;
 }

@@ -6,7 +6,7 @@ import {Daily,ProgramArt} from './daily';
 import {detectMedia,mediaLink} from './links';
 import { Glyph } from './print';
 import {isPreview} from './preview';
-import {IssueOpening, openingUrl, sourceUrl} from './issueShelf';
+import {IssueOpening, OpenIssue, openingUrl, sourceUrl} from './issueShelf';
 import './roam.css';
 import {focusedQuery, TopicFocus} from './topicFocus';
 
@@ -133,6 +133,7 @@ function SourceCard({source: s, issue, run, from}: {source: Link; issue: Issue; 
 export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>Promise<void>}) {
   const params = new URLSearchParams(location.hash.split('?')[1]);
   const from = params.get('from')==='shelf'?'shelf':params.get('from')==='study'?'study':'';
+  const catalog=React.useContext(OpenIssue);
   const open = params.get('open')==='1' && from==='shelf';
   const [issue, setIssue] = useState<Issue|null>(null), [error, setError] = useState(''), [reload, setReload] = useState(0);
   const [pending, setPending] = useState(false), [scope, setScope] = useState('全部');
@@ -143,6 +144,7 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
       try {
         const value = await api<Issue>('issues/' + id);
         if (!live) return;
+        if(catalog)catalog.current=value.state==='running'?null:value;
         if (open && value.state!=='running') {
           const href=openingUrl(value,from);
           if(href){location.replace(href);return;}
@@ -170,7 +172,7 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
       {issue.origin && <p>沿段追问　<a href={'#/read/' + issue.origin_revision + '/' + issue.origin +
         (issue.previous_question ? '?q=' + encodeURIComponent(issue.previous_question) : '')}>回到起点原段</a>
         {issue.previous_question && '　原问题 · ' + issue.previous_question}</p>}
-      {issue.introduction && <p className="intro"><small>编者导语</small>{issue.introduction}</p>}
+      {!canOpen && issue.introduction && <p className="intro"><small>编者导语</small>{issue.introduction}</p>}
       <div className="issue-progress"><span role="status">{issue.state === 'running'
         ? issue.total_sources ? '正在核对原刊' : issue.search_query ? '正在查找与编排材料' : '正在整理检索词'
         : stateLabel}　·　{readableCount} 篇可读{programCount>0&&` · ${programCount} 则音视频`}</span>

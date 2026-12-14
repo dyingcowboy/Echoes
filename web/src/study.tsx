@@ -5,7 +5,8 @@ import { TalkSources, type Conversation } from './talk';
 import { cloudTest, isPreview } from './preview';
 import { newThoughtId, talkTurnLink, ThoughtTrail, type ThoughtEditor } from './thoughtTrail';
 import './study.css';
-import {SavedIssues} from './issueShelf';
+import {Spread, bindingStyle, notebook} from './folio';
+import {SavedIssues, Notebooks} from './issueShelf';
 import {StudyCollections} from './collections';
 import {StudyScene} from './studyScene';
 
@@ -175,12 +176,21 @@ function NoteDetail({ library, record, refresh, run }: Common & { record: string
     </section>}
     {note?.paragraph_id && note.revision && <section><h2>当时的原段</h2>{v&&<blockquote>{textOf(v)}</blockquote>}<a href={paragraphUrl(note.revision,note.paragraph_id)}>{note.title} · 回到原段 ↗</a></section>}
   </>;
-  return <><a href="#/study/thoughts">← 重逢 · 思想</a><p className="eyeline">{ticket?'尤里卡时刻':'读者手记'}{note?.saved_at?' · '+date(note.saved_at):''}</p>
-    <h1>{isNew?'写点什么':note?.caption || (ticket?'记下的那一刻':'我的想法')}</h1>
+  const back='#/study/thoughts'+(isNew?'':'?note='+encodeURIComponent(record));
+  const journal=note && !isPreview && !cloudTest ? notebook(note,library.notes.length-library.notes.indexOf(note)) : null;
+  const head=<><p className="eyeline">{ticket?'尤里卡时刻':'读者手记'}{note?.saved_at?' · '+date(note.saved_at):''}</p>
+    <h1>{isNew?'写点什么':note?.caption || (ticket?'记下的那一刻':journal?.title||'我的想法')}</h1></>;
+  const entries=<>
     {withTrail ? <ThoughtTrail noteId={record} editor={editor} setEditor={setEditor} refresh={refresh} run={run}>{original}</ThoughtTrail> : original}
     {!editor && <button className="quiet" onClick={()=>{
       if(window.confirm(withTrail?'移除整条思想和所有续写？':'从思想中移除这条记录？'))run(async()=>{await api('notes/'+record,'DELETE');await refresh();go('study/thoughts');});
     }}>{withTrail?'移除整条思想':'移除这一条'}</button>}
+  </>;
+  return <><a href={back}>← 重逢 · 思想</a>
+    {journal ? <Spread id={record} back={back} style={bindingStyle(journal)}>
+      <header>{head}<span className="folio-print"/></header>
+      <div className="folio-page">{entries}</div>
+    </Spread> : <>{head}{entries}</>}
   </>;
 }
 
@@ -240,7 +250,8 @@ export function Study(props:StudyProps) {
          <span>{v.title} · 回到原段 ↗</span>
          </a>
        </article>)}</>:
-     <><p>自己写下的文字，和想留住的尤里卡时刻。</p><a className="study-button" href="#/study/note/new">写点什么</a>
+     <>{notes.length && !isPreview && !cloudTest ? <Notebooks notes={notes} selected={params.get('note')||''}/> :
+       <><p>自己写下的文字，和想留住的尤里卡时刻。</p><a className="study-button" href="#/study/note/new">写点什么</a></>}
        {notes.map(n=><article className="archive-entry" key={n.id}><small>{n.turn_id?(n.latest_thought||n.personal?'我 · 尤里卡时刻':'尤利西斯 · 尤里卡时刻'):'我 · 读者手记'}{n.saved_at?' · '+date(n.saved_at):''}</small><p><ThoughtLink note={n}/></p></article>)}</>}
     </>;
   else return <div className={'study-pages ' + (section==='room' ? 'study-room' : 'study-home')}>

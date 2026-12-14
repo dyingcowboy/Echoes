@@ -1,11 +1,13 @@
-import React, {useEffect, useRef, useState} from 'react';
-import {api, type Issue, type IssueSummary, type Link} from './data';
-import {mediaLink} from './links';
+import React, {useEffect, useState} from 'react';
+import {api, type Issue, type IssueSummary, type Link, type Note} from './data';
+import {mediaLink, youtubeId} from './links';
 import './issueShelf.css';
 
-const ink = ['#203e52','#873e2b','#354f41','#794823','#403654','#395260','#255a54','#684438','#663545'];
-const title = (issue: IssueSummary) => issue.title || issue.question;
-const shelfUrl = (id: string) => '#/study/reunion?' + new URLSearchParams({issue:id});
+import {notebook, periodical, Rack, Volume} from './folio';
+
+// Keep just the current issue for page turns. A direct reading link may have no loaded directory.
+export const OpenIssue=React.createContext<React.MutableRefObject<Issue|null>|null>(null);
+export const shelfUrl = (id: string) => '#/study/reunion?' + new URLSearchParams({issue:id});
 
 function readUrl(issue: IssueSummary, revision: string, paragraph: string, from: string) {
   const params = new URLSearchParams({issue:issue.id, q:issue.question});
@@ -40,21 +42,6 @@ export function openingUrl(issue: Issue, from: string) {
   return '';
 }
 
-// Illustration and period number are stable across the result and the reader's shelf.
-function Cover({issue,href}:{issue:IssueSummary;href:string}) {
-  const index = ((issue.number || 1) - 1) % ink.length;
-  const style = {'--cloth':ink[index], '--px':(index%3)*50+'%', '--py':Math.floor(index/3)*50+'%'} as React.CSSProperties;
-  const face = <span className="issue-cover" style={style}>
-    <span className="issue-imprint">回响　<i>Echoes</i><small>№ {String(issue.number || 1).padStart(2,'0')}</small></span>
-    <span className="issue-engraving" aria-hidden="true" />
-    <strong>{title(issue)}</strong>
-  </span>;
-  return <div className="issue-binding">
-    {href ? <a href={href} aria-label={(issue.resume_paragraph?'续读':'翻开')+'《'+title(issue)+'》'}>{face}</a> : face}
-    <small>封面版画 · AI 生成</small>
-  </div>;
-}
-
 type Refresh = () => Promise<void>;
 export function SaveIssue({issue,refresh,remove=false}:{issue:IssueSummary;refresh:Refresh;remove?:boolean}) {
   const [pending,setPending]=useState(false);
@@ -84,65 +71,128 @@ export function SaveIssue({issue,refresh,remove=false}:{issue:IssueSummary;refre
   </span>;
 }
 
+export function EditionNav({issue,revision,url,via,refresh,locked=false}:{issue:IssueSummary;revision?:string;url:string;via:string;refresh:Refresh;locked?:boolean}) {
+  const catalog=React.useContext(OpenIssue);
+  const [contents,setContents]=useState<Issue>();
+  useEffect(()=>{
+    if(!issue.number)return;
+    if(catalog?.current?.id===issue.id){setContents(catalog.current);return;}
+    let live=true;
+    api<Issue>('issues/'+issue.id).then(result=>{
+      if(!live)return;
+      if(catalog)catalog.current=result;
+      setContents(result);
+    }).catch(()=>{ /* The article and its directory link still work independently. */ });
+    return ()=>{live=false;};
+  },[issue.id,issue.number,catalog]);
+  const available=contents?.sources.filter(s=>sourceUrl(contents,s,via))||[];
+  const index=available.findIndex(s=>(revision && s.revision===revision) || s.url===url || Boolean(youtubeId(url) && youtubeId(url)===youtubeId(s.url)));
+  const prev=index>0 && contents?sourceUrl(contents,available[index-1],via):'';
+  const next=index>=0 && index+1<available.length && contents?sourceUrl(contents,available[index+1],via):'';
+  function turn(direction:number) {
+    const href=direction===1?next:prev;
+    const page=document.querySelector<HTMLElement>('[data-spread] .folio-page');
+    if(!href || locked || !page || document.querySelector('dialog[open]') || window.getSelection()?.toString())return;
+    page.dataset.direction=direction===1?'next':'prev';
+    location.hash=href;
+  }
+  useEffect(()=>{
+    if(locked || !(prev||next))return;
+    const interactive='button,a,input,select,textarea,dialog,video,audio,[contenteditable]';
+    let start:Touch|undefined;
+    function key(e:KeyboardEvent) {
+      if(e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented || (e.target as Element).closest?.(interactive))return;
+      if(e.key==='ArrowRight'||e.key==='ArrowLeft')turn(e.key==='ArrowRight'?1:-1);
+    }
+    function down(e:TouchEvent) {
+      const node=e.target as Element;
+      start=e.touches.length===1 && node.closest('[data-spread]') && !node.closest(interactive)?e.touches[0]:undefined;
+    }
+    function up(e:TouchEvent) {
+      if(!start)return;
+      const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY;
+      start=undefined;
+      if(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)*2)turn(dx<0?1:-1);
+    }
+    window.addEventListener('keydown',key);
+    window.addEventListener('touchstart',down,{passive:true});
+    window.addEventListener('touchend',up);
+    return ()=>{
+      window.removeEventListener('keydown',key);
+      window.removeEventListener('touchstart',down);
+      window.removeEventListener('touchend',up);
+    };
+  },[prev,next,locked]);
+  const shelf=via==='shelf';
+  return <nav className="reader-issue" aria-label="本期翻阅">
+    {shelf && <a href={shelfUrl(issue.id)} aria-disabled={locked} onClick={e=>{if(locked)e.preventDefault();}}>放回书架</a>}
+    <span className="running-title">《{issue.title||issue.question}》</span>
+    {index>=0 && available.length>1 && <div className="page-turns">
+      <button type="button" disabled={!prev||locked} aria-label="上一页" onClick={()=>turn(-1)}>‹</button>
+      <span>{index+1} / {available.length}</span>
+      <button type="button" disabled={!next||locked} aria-label="下一页" onClick={()=>turn(1)}>›</button>
+    </div>}
+    {(!shelf || !issue.saved) && <SaveIssue issue={issue} refresh={refresh}/>}
+  </nav>;
+}
+
 export function IssueOpening({issue,from,refresh}:{issue:Issue;from:string;refresh:Refresh}) {
   const href=openingUrl(issue,from);
+  const book=periodical(issue);
   return <section className="issue-opening">
-    <Cover issue={issue} href={href}/>
+    <div className="issue-binding"><Volume book={book} href={href} solo/>
+      <small>封面版画 · AI 生成</small></div>
     <div className="issue-blurb">
-      <h1>{title(issue)}</h1>
-      {issue.title && <p className="issue-question">{issue.question}</p>}
+      <small>回响文化杂志　／　№ {book.number}</small>
+      <h1>{book.title}</h1>
+      {issue.title && issue.title!==issue.question && <p className="issue-question">{issue.question}</p>}
+      {issue.introduction && <p className="issue-letter"><small>编者导语</small>{issue.introduction}</p>}
       <div className="issue-tools">
-        {href ? <a className="read-issue" href={href}>{issue.resume_paragraph?'接着读':'翻开本期'} →</a> :
+        {href ? <a className="read-issue" href={href}>{issue.resume_paragraph?'接着读':'翻开阅读'} →</a> :
           <small>本期仅有来源预览或链接，请从下方目录访问原刊。</small>}
         <SaveIssue issue={issue} refresh={refresh}/>
       </div>
+      <nav className="issue-contents" aria-label="本期目录">
+        {issue.sources.map((source,i)=>{
+          const url=sourceUrl(issue,source,from);
+          return <a key={source.url} href={url||source.url} target={url?undefined:'_blank'} rel="noreferrer">
+            <small>{String(i+1).padStart(2,'0')}</small>
+            <span>{source.title||source.publisher}</span>
+            <small>{url?(source.paragraph_id?'读':source.kind):'原刊 ↗'}</small>
+          </a>;
+        })}
+      </nav>
     </div>
   </section>;
 }
 
 export function SavedIssues({issues,selected,refresh}:{issues:IssueSummary[];selected:string;refresh:Refresh}) {
   const saved=issues.filter(item=>item.saved).sort((a,b)=>(b.saved_at||'').localeCompare(a.saved_at||''));
-  const [index,setIndex]=useState(0);
-  const [current,setCurrent]=useState(selected);
-  const touch=useRef<[number,number] | null>(null);
-  useEffect(()=>{setCurrent(selected);setIndex(0);},[selected]);
-  const matched=saved.findIndex(item=>item.id===current);
-  const position=matched>=0?matched:Math.min(index,saved.length-1);
-  const issue=saved[position];
-  function shift(delta:number) {
-    const target=(position+delta+saved.length)%saved.length;
-    setIndex(target);
-    setCurrent(saved[target].id);
-  }
-  const heading=<h2>我的藏刊 <small>{saved.length}</small></h2>;
-  if(!issue)return <section className="saved-issues">{heading}<p>在漫游中点「保存到书架」，就能在这里找到整期杂志。 <a href="#/study/issues">浏览往期专题 ↗</a></p></section>;
-  const contents='#/issue/'+issue.id+'?from=shelf';
-  return <section className="saved-issues" aria-label="我的藏刊" onKeyDown={e=>{
-    if(saved.length<2 || e.altKey || e.ctrlKey || e.metaKey)return;
-    if(e.key==='ArrowLeft'||e.key==='ArrowRight'){e.preventDefault();shift(e.key==='ArrowRight'?1:-1);}
-  }}>
-    {heading}
-    <div className="issue-rack" onTouchStart={event=>{
-      const point=event.touches[0];
-      touch.current=event.touches.length===1?[point.clientX,point.clientY]:null;
-    }} onTouchCancel={()=>{touch.current=null;}} onTouchEnd={event=>{
-      const start=touch.current; touch.current=null;
-      if(!start || saved.length<2)return;
-      const x=event.changedTouches[0].clientX-start[0], y=event.changedTouches[0].clientY-start[1];
-      if(Math.abs(x)>36 && Math.abs(x)>Math.abs(y)*1.5)shift(x>0?-1:1);
-    }}>
-      <button aria-label="上一期" disabled={saved.length<2} onClick={()=>shift(-1)}>‹</button>
-      <Cover key={issue.id} issue={issue} href={contents+'&open=1'}/>
-      <button aria-label="下一期" disabled={saved.length<2} onClick={()=>shift(1)}>›</button>
-    </div>
-    <div className="rack-index" aria-live="polite">
-      <span>{position+1} / {saved.length}</span> <strong>{title(issue)}</strong>
-    </div>
-    <div className="issue-tools">
-      <a href={contents+'&open=1'}>{issue.resume_paragraph?'接着读':'翻开本期'} →</a>
-      <a href={contents}>本期目录</a>
-      <SaveIssue key={issue.id} issue={issue} refresh={refresh} remove/>
-    </div>
-    <small>取下后仍可在「往期专题」找到，阅读足迹与摘录会保留。</small>
+  const contents=(id:string)=>'#/issue/'+id+'?from=shelf';
+  const open=(id:string)=>contents(id)+'&open=1';
+  return <section className="saved-issues" aria-label="我的藏刊">
+    {!saved.length ? <div className="empty-shelf">
+      <img src="/ulysses.png" width="64" alt="尤利西斯"/>
+      <h2>我的藏刊</h2><p>在漫游中点「保存到书架」，就能在这里找到整期杂志。</p>
+      <a href="#/roam">去漫游 →</a>
+    </div> : <>
+      <Rack books={saved.map(periodical)} selected={selected} link={open} actions={id=>{
+        const issue=saved.find(item=>item.id===id)!;
+        return <>
+          <a className="read-issue" href={open(id)}>{issue.resume_paragraph?'接着读':'翻开本期'} →</a>
+          <a href={contents(id)}>本期目录</a>
+          <SaveIssue key={id} issue={issue} refresh={refresh} remove/>
+        </>;
+      }}/>
+      <small>取下后可在「专题」找回，阅读足迹、摘录和手记都会保留。</small>
+    </>}
+  </section>;
+}
+
+export function Notebooks({notes,selected}:{notes:Note[];selected:string}) {
+  const link=(id:string)=>'#/study/note/'+id;
+  return <section className="saved-issues" aria-label="思想手记">
+    <Rack books={notes.map((note,i)=>notebook(note,notes.length-i))} selected={selected} link={link}
+      actions={id=><><a className="read-issue" href={link(id)}>翻开手记 →</a><a href="#/study/note/new">写点什么</a></>}/>
   </section>;
 }
