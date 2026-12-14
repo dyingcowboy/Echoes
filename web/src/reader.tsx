@@ -273,7 +273,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
     {question && <p className="reader-origin">从「{question}」读到这里</p>}
     {sourceLink}
     <PressArt url={article.url} imageUrl={article.image_url} caption={article.image_caption}/>
-    {edition && <span className="folio-print" style={bindingStyle(periodical(edition))} role="img" aria-label="本期版画 · AI 生成"/>}
+    {edition && <span className="folio-print" style={bindingStyle(periodical(edition))} role="img" aria-label="本期主题版画"/>}
   </div>;
   if (!paragraph) return <article className="reader-page">{back}{lead}<div className="reader-empty"><h2>暂未取得原文</h2>
     {article.synopsis && <><small>来源预览</small><p>{article.synopsis}</p></>}

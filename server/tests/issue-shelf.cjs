@@ -61,11 +61,15 @@ async function until(test) {
   assert.ok(find('.intro').textContent.endsWith(issue.introduction));
   assert.equal(find('.source-quote blockquote').textContent,source.quote);
   const printStyle=find('.issue-front').style;
+  assert.equal(find('.issue-front figcaption'),null);
+  assert.equal(find('.issue-front [role="img"]').getAttribute('aria-label'),'本期主题版画');
   assert.equal(find('.issue-cover,.folio-volume,.issue-binding'),null);
   find('.source-card h2 a').click();
   await until(()=>find('#line-first') && issue.resume_paragraph==='first');
   assert.deepEqual(writes,[]);
   assert.ok(find('.reader-page .shelf-control button'));
+  assert.ok(find('.reader-page .press-vignette'));
+  assert.equal(find('.press-vignette figcaption'),null);
   assert.equal(find('.reader-issue,.folio-spread'),null);
   find('#line-end .reader-folio button').click();
   await until(()=>issue.resume_paragraph==='end');
@@ -102,9 +106,11 @@ async function until(test) {
   find('.issue-rack a').click();
   await until(()=>find('#line-end') && w.location.hash.startsWith('#/read/essay/end?'));
   assert.match(find('.reader-back').hash,/from=shelf/);
+  assert.equal(find('.reader-lead .folio-print').getAttribute('aria-label'),'本期主题版画');
   find('.reader-back').click();
   await until(()=>find('.magazine .issue-cover'));
   assert.equal(find('.issue-cover').outerHTML,cover);
+  assert.equal(find('.issue-binding>small'),null);
   assert.match(find('.issue-letter small').textContent,/AI 编选/);
   assert.ok(find('.issue-letter').textContent.endsWith(issue.introduction));
   assert.match(find('.read-issue').hash,/essay\/end/);

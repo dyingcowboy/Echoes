@@ -159,7 +159,6 @@ main.page:has(.saved-issues) {margin-top:0}
 .magazine:has(.issue-opening)>:not(.issue-opening) {max-width:780px;margin-inline:auto}
 .magazine:has(.issue-opening)>.eyeline {display:inline;margin-left:2em;font-size:14px}
 .issue-opening {display:grid;grid-template-columns:1fr 1fr;gap:clamp(30px,5vw,84px);align-items:center;padding:6svh 0 9svh;font-family:var(--serif)}
-.issue-binding>small {position:absolute;top:106%;width:100%;text-align:center;font:11px/1.5 system-ui,sans-serif}
 .issue-blurb {max-width:500px;min-width:0}
 .magazine .issue-blurb h1 {margin:14px 0;font:600 clamp(26px,2.7vw,40px)/1.4 var(--serif);letter-spacing:.025em;text-wrap:balance}
 .issue-question {margin:12px 0;color:var(--soft);font-size:17px}

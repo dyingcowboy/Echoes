@@ -113,7 +113,7 @@ function IssueFront({issue}:{issue:Issue}) {
       <h1 className={title.length>18?'long-question':undefined}>{title}</h1>
       <i lang="en">A Cultural Review</i>
     </div>
-    <figure><span className="folio-print" role="img" aria-label="本期主题版画"/><figcaption>AI 版画</figcaption></figure>
+    <figure><span className="folio-print" role="img" aria-label="本期主题版画"/></figure>
     {title!==issue.question && <p className="issue-question">{issue.question}</p>}
   </header>;
 }

@@ -220,7 +220,7 @@
 
 ### 编排与出版工具
 
-建议先让同一期在手机上读得下去，再考虑导出。像 [Knowledge Site Creator](https://github.com/joeseesun/qiaomu-knowledge-site-creator) 这样从主题自动创作整站文案的工具可参考目录组织，回响的选文仍以核过的材料为准。[Mondo](https://github.com/joeseesun/qiaomu-mondo-poster-design) 可借鉴从题材挑选封面意象的做法，沿用回响的版画风格，AI 插画单独标明。
+建议先让同一期在手机上读得下去，再考虑导出。像 [Knowledge Site Creator](https://github.com/joeseesun/qiaomu-knowledge-site-creator) 这样从主题自动创作整站文案的工具可参考目录组织，回响的选文仍以核过的材料为准。[Mondo](https://github.com/joeseesun/qiaomu-mondo-poster-design) 可借鉴从题材挑选封面意象的做法，沿用回响的版画风格。配图展示遵循[产品原则](../PRODUCT_CONTEXT.md)。
 
 | 项目与许可依据 | 现成能力 | 回响可以怎样试 |
 | --- | --- | --- |

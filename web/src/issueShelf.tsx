@@ -148,8 +148,7 @@ export function IssueOpening({issue,from,refresh}:{issue:Issue;from:string;refre
   const href=openingUrl(issue,from);
   const book=periodical(issue);
   return <section className="issue-opening">
-    <div className="issue-binding"><Volume book={book} href={href} solo/>
-      <small>封面版画 · AI 生成</small></div>
+    <div className="issue-binding"><Volume book={book} href={href} solo/></div>
     <div className="issue-blurb">
       <small>回响文化杂志　／　№ {book.number}</small>
       <h1>{book.title}</h1>

@@ -157,7 +157,6 @@ main.page:has(.issue-front) {margin-top:0}
 .issue-front .long-question {font-size:clamp(18px,3.5vw,32px);line-height:1.45}
 .issue-front i {font:italic clamp(13px,2vw,21px) var(--latin)}
 .issue-front figure {position:relative;margin:0}
-.issue-front figcaption {position:absolute;bottom:0;right:0;padding:2px 5px;font-size:10px;color:#fff7df;background:#211a11ae}
 .issue-front .issue-question {margin:0;grid-column:1/-1;border-top:1px solid #ffffff38;color:inherit;padding:12px 5%;font-family:var(--serif)}
 .issue-front~.issue-progress {margin:10px 0;gap:6px;font:14px var(--serif)}
 .issue-front~.issue-progress .shelf-control button {min-height:44px;font:15px var(--serif)}
@@ -192,7 +191,6 @@ main.page:has(.issue-front) {margin-top:0}
 /* The bookplate from the approved 0.24 illustration sheet, served from the local art archive. */
 .press-vignette { width:6rem; margin:.5rem 0 1rem }
 .press-vignette span { display:block; width:100%; aspect-ratio:1; background:#e8ddc6 url('/reading-vignette.jpg') center/cover; border-radius:50% }
-.press-vignette figcaption { text-align:center }
 .press-art .press-open { display:block; width:100%; padding:0; border:0; background:transparent }
 
 .daily-feature {touch-action:pan-y pinch-zoom}
@@ -261,4 +259,3 @@ main.page:has(.issue-front) {margin-top:0}
 .program-art img.loading-poster {position:absolute;opacity:0;pointer-events:none}
 .daily-edition .press-vignette {width:100%;margin:0}
 .daily-edition .press-vignette span {aspect-ratio:1.93;border-radius:0;background-image:url('/study.jpg')}
-.daily-edition .press-vignette figcaption {text-align:left}
