@@ -1,4 +1,4 @@
-"""Add invitation slots only to phase3-ai or the disposable PG17 test DB."""
+"""Add invitation slots and reading tables only to phase3-ai or the disposable PG17 test DB."""
 import os
 import ssl
 from urllib.parse import urlsplit
@@ -75,6 +75,21 @@ def prepare(c):
                 create_room(c, slot)
 
 
+def reading_tables(c):
+    # Existing invitations already have a room. Upgrade them as well as the host.
+    with c.pipeline():
+        for slot in range(SLOTS + 1):
+            db.select_room(c, slot)
+            db.migrate(c)
+            dialogue.migrate(c)
+            c.execute("GRANT INSERT ON editions,jobs,edition_sources,revisions,paragraphs TO echoes_preview")
+            c.execute("GRANT INSERT,UPDATE(publisher,byline) ON articles TO echoes_preview")
+            c.execute("GRANT SELECT,INSERT,DELETE ON saved_editions TO echoes_preview")
+            c.execute("GRANT SELECT,INSERT,UPDATE(paragraph_id) ON edition_progress TO echoes_preview")
+            c.execute("GRANT SELECT,INSERT ON thought_entries TO echoes_preview")
+        db.select_room(c, 0)
+
+
 def migrate():
     dsn = os.environ["ECHOES_MIGRATION_DSN"]
     url = urlsplit(dsn)
@@ -94,6 +109,7 @@ def migrate():
         c.execute("SELECT token_ceiling FROM public.requests LIMIT 0")
         c.execute("SET LOCAL lock_timeout='3s'")
         prepare(c)
+        reading_tables(c)
     print("Invitation schemas ready.", SLOTS)
 
 

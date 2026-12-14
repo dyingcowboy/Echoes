@@ -1,6 +1,5 @@
 """Private reading, grounded conversations, and thoughts kept by the reader."""
 import json
-import os
 import re
 import unicodedata
 from pathlib import Path
@@ -53,9 +52,9 @@ def notes_with_sources(conn, key=None):
 
 def thoughts(conn, *, preview=True):
     notes = notes_with_sources(conn)
-    # The shared preview database does not have the local trail migration.
+    # The older single-reader builds do not have the trail migration.
     latest = {}
-    if notes and os.getenv("ECHOES_PHASE2") != "1":
+    if notes and db.reading_tables_enabled():
         latest = {r["note_id"]: r["body"] for r in db.rows(conn, """
             SELECT DISTINCT ON (note_id) note_id,left(body,%s) AS body FROM thought_entries
             ORDER BY note_id,created_at DESC,id DESC""", (55 if preview else 18000,))}
@@ -188,7 +187,7 @@ def dialogue_evidence(conn, body):
     focus = None
     thread = None
     if body.thought_id is not None:
-        if os.getenv("ECHOES_PHASE2") == "1":
+        if not db.reading_tables_enabled():
             raise db.Problem("测试书房未启用思想轨迹。", 403)
         key = str(body.thought_id)
         selected = notes_with_sources(conn, key)

@@ -148,6 +148,11 @@ def search_candidates(step, provider, prior_urls):
             continue
         if step.get("medium","text")=="text" and not source["byline"]:
             source["byline"]=source_byline(row.get("content") or "")
+        if step.get("search_edition"):
+            # The invited build has no background fetch. Reuse the same search response.
+            extracts = passages(clipped(row.get("content"), 12000), step["query"])
+            if extracts:
+                source["excerpt"] = extracts[0]
         source["names"], source["passages"] = [title], []
         source["image"], source["caption"] = article_image(url, row.get("content") or "")
         if medium_of(url)!="text":

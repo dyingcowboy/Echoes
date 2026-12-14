@@ -67,7 +67,11 @@ def context(body):
         chain = dialogue.conversation_path(c, body.previous, 3)
         if body.previous and not chain:
             raise db.Problem("对谈不存在。", 404)
-        hits, notes = dialogue.evidence(c, question, body.anchor)
+        thread = None
+        if db.invited() and body.thought_id:
+            hits, notes, thread = dialogue.dialogue_evidence(c, body)
+        else:
+            hits, notes = dialogue.evidence(c, question, body.anchor)
         past = db.rows(c, """SELECT id,question,answer FROM conversations
                              ORDER BY created_at DESC LIMIT 40""")
     keys = dialogue.terms(question)
@@ -82,8 +86,12 @@ def context(body):
     data = {"本次问题": question, "本轮前文": exchanges(chain), "其他对谈": exchanges(relevant),
             "手记": [{"署名": n["author"], "原话": n["body"][:380]} for n in notes],
             "原文": [{"篇名": v["title"][:80], "片段": v["original"][:350]} for v in hits]}
+    if thread:
+        data["思想轨迹"] = thread
     while len(json.dumps(data, ensure_ascii=False).encode()) > 6200:
-        group = data["其他对谈"] or data["本轮前文"]
+        group = data["其他对谈"] or data["本轮前文"] or data["手记"] or data["原文"]
+        if not group and thread:
+            group = thread["读者续写（从早到晚）"]
         if not group:
             break
         group.pop(-1 if data["其他对谈"] else 0)
@@ -126,6 +134,30 @@ def chat(body: StreamChat):
 
 class Search(BaseModel):
     query: str = Field(min_length=2, max_length=120)
+    edition: bool = False
+
+
+def search_edition(query, rows):
+    """Keep search extracts distinct from verified original passages."""
+    issue = uuid4().hex
+    title = query if len(query) <= 18 else query[:17] + "…"
+    intro = f"从「{query}」出发，选取了 {len(rows)} 份公开资料。检索节选仅供选读，完整内容请以原刊为准。"
+    with db.transaction() as c:
+        c.execute("""INSERT INTO editions(id,question,title,introduction,created_at)
+                     VALUES(%s,%s,%s,%s,%s)""", (issue, query, title, intro, db.now()))
+        c.execute("""INSERT INTO jobs(id,state,run,taste,error)
+                     VALUES(%s,'ready',%s,'','')""", (issue, uuid4().hex))
+        for n, row in enumerate(rows):
+            paragraph = None
+            if row["excerpt"]:
+                rev = db.store_article(c, row["url"], row["title"], [row["excerpt"]], "search", row)
+                paragraph = db.stable_id(rev, 0)
+            c.execute("""INSERT INTO edition_sources(edition_id,ordinal,url,title,excerpt,reason,
+                         publisher,source_date,kind,paragraph_id,byline)
+                         VALUES(%s,%s,%s,%s,%s,'',%s,%s,'检索节选',%s,%s)""",
+                      (issue, n, row["url"], row["title"], row["excerpt"], row["publisher"],
+                       row["date"], paragraph, row["byline"]))
+    return {"id": issue}
 
 
 @app.post("/api/roam/search")
@@ -134,7 +166,10 @@ def search(body: Search):
     if len(query) < 2:
         raise db.Problem("请写下想查的主题。")
     step = {"query": query, "sites": [], "medium": "text", "primary": True}
+    step["search_edition"] = body.edition and db.invited() and db.reading_tables_enabled()
     rows = editorial.search_candidates(step, ai, set())
+    if step["search_edition"] and rows:
+        return search_edition(query, rows)
     return [{"title": r["title"], "url": r["url"], "publisher": r["publisher"]} for r in rows]
 
 

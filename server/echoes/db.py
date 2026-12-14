@@ -55,6 +55,11 @@ def invited():
     return os.getenv("ECHOES_INVITED_PREVIEW") == "1"
 
 
+def reading_tables_enabled():
+    # Older Preview packages can use invitations without the shelf and trail migration.
+    return os.getenv("ECHOES_PHASE2") != "1" or (invited() and os.getenv("ECHOES_READING_TABLES") == "1")
+
+
 def select_room(conn, slot):
     # Never include public as a fallback for guests, even if a table is missing.
     if type(slot) is not int or not 0 <= slot <= 999:

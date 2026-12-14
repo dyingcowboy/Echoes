@@ -5,11 +5,16 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 os.environ["ECHOES_INVITED_PREVIEW"] = "1"
+os.environ["ECHOES_READING_TABLES"] = "1"
 
 # phase3 selects the AI database before importing the shared FastAPI entry.
 from phase3 import allowed, app
 
-allowed["GET"] += r"|/initial-visit\.html"
+allowed["GET"] += r"|/initial-visit\.html|/api/issues/[a-f0-9]{32}"
+for method in ("PUT", "DELETE"):
+    allowed[method] += r"|/api/issues/[a-f0-9]{32}/shelf"
+for method in ("GET", "POST"):
+    allowed[method] += r"|/api/thoughts/[a-f0-9-]{36}/trail"
 allowed["POST"] += r"|/api/(register|invitations|profile/skip|onboarding/(follow-up|finish))"
 
 

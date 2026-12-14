@@ -100,7 +100,7 @@ class Writing(BaseModel):
 
 
 # Number the whole archive before filtering by issue or shelf membership.
-_LOCAL_ISSUES="""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,o.revision_id AS origin_revision,
+_ISSUES="""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,o.revision_id AS origin_revision,
     row_number() OVER (ORDER BY e.created_at,e.id) AS number,
     s.saved_at IS NOT NULL AS saved,s.saved_at,
     p.revision_id AS resume_revision,p.id AS resume_paragraph
@@ -112,14 +112,14 @@ _LOCAL_ISSUES="""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,o.revis
 
 
 def _issue_list(c):
-    if os.getenv("ECHOES_PHASE2")=="1":
+    if not db.reading_tables_enabled():
         return db.rows(c,"SELECT e.id,e.question,e.title,j.state FROM editions e JOIN jobs j ON j.id=e.id ORDER BY e.created_at DESC")
     return db.rows(c,f"""SELECT id,question,title,state,number,saved,saved_at,resume_revision,resume_paragraph
-        FROM ({_LOCAL_ISSUES}) i ORDER BY number DESC""")
+        FROM ({_ISSUES}) i ORDER BY number DESC""")
 
 
-def _require_local_issues():
-    if os.getenv("ECHOES_PHASE2")=="1":
+def _require_editions():
+    if not db.reading_tables_enabled():
         raise db.Problem("测试书房未启用此功能。",403)
 
 
@@ -156,13 +156,15 @@ def create_issue(body:IssueQuestion,tasks:BackgroundTasks):
 
 @app.get("/api/issues/{issue}")
 def get_issue(issue:str):
-    _require_local_issues()
+    _require_editions()
     with db.transaction() as c:
-        data=db.one(c,f"SELECT * FROM ({_LOCAL_ISSUES}) i WHERE id=%s",(issue,))
+        data=db.one(c,f"SELECT * FROM ({_ISSUES}) i WHERE id=%s",(issue,))
         data["sources"]=db.rows(c,"""SELECT s.*,p.revision_id AS revision, v.paragraph_id IS NOT NULL AS visited
           FROM edition_sources s LEFT JOIN paragraphs p ON p.id=s.paragraph_id
           LEFT JOIN visits v ON v.paragraph_id=p.id WHERE edition_id=%s AND checked ORDER BY s.ordinal""",(issue,))
         data["total_sources"]=db.one(c,"SELECT COUNT(*) AS total FROM edition_sources WHERE edition_id=%s",(issue,))["total"]
+        if db.invited():
+            return data  # The shared Preview meter is not an individual reader’s ledger.
         costs=db.one(c,"SELECT COALESCE(SUM(accounted),0) AS total,COUNT(*) AS calls FROM requests WHERE edition_id=%s",(issue,))
         data["committed_upper_yuan"]=costs["total"]/1_000_000
         data["calls"]=costs["calls"]
@@ -171,7 +173,7 @@ def get_issue(issue:str):
 
 @app.put("/api/issues/{issue}/shelf")
 def save_issue(issue:str):
-    _require_local_issues()
+    _require_editions()
     with db.transaction() as c:
         job=db.one(c,"""SELECT EXISTS(SELECT 1 FROM edition_sources WHERE edition_id=j.id AND checked) AS ready
           FROM jobs j WHERE j.id=%s""",(issue,))
@@ -184,7 +186,7 @@ def save_issue(issue:str):
 
 @app.delete("/api/issues/{issue}/shelf")
 def remove_issue(issue:str):
-    _require_local_issues()
+    _require_editions()
     with db.transaction() as c:
         db.one(c,"SELECT id FROM jobs WHERE id=%s",(issue,))
         c.execute("DELETE FROM saved_editions WHERE edition_id=%s",(issue,))
@@ -293,7 +295,7 @@ def article(revision:str):
 @app.put("/api/visits/{paragraph}")
 def read(paragraph:str,body:ReadEvent):
     if body.issue:
-        _require_local_issues()
+        _require_editions()
     with db.transaction() as c:
         if body.issue:
             # Importing the full text gives the same article a new revision and paragraph IDs.

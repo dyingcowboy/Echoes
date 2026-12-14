@@ -107,7 +107,10 @@ async def check(root, phase4):
         assert await status(host, "/api/register", "POST") == (422 if phase4 else 403)
         assert await status(host, "/api/onboarding/douban", "POST") == 403
         for method in ("GET", "POST"):
-            assert await status(host, "/api/thoughts/00000000-0000-4000-8000-000000000000/trail", method) == 403
+            assert await status(host, "/api/thoughts/00000000-0000-4000-8000-000000000000/trail", method) == (401 if phase4 else 403)
+        for method, suffix in (("GET", ""), ("PUT", "/shelf"), ("DELETE", "/shelf")):
+            path = "/api/issues/" + "a"*32 + suffix
+            assert await status(host, path, method) == (401 if phase4 else 403)
     assert await status("other.vercel.app", "/health") == 400
     os.environ["VERCEL_ENV"] = "production"
     assert await status(deployment, "/health") == 403
