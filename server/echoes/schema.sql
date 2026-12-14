@@ -26,6 +26,14 @@ CREATE TABLE IF NOT EXISTS edition_sources (
 CREATE TABLE IF NOT EXISTS visits (
   paragraph_id text PRIMARY KEY REFERENCES paragraphs(id), visited_at text NOT NULL
 );
+CREATE TABLE IF NOT EXISTS saved_editions (
+  edition_id text PRIMARY KEY REFERENCES editions(id) ON DELETE CASCADE,
+  saved_at text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS edition_progress (
+  edition_id text PRIMARY KEY REFERENCES editions(id) ON DELETE CASCADE,
+  paragraph_id text NOT NULL REFERENCES visits(paragraph_id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS questions (
   paragraph_id text NOT NULL REFERENCES paragraphs(id), question text NOT NULL,
   PRIMARY KEY (paragraph_id, question)
