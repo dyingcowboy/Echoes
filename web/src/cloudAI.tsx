@@ -4,8 +4,8 @@ import type {Conversation} from './talk';
 import {focusedQuery, TopicFocus} from './topicFocus';
 
 export async function streamReply(body:{question:string;anchor:string|null;previous:string|null},
-  update:(text:string)=>void):Promise<Conversation>{
-  const response=await fetch('/api/dialogue/stream',{method:'POST',headers:{'Content-Type':'application/json'},
+  update:(text:string)=>void, endpoint='/api/dialogue/stream'):Promise<Conversation>{
+  const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify(body)});
   if(response.status===401)window.dispatchEvent(new Event('echoes-sign-out'));
   if(!response.ok || !response.body){

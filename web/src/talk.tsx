@@ -198,7 +198,9 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
       const body={question:prompt,anchor:anchor || null,previous:turn?.id || null,
         ...(invitedPreview && !turn && !previous && !anchor && params.get('intro')==='1' ? {from_first_visit:true} : {}),
         ...(thought ? {thought_id:thought.id} : {})};
-      const next=cloudAI ? await streamReply(body,setPartial) : await api<Conversation>('dialogue','POST',body);
+      const next=isPreview || (cloudTest && !cloudAI)
+        ? await api<Conversation>('dialogue','POST',body)
+        : await streamReply(body,setPartial,cloudAI?'/api/dialogue/stream':'/api/dialogue?stream=true');
       if(location.hash!==sentFrom)return null;
       setTurn(next);internalTurn.current=next.id;setJustArrived(Boolean(next.candidate));setRevealed(false);
       setMatches(null);if(!spoken)setQuestion('');
@@ -319,7 +321,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
         <button className="send-button" type="submit" aria-label={local?'在书房查找':'发送消息'} title={local?'在书房查找':'发送消息'}
           onMouseDown={e=>{
             // Keep the mobile dock from moving the button before the click lands.
-            if(cloudAI && document.activeElement===editor.current)e.preventDefault();
+            if(document.activeElement===editor.current)e.preventDefault();
           }}
           disabled={pending || loading || missingThought || voice.phase!=='idle' || !question.trim() || question.length>500}><Icon name="send"/></button>
       </form>
