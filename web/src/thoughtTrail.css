@@ -1,0 +1,38 @@
+.thought-trail {
+  margin-block: 1.75rem 1rem;
+  padding-block: 1rem;
+  border-block: 1px solid var(--line);
+}
+.thought-trail > ol {
+  margin: 1.2rem 0 .6rem .3rem;
+  padding: 0;
+  list-style: none;
+}
+.thought-trail > ol > li {
+  position: relative;
+  padding: 0 0 1.35rem 1.25rem;
+  border-left: 1px solid var(--line);
+}
+.thought-trail > ol > li::before {
+  content: "";
+  position: absolute;
+  top: .6rem;
+  left: -.28rem;
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+  background: var(--rust);
+  box-shadow: 0 0 0 .2rem var(--paper);
+}
+.thought-trail li section + section { margin-top: .8rem }
+.thought-trail .thought-prose { font: 1.14rem/1.85 var(--serif); white-space: pre-wrap }
+.thought-trail .quiet { padding-inline: 0 }
+.thought-entry,
+.thought-entry label { display: grid; gap: .6rem; min-width: 0 }
+.thought-entry textarea { width: 100%; min-width: 0; font-size: 1rem }
+.thought-entry button { min-height: 44px }
+.thought-entry button + button { margin-left: .4em }
+.thought-actions { display: flex; gap: .75rem; flex-wrap: wrap; margin: 1rem 0 0 1.55rem }
+.thought-actions .study-button:hover,
+.thought-actions .study-button:focus-visible { background: var(--rust); color: var(--paper) }
+.thought-entry button:first-child { background: var(--ink); color: var(--paper) }

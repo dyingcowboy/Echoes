@@ -4,7 +4,8 @@ export type Paragraph = {id:string; ordinal:number; original:string; translation
 export type Credit = {url:string; publisher?:string; byline?:string};
 export type Article = Credit & {id:string; url:string; title:string; coverage:string; paragraphs:Paragraph[]};
 export type Visit = Credit & Paragraph & {revision:string; article_id:string; title:string; url:string; questions:string[]; visited_at:string};
-export type Note = {id:string; body:string; paragraph_id:string|null; revision:string|null; title:string|null; turn_id:string|null};
+export type Note = {id:string; body:string; paragraph_id:string|null; revision:string|null; title:string|null; turn_id:string|null;
+  caption?:string|null; personal?:string|null; latest_thought?:string|null};
 export type Link = {url:string; title:string; excerpt:string; reason:string; quote:string; revision:string|null;
   paragraph_id:string|null; publisher:string; source_date:string; byline:string; kind:string; visited:boolean; image_url:string; image_caption:string};
 export type Issue = {id:string; title:string; question:string; introduction:string; state:string; error:string; sources:Link[];

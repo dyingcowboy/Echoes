@@ -2,11 +2,13 @@ import React, { useEffect, useState } from 'react';
 import {creditText} from './credit';
 import { api, go, sourceName, type Library, type Note, type Run, type Visit } from './data';
 import { TalkSources, type Conversation } from './talk';
+import { cloudTest, isPreview } from './preview';
+import { newThoughtId, ThoughtTrail, type ThoughtEditor } from './thoughtTrail';
 import './study.css';
 import {StudyCollections} from './collections';
 import {StudyScene} from './studyScene';
 
-type Thought = Note & { caption?: string; personal?: string; references?: string[]; saved_at?: string };
+type Thought = Note & { references?: string[]; saved_at?: string };
 type Common = { library: Library; run: Run; refresh: () => Promise<void> };
 type StudyProps = Common & { section: string; record: string; params: URLSearchParams };
 type Spot = 'shelf' | 'desk';
@@ -22,7 +24,8 @@ const date = (v: string) => new Date(v).toLocaleDateString('zh-CN');
 const textOf = (v: Visit) => v.translation || v.original;
 
 function ThoughtLink({ note }: { note: Thought }) {
-  return <a href={noteUrl(note.id)}>{note.turn_id ? '尤里卡时刻' : '手记'} · {note.caption || note.body.slice(0, 55)}</a>;
+  const preview = note.latest_thought || note.personal || note.body;
+  return <a href={noteUrl(note.id)}>{note.turn_id ? '尤里卡时刻' : '手记'} · {note.caption || preview.slice(0, 55)}</a>;
 }
 
 function Origin({ visit }: { visit: Visit }) {
@@ -37,9 +40,10 @@ function Search({ library, params }: { library: Library; params: URLSearchParams
   const words = normalize(query).trim().split(/\s+/).filter(Boolean);
   const matches = (text: string) => words.every(word => normalize(text).includes(word));
   const notes: Thought[] = library.notes;
+  const noteText = (n: Thought) => [n.caption, n.body, n.personal, n.latest_thought].join(' ');
   const hits = library.visits.filter(v => matches([v.original, v.translation, v.title, v.url, ...v.questions,
-    ...notes.filter(n => n.paragraph_id === v.id).map(n => n.body)].join(' ')));
-  const independent = notes.filter(n => !n.paragraph_id && matches([n.caption, n.body, n.personal].join(' ')));
+    ...notes.filter(n => n.paragraph_id === v.id).map(noteText)].join(' ')));
+  const independent = notes.filter(n => !n.paragraph_id && matches(noteText(n)));
   return <section className="private-search"><h2>查书房</h2>
     <form onSubmit={e => { e.preventDefault(); go('study' + (input.trim() ? '?q=' + encodeURIComponent(input.trim()) : '')); }}>
       <label htmlFor="library-query">找回读过的一句话</label>
@@ -145,25 +149,69 @@ function Shelf({ library, refresh, run, params }: Common & {params: URLSearchPar
 function NoteDetail({ library, record, refresh, run }: Common & { record: string }) {
   const note: Thought | undefined = library.notes.find(n=>n.id===record);
   const isNew=record==='new', ticket=Boolean(note?.turn_id);
-  const [edit,setEdit]=useState(isNew),[body,setBody]=useState(ticket?note?.personal || '':note?.body || '');
+  const withTrail = !cloudTest && !isPreview && !isNew;
+  const [editor,setEditor]=useState<ThoughtEditor>(isNew?'original':null);
+  const [body,setBody]=useState(ticket?note?.personal || '':note?.body || '');
   const [title,setTitle]=useState(note?.caption || ''),[busy,setBusy]=useState(false);
   const [turn,setTurn]=useState<Conversation|null>(null);
-  const [newId]=useState(()=>crypto.randomUUID());
+  const [id]=useState(()=>isNew ? newThoughtId() : record);
   useEffect(()=>{let active=true;if(note?.turn_id)run(async()=>{const result=await api<Conversation>('dialogue/'+note.turn_id);if(active)setTurn(result);});return()=>{active=false;};},[note?.turn_id]);
   if(!isNew && !note)return <p>这条想法已移除。<a href="#/study/thoughts">回到思想</a></p>;
   const v=library.visits.find(v=>v.id===note?.paragraph_id);
+  const editLabel = ticket ? (note?.personal ? '编辑补记' : '写下我的想法') : '编辑手记';
+
+  function saveOriginal(event: React.FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    run(async () => {
+      try {
+        await api('thoughts/'+id,'PUT',{body,caption:title});
+        await refresh();
+        setEditor(null);
+        go('study/note/'+id);
+      } finally { setBusy(false); }
+    });
+  }
+
+  function cancelOriginal() {
+    if (isNew) return go('study/thoughts');
+    setEditor(null);
+    setBody(ticket ? note?.personal || '' : note?.body || '');
+    setTitle(note?.caption || '');
+  }
+
+  const original = <>
+    {editor==='original' ? <form onSubmit={saveOriginal}>
+      {!ticket && <label>标题（选填）<input value={title} disabled={busy} onChange={e=>setTitle(e.target.value)} maxLength={240}/></label>}
+      <label>{ticket?'我的补记':'我的想法'}<textarea value={body} disabled={busy} onChange={e=>setBody(e.target.value)} maxLength={18000} autoFocus/></label>
+      <div>
+        <button disabled={busy || (!ticket && !body.trim())}>保存想法</button>
+        <button type="button" disabled={busy} onClick={cancelOriginal}>取消</button>
+      </div>
+    </form> : <section>
+      {(!ticket || note?.personal) && <>
+        <small>{ticket?'我 · 读者补记':'我 · 读者手记'}</small>
+        <p className="thought-prose">{ticket?note?.personal:note?.body}</p>
+      </>}
+      {!editor && <button className="quiet" onClick={()=>setEditor('original')}>{editLabel}</button>}
+    </section>}
+    {ticket && <section><small>尤利西斯 · 当时的联想</small><blockquote>{note?.body}</blockquote>
+      {turn&&<><p>当时的问题 · {turn.question}</p><TalkSources turn={turn}/></>}
+      {withTrail && turn && turn.paragraphs.length>0 && Object.keys(turn.candidate?.quotes || {}).some(key=>key.startsWith('turn:')) &&
+        <details><summary>当时聊到的原段</summary>
+          {turn.paragraphs.map(p=><p key={p.id}><a href={paragraphUrl(p.revision,p.id)}>{p.title} · 第 {p.ordinal+1} 段 ↗</a></p>)}
+        </details>}
+      {withTrail && <a href={'#/talk?turn='+note?.turn_id}>回到最初的对谈 ↗</a>}
+    </section>}
+    {note?.paragraph_id && note.revision && <section><h2>当时的原段</h2>{v&&<blockquote>{textOf(v)}</blockquote>}<a href={paragraphUrl(note.revision,note.paragraph_id)}>{note.title} · 回到原段 ↗</a></section>}
+  </>;
   return <><a href="#/study/thoughts">← 重逢 · 思想</a><p className="eyeline">{ticket?'尤里卡时刻':'读者手记'}{note?.saved_at?' · '+date(note.saved_at):''}</p>
     <h1>{isNew?'写点什么':note?.caption || (ticket?'记下的那一刻':'我的想法')}</h1>
-    {ticket && <section><small>尤利西斯 · 当时的联想</small><blockquote>{note?.body}</blockquote>{turn&&<><p>当时的问题 · {turn.question}</p><TalkSources turn={turn}/></>}</section>}
-    {edit?<form onSubmit={e=>{e.preventDefault();if(busy)return;setBusy(true);run(async()=>{try{const id=note?.id || newId;await api('thoughts/'+id,'PUT',{body,caption:title});await refresh();setEdit(false);go('study/note/'+id);}finally{setBusy(false);}});}}>
-      {!ticket && <label>标题（选填）<input value={title} onChange={e=>setTitle(e.target.value)} maxLength={240}/></label>}
-      <label>{ticket?'我的补记':'我的想法'}<textarea value={body} onChange={e=>setBody(e.target.value)} maxLength={18000} autoFocus/></label>
-      <div><button disabled={busy || (!ticket && !body.trim())}>保存想法</button>
-        <button type="button" onClick={()=>{if(isNew)go('study/thoughts');else{setEdit(false);setBody(ticket?note?.personal||'':note?.body||'');setTitle(note?.caption||'');}}}>取消</button></div>
-    </form>:<section>{(!ticket || note?.personal) && <><small>{ticket?'我 · 读者补记':'我 · 读者手记'}</small><p className="thought-prose">{ticket?note?.personal:note?.body}</p></>}
-      <button onClick={()=>setEdit(true)}>{ticket&&!note?.personal?'写下我的想法':'继续写'}</button>
-      <button className="quiet" onClick={()=>{if(window.confirm('从思想中移除这条记录？'))run(async()=>{await api('notes/'+record,'DELETE');await refresh();go('study/thoughts');});}}>移除这一条</button></section>}
-    {note?.paragraph_id && note.revision && <section><h2>当时的原段</h2>{v&&<blockquote>{textOf(v)}</blockquote>}<a href={paragraphUrl(note.revision,note.paragraph_id)}>{note.title} · 回到原段 ↗</a></section>}
+    {withTrail ? <ThoughtTrail noteId={record} editor={editor} setEditor={setEditor} refresh={refresh} run={run}>{original}</ThoughtTrail> : original}
+    {!editor && <button className="quiet" onClick={()=>{
+      if(window.confirm(withTrail?'移除整条思想和所有续写？':'从思想中移除这条记录？'))run(async()=>{await api('notes/'+record,'DELETE');await refresh();go('study/thoughts');});
+    }}>{withTrail?'移除整条思想':'移除这一条'}</button>}
   </>;
 }
 
@@ -229,7 +277,7 @@ export function Study(props:StudyProps) {
          </a>
        </article>)}</>:
      <><p>自己写下的文字，和想留住的尤里卡时刻。</p><a className="study-button" href="#/study/note/new">写点什么</a>
-       {notes.map(n=><article className="archive-entry" key={n.id}><small>{n.turn_id?'尤利西斯 · 尤里卡时刻':'我 · 读者手记'}{n.saved_at?' · '+date(n.saved_at):''}</small><p><ThoughtLink note={n}/></p></article>)}</>}
+       {notes.map(n=><article className="archive-entry" key={n.id}><small>{n.turn_id?(n.latest_thought||n.personal?'我 · 尤里卡时刻':'尤利西斯 · 尤里卡时刻'):'我 · 读者手记'}{n.saved_at?' · '+date(n.saved_at):''}</small><p><ThoughtLink note={n}/></p></article>)}</>}
     </>;
   else content=<><a href="#/study">← 回到书房</a><StudyMenu/><Search library={library} params={params}/></>;
   return <div className={'study-pages ' + (!section && !params.get('q') ? 'study-home' : section === 'room' ? 'study-room' : 'study-archive')}>{content}</div>;

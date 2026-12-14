@@ -80,6 +80,10 @@
 }
 @keyframes open-history {from {transform:translateX(-100%)} to {transform:translateX(0)}}
 .talk-stream{flex:1;display:flex;flex-direction:column;min-width:0}
+.talk-thought{margin:1.3rem 0 .3rem;padding:.2rem 1rem;border-left:2px solid var(--rust);overflow-wrap:anywhere}
+.talk-thought a,.talk-thought small{font-size:.86rem;color:var(--soft)}
+.talk-thought blockquote{margin:.35rem 0 0;padding:0;background:none;border:0;font:1.06rem/1.75 var(--serif)}
+.talk-sheet .add-to-thought{align-self:flex-start;margin-left:2.75rem;padding:.4rem 0;color:var(--rust);background:none;border:0;font-size:.94rem}
 .partner-welcome {
   flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
   padding:clamp(18px,4svh,44px) 0;color:var(--ink);

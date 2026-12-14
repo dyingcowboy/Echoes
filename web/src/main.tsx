@@ -101,7 +101,7 @@ function App() {
       case 'read': return <Reader key={hash} revision={id} anchor={anchor} archive={library}
         question={params.get('q') || ''} issue={params.get('issue') || ''} {...props} />;
       case 'study': return <Study key={id + '/' + anchor} library={library} section={id} record={anchor} params={params} {...props} />;
-      case 'talk': return <Talk library={library} anchor={id} params={params} {...props} />;
+      case 'talk': return <Talk key={params.get('thought') || ''} library={library} anchor={id} params={params} {...props} />;
       default: return <p>找不到这个页面。<a href="#/roam">返回漫游</a></p>;
     }
   }

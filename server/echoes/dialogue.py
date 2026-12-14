@@ -1,5 +1,6 @@
 """Private reading, grounded conversations, and thoughts kept by the reader."""
 import json
+import os
 import re
 import unicodedata
 from pathlib import Path
@@ -28,15 +29,18 @@ def terms(text):
     return grams - set("什么 怎样 这个 我的 是否 如何 可以 一下 之前 有没 这段 一个 为什 谈谈 觉得 想法 我想 那么 说说 有什 为什么 the and for are this what with that how does from they have about was".split())
 
 
-def thoughts(conn):
+def notes_with_sources(conn, key=None):
     notes = db.rows(conn, """SELECT n.*,p.revision_id AS revision,r.title,t.turn_id,
         COALESCE(d.caption,'') AS caption,COALESCE(d.personal,'') AS personal
         FROM notes n LEFT JOIN saved_turns t ON t.note_id=n.id
         LEFT JOIN paragraphs p ON p.id=n.paragraph_id LEFT JOIN revisions r ON r.id=p.revision_id
-        LEFT JOIN thought_details d ON d.note_id=n.id ORDER BY n.saved_at DESC""")
+        LEFT JOIN thought_details d ON d.note_id=n.id
+        WHERE n.id=COALESCE(%s,n.id) ORDER BY n.saved_at DESC""", (key,))
+    if not notes:
+        return []
     sources = db.rows(conn, """SELECT s.note_id,tp.paragraph_id FROM saved_turns s
         JOIN turn_paragraphs tp ON tp.turn_id=s.turn_id LEFT JOIN connections c ON c.turn_id=s.turn_id
-        WHERE c.turn_id IS NULL OR c.quotes ? tp.paragraph_id""")
+        WHERE s.note_id=COALESCE(%s,s.note_id) AND (c.turn_id IS NULL OR c.quotes ? tp.paragraph_id)""", (key,))
     by_note = {}
     for row in sources:
         by_note.setdefault(row["note_id"], []).append(row["paragraph_id"])
@@ -45,14 +49,27 @@ def thoughts(conn):
     return notes
 
 
-def evidence(conn, question, anchor=None, seek_connection=False):
+def thoughts(conn, *, preview=True):
+    notes = notes_with_sources(conn)
+    # The shared preview database does not have the local trail migration.
+    latest = {}
+    if notes and os.getenv("ECHOES_PHASE2") != "1":
+        latest = {r["note_id"]: r["body"] for r in db.rows(conn, """
+            SELECT DISTINCT ON (note_id) note_id,left(body,%s) AS body FROM thought_entries
+            ORDER BY note_id,created_at DESC,id DESC""", (55 if preview else 18000,))}
+    for note in notes:
+        note["latest_thought"] = latest.get(note["id"], "")
+    return notes
+
+
+def evidence(conn, question, anchor=None, seek_connection=False, *, focus=None):
     query = terms(question)
     visits = db.shelf(conn)
-    notes = thoughts(conn)
+    notes = [focus] if focus else thoughts(conn, preview=False)
     annotations = {}
     for note in notes:
         if note["paragraph_id"]:
-            annotations.setdefault(note["paragraph_id"], []).append(note["body"])
+            annotations.setdefault(note["paragraph_id"], []).append(note.get("latest_thought") or note["body"])
     ranked = []
     compare = seek_connection or re.search(r"这两|两篇|两段|刚读|最近读|compare (the |these )?two", question, re.I)
     for visit in visits:
@@ -68,6 +85,8 @@ def evidence(conn, question, anchor=None, seek_connection=False):
             score += 1
         if anchor == visit["id"]:
             score += 1000
+        if focus and visit["id"] in focus["references"]:
+            score += 500
         if score or compare:
             ranked.append((score, visit))
     hits = []
@@ -81,11 +100,16 @@ def evidence(conn, question, anchor=None, seek_connection=False):
         if len(hits) == 2:
             break
 
+    if focus:
+        return hits, [thought_quote(focus)]
+
     memories = []
     for note in notes:
         variants = [("尤利西斯" if note["turn_id"] else "我", note["body"])]
         if note["personal"]:
             variants.insert(0, ("我", note["personal"]))
+        if note.get("latest_thought"):
+            variants = [("我", note["latest_thought"])]
         for author, body in variants:
             score = len(query & terms(body + " " + note["caption"]))
             if anchor and anchor in note["references"]:
@@ -98,6 +122,12 @@ def evidence(conn, question, anchor=None, seek_connection=False):
                 memories.append((score, {"id": note["id"], "author": author, "body": excerpt}))
     memories.sort(key=lambda row: -row[0])
     return hits, [memories[0][1]] if memories else []
+
+
+def thought_quote(note):
+    personal = note["latest_thought"] or note["personal"]
+    author = "我" if personal or not note["turn_id"] else "尤利西斯"
+    return {"id": note["id"], "author": author, "body": (personal or note["body"])[:600]}
 
 
 def conversation_path(conn, turn, limit):
@@ -139,12 +169,37 @@ class Chat(BaseModel):
     anchor: str | None = None
     previous: str | None = None
     seek_connection: bool = False
+    thought_id: UUID | None = None
+
+
+def dialogue_evidence(conn, body):
+    focus = None
+    thread = None
+    if body.thought_id is not None:
+        if os.getenv("ECHOES_PHASE2") == "1":
+            raise db.Problem("测试书房未启用思想轨迹。", 403)
+        key = str(body.thought_id)
+        selected = notes_with_sources(conn, key)
+        if not selected:
+            raise db.Problem("找不到想接着聊的思想。", 404)
+        focus = selected[0]
+        recent = db.rows(conn, """SELECT body FROM thought_entries WHERE note_id=%s
+            ORDER BY created_at DESC,id DESC LIMIT 3""", (key,))
+        focus["latest_thought"] = recent[0]["body"] if recent else ""
+        thread = {
+            "标题": focus["caption"],
+            "起点": {"署名": "尤利西斯" if focus["turn_id"] else "我", "摘句": focus["body"][:600]},
+            "读者补记": focus["personal"][:600],
+            "读者续写（从早到晚）": [r["body"][:600] for r in reversed(recent)],
+        }
+    hits, notes = evidence(conn, body.question.strip(), body.anchor, body.seek_connection, focus=focus)
+    return hits, notes, thread
 
 
 @router.post("/dialogue/recall")
 def recall(body: Chat):
     with db.transaction() as conn:
-        hits, notes = evidence(conn, body.question, body.anchor)
+        hits, notes, _ = dialogue_evidence(conn, body)
         return {"paragraphs": hits, "notes": notes}
 
 
@@ -235,15 +290,20 @@ def wiki_edits(conn, article_ids):
 
 @router.post("/dialogue")
 def chat(body: Chat, request: Request):
+    from .companion import conversation_guidance
+
     question = body.question.strip()
     if not question:
         raise db.Problem("请写下想聊的问题。")
     with db.transaction() as conn:
         intro = conn.execute("""SELECT self_reported_mbti AS "自报 MBTI",
                          portrait->'conversation'->>'work' AS "想聊的作品",
-                         portrait->'conversation'->'replies' AS "初访问答"
+                         portrait->'conversation'->'replies' AS "初访问答", portrait
                          FROM profile WHERE id=1""").fetchone()
-        hits, notes = evidence(conn, question, body.anchor, body.seek_connection)
+        guidance = conversation_guidance(intro)
+        if intro:
+            intro.pop("portrait", None)
+        hits, notes, thread = dialogue_evidence(conn, body)
         edits = wiki_edits(conn, [hit["article_id"] for hit in hits])
         chain = conversation_path(conn, body.previous, 4)
         if body.previous and not chain:
@@ -266,6 +326,10 @@ def chat(body: Chat, request: Request):
         "已保存记忆": [{"署名": n["author"], "摘句": n["body"]} for n in notes],
         "读者修订的条目": [e["summary"] for e in edits if not e["withdrawn"]]
     }
+    if thread:
+        context["读者从书房接续的思想"] = thread
+        context["接续方式"] = ("从这条思想接着聊，以读者本轮表达和最新自述为准。"
+                         "收藏不表示赞同尤利西斯的联想。已更正的判断仅在读者主动回顾变化时提起。")
     if body.seek_connection:
         context["读者的请求"] = "围绕本次问题，看看两处已读原句之间是否存在值得讨论的联系。"
     instruction = (
@@ -286,6 +350,7 @@ def chat(body: Chat, request: Request):
         '对谈中浮现的新理解可用 {"score":2,"thought":"具体联系","reader_quotes":["上一轮读者原话","本轮读者原话"]}。'
         '两句必须分别逐字摘自上一轮问题和本次问题。不可用助手的话代替读者发言。'
     )
+    instruction += guidance
     raw = request.app.state.provider.generate(instruction, json.dumps(context, ensure_ascii=False), max_tokens=1400)
     turn = uuid4().hex
     reader_lines = [(body.previous, previous["question"]), (turn, question)] if previous else []
@@ -352,6 +417,44 @@ def keep(turn: str):
 class Writing(BaseModel):
     caption: str = Field(default="", max_length=240)
     body: str = Field(max_length=18000)
+
+
+class TrailEntry(BaseModel):
+    id: UUID
+    body: str = Field(min_length=1, max_length=18000)
+    turn_id: str | None = Field(default=None, min_length=1, max_length=128)
+
+
+def trail(conn, key):
+    return {"entries": db.rows(conn, """SELECT id,body,created_at,turn_id FROM thought_entries
+        WHERE note_id=%s ORDER BY created_at,id""", (key,))}
+
+
+@router.get("/thoughts/{key}/trail")
+def get_trail(key: UUID):
+    with db.transaction() as conn:
+        db.one(conn, "SELECT id FROM notes WHERE id=%s", (str(key),))
+        return trail(conn, str(key))
+
+
+@router.post("/thoughts/{key}/trail")
+def append_trail(key: UUID, body: TrailEntry):
+    note, entry, text = str(key), str(body.id), body.body.strip()
+    if not text:
+        raise db.Problem("请写下想保留的文字。")
+    with db.transaction() as conn:
+        # Serialize appends to this note before assigning the server timestamp.
+        db.one(conn, "SELECT id FROM notes WHERE id=%s FOR UPDATE", (note,))
+        if body.turn_id is not None:
+            db.one(conn, "SELECT id FROM conversations WHERE id=%s", (body.turn_id,))
+        added = conn.execute("""INSERT INTO thought_entries(id,note_id,body,turn_id,created_at)
+            VALUES(%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING RETURNING id""",
+            (entry, note, text, body.turn_id, db.now())).fetchone()
+        if not added:
+            saved = db.one(conn, "SELECT note_id,body,turn_id FROM thought_entries WHERE id=%s", (entry,))
+            if saved != {"note_id": note, "body": text, "turn_id": body.turn_id}:
+                raise db.Problem("这次续写已保存过其他内容，请刷新后再试。", 409)
+        return trail(conn, note)
 
 
 @router.put("/thoughts/{key}")

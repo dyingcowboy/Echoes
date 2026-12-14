@@ -3,7 +3,8 @@ import {api,go,sourceName,type Library,type Run} from './data';
 import {Glyph} from './print';
 import {TalkCompanion} from './talkCompanion';
 import {useTalkVoice} from './talkVoice';
-import {cloudAI} from './preview';
+import {cloudAI,cloudTest,isPreview} from './preview';
+import {ThoughtEntryForm} from './thoughtTrail';
 import {streamReply} from './cloudAI';
 import './talk.css';
 
@@ -113,6 +114,17 @@ function PartnerPicker(){
   </>;
 }
 
+function AddToThought({noteId,turnId,refresh,run}:{noteId:string;turnId:string;refresh:()=>Promise<void>;run:Run}){
+  const [writing,setWriting]=useState(false);
+  if(!writing)return <button className="add-to-thought" type="button" onClick={()=>setWriting(true)}>写下我的想法</button>;
+  const origin=location.hash;
+  return <ThoughtEntryForm noteId={noteId} turnId={turnId} onCancel={()=>setWriting(false)} onSaved={()=>{
+    setWriting(false);
+    run(refresh);
+    if(location.hash===origin)go('study/note/'+noteId);
+  }}/>;
+}
+
 export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Run;refresh:()=>Promise<void>;anchor:string;params:URLSearchParams}){
   const [question,setQuestion]=useState(params.get('q') || '');
   const [pending,setPending]=useState(false),[local,setLocal]=useState(false);
@@ -126,6 +138,11 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
   const momentSection=useRef<HTMLElement>(null);
   const momentButton=useRef<HTMLButtonElement>(null);
   const previous=params.get('turn'),from=params.get('from');
+  const thoughtId=cloudTest || isPreview ? null : params.get('thought');
+  const thought=thoughtId ? library.notes.find(note=>note.id===thoughtId) : null;
+  const missingThought=thoughtId!==null && !thought;
+  const ownWords=thought?.latest_thought || thought?.personal;
+  const excerpt=ownWords || thought?.body || '';
   const origin=library.visits.find(v=>v.id===anchor);
   const originPath=origin ? 'read/'+origin.revision+'/'+origin.id : '';
   const returnPath=from && from.split('?')[0]===originPath ? from :
@@ -180,11 +197,12 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
     editor.current?.focus();
   }
   async function sendMessage(prompt:string, spoken=false){
-    if(pending || loading || !prompt || prompt.length>500)return null;
+    if(pending || loading || missingThought || !prompt || prompt.length>500)return null;
     const sentFrom=location.hash;
     setPending(true);setPendingLine(prompt);setPartial('');
     try{
-      const body={question:prompt,anchor:anchor || null,previous:turn?.id || null};
+      const body={question:prompt,anchor:anchor || null,previous:turn?.id || null,
+        ...(thought ? {thought_id:thought.id} : {})};
       const next=cloudAI ? await streamReply(body,setPartial) : await api<Conversation>('dialogue','POST',body);
       if(location.hash!==sentFrom)return null;
       setTurn(next);internalTurn.current=next.id;setJustArrived(Boolean(next.candidate));setRevealed(false);
@@ -197,10 +215,12 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
   }
   function submit(){
     const prompt=question.trim();
-    if(!prompt || pending || loading || voice.phase!=='idle' || prompt.length>500)return;
+    if(!prompt || pending || loading || missingThought || voice.phase!=='idle' || prompt.length>500)return;
     if(!local){run(async()=>{await sendMessage(prompt);});return;}
     setPending(true);
-    run(async()=>{try{setMatches(await api('dialogue/recall','POST',{question:prompt,anchor:anchor || null}));}finally{setPending(false);}});
+    run(async()=>{try{setMatches(await api('dialogue/recall','POST',{
+      question:prompt,anchor:anchor || null,...(thought ? {thought_id:thought.id} : {})
+    }));}finally{setPending(false);}});
   }
   function rate(rating:Rating){
     if(pending || !turn?.candidate)return;
@@ -222,7 +242,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
       <div className="partner-controls">
         <button className={voice.inCall?'call-button hangup':'call-button'} type="button"
           aria-label={voice.inCall?'挂断通话':'和尤利西斯语音通话'} title={voice.inCall?'挂断通话':'语音通话'}
-          disabled={!voice.inCall && (pending || local || loading || voice.phase==='dictating')}
+          disabled={!voice.inCall && (pending || local || loading || missingThought || voice.phase==='dictating')}
           onClick={()=>voice.inCall?voice.end():voice.start('call')}>
           <Icon name={voice.inCall?'hangup':'phone'}/></button>
         <details ref={options} className="partner-options" onBlur={e=>{
@@ -243,7 +263,13 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
     <div className="talk-stream">
     {origin && <details className="talk-citation" open={!turn || undefined}><summary>从《{origin.title}》聊起</summary><blockquote>{origin.original}</blockquote>
       <a href={'#/'+returnPath}>回到原段 ↗</a></details>}
-    {!previous && !origin && !turn && !pendingLine && !matches && <div className="partner-welcome">
+    {missingThought && <p role="alert">书房里找不到这条思想。<a href="#/study/thoughts">回到思想</a>　<a href="#/talk">另起对谈</a></p>}
+    {thought && <section className="talk-thought" aria-label="接着书房里的想法聊">
+      <a href={'#/study/note/'+thought.id}>← {thought.caption || '回到思想轨迹'}</a>
+      <blockquote><small>{ownWords || !thought.turn_id ? '我' : '尤利西斯'} · </small>
+        {excerpt.slice(0,150)}{(excerpt.length>150 || (thought.latest_thought?.length===55)) && '…'}</blockquote>
+    </section>}
+    {!previous && !origin && !thought && !missingThought && !turn && !pendingLine && !matches && <div className="partner-welcome">
       <TalkCompanion listening={voice.phase==='listening' || voice.phase==='dictating'}/>
       <p className="partner-greeting">今天想聊点什么？</p>
     </div>}
@@ -253,6 +279,8 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
     {turn && <article className="chat-exchange" ref={currentMessage}><Messages item={turn}/>
       {(turn.notes.length>0 || turn.paragraphs.length>0) && <details className="talk-citation"><summary>聊到的原文与手记</summary>
         <Citations notes={turn.notes}/><TalkSources turn={{paragraphs:turn.paragraphs,candidate:null}}/></details>}
+      {thought && turn.notes.some(note=>note.id===thought.id) &&
+        <AddToThought key={turn.id} noteId={thought.id} turnId={turn.id} refresh={refresh} run={run}/>}
     </article>}
     {pendingLine && <article className="chat-exchange"><p className="reader-line" aria-label="我">{pendingLine}</p>
       <div className="partner-line"><img src="/ulysses.png" alt=""/><p role="status">{partial||'尤利西斯在想…'}</p></div></article>}
@@ -273,7 +301,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
           <button disabled={pending} aria-pressed={turn.candidate.reader_rating==='missed'} onClick={()=>rate('missed')}>没感觉</button>
         </div>
         {turn.saved_note ? <p><a href={'#/study/note/'+turn.saved_note}>已记下 · 去思想看看 ↗</a>　<button disabled={pending} onClick={()=>{
-          if(!confirm('从思想中移除这次联想及读者补记？'))return;
+          if(!confirm('从书房移除这条思想？补记和全部续写也会一同删除。'))return;
           setPending(true);run(async()=>{try{await api('notes/'+turn.saved_note,'DELETE');await refresh();setTurn({...turn,saved_note:null});}finally{setPending(false);}});}}>撤销收藏</button></p> :
         <div><button disabled={pending} onClick={()=>{setPending(true);run(async()=>{try{const result=await api<{note_id:string}>('dialogue/'+turn.id+'/keep','PUT');await refresh();setTurn({...turn,saved_note:result.note_id});}finally{setPending(false);}});}}>记下这一刻</button>
           <button onClick={()=>{setRevealed(false);momentButton.current?.focus();}}>这次跳过</button></div>}
@@ -285,11 +313,11 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
       {local && <button className="local-mode" onClick={()=>{setLocal(false);setMatches(null);}}>只查我的书房 ×</button>}
       <form className="message-box" onSubmit={e=>{e.preventDefault();submit();}}>
         <button type="button" className="mic-button" aria-label={voice.phase==='dictating'?'结束听写':'语音输入'} title="语音输入"
-          disabled={pending || loading || voice.inCall || local} onClick={()=>voice.phase==='dictating'?voice.finishDictation():voice.start('dictation')}>
+          disabled={pending || loading || missingThought || voice.inCall || local} onClick={()=>voice.phase==='dictating'?voice.finishDictation():voice.start('dictation')}>
           <Icon name={voice.phase==='dictating'?'stop':'mic'}/></button>
         <textarea ref={editor} aria-label="写下你的问题" value={question} maxLength={500} rows={1}
-          readOnly={Boolean(pendingLine)} onChange={e=>setQuestion(e.target.value)}
-          placeholder={local?'在书房里找…':'和尤利西斯说说…'}
+          disabled={missingThought} readOnly={Boolean(pendingLine)} onChange={e=>setQuestion(e.target.value)}
+          placeholder={local?'在书房里找…':thought?'接着上次的想法聊…':'和尤利西斯说说…'}
           onKeyDown={e=>{if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode!==229){
             e.preventDefault();submit();
           }}}/>
@@ -298,7 +326,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
             // Keep the mobile dock from moving the button before the click lands.
             if(cloudAI && document.activeElement===editor.current)e.preventDefault();
           }}
-          disabled={pending || loading || voice.phase!=='idle' || !question.trim() || question.length>500}><Icon name="send"/></button>
+          disabled={pending || loading || missingThought || voice.phase!=='idle' || !question.trim() || question.length>500}><Icon name="send"/></button>
       </form>
       {question.length>500 && <small>请缩短到 500 字以内再发送。</small>}
     </div>

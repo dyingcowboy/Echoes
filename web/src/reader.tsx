@@ -4,6 +4,7 @@ import {api,Article,go,Library,Paragraph,Run,sourceName} from './data';
 import {PressArt} from './pressArt';
 import {Glyph} from './print';
 import {readingTrail,type ReadingTrail} from './readingTrail';
+import {newThoughtId} from './thoughtTrail';
 import {isPreview} from './preview';
 import './reader.css';
 
@@ -257,7 +258,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   function startNote(p:Paragraph) {
     if(!focusLine(p)) return;
     if(!writing || activeId!==p.id) {
-      setNoteId(crypto.randomUUID());
+      setNoteId(newThoughtId());
       setWriting(true);
     }
   }
