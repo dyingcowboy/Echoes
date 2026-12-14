@@ -1,0 +1,3 @@
+# Keep standalone prototypes in Git without counting their embedded assets as HTML code.
+prototype/**/*.html -linguist-detectable
+releases/**/*.html -linguist-detectable
