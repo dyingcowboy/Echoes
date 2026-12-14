@@ -1,10 +1,10 @@
 # 邀请制书房与初访
 
-2026-12-14 · [固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/) · [上次实测版本](https://echoes-30mzow7ex-echoes23.vercel.app/) · [部署包](https://github.com/dyingcowboy/Echoes/commit/1d9c9736284000d479217db7961039ef0c4f4121) · [部署详情](https://vercel.com/echoes23/echoes/5XqcFJKUvPtHw9Ee1s4LRj4gpnNK)
+2026-12-14 · 0.116.0 · [固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/) · [本次不可变地址](https://echoes-6vvd57p68-echoes23.vercel.app/) · [部署包 d251856](https://github.com/dyingcowboy/Echoes/commit/d251856eff11e81f0ab99ed61f355fa391e726fc) · [部署详情](https://vercel.com/echoes23/echoes/A85Ea8kYQD3p4eiN4AUpABt34AkV)
 
 ## 0.116 邀请版变更
 
-漫游显示「让每一次好奇都有回响」。可先聊一句，再按补充的方向检索公开资料。读者从文艺卡进入对谈并主动发送时，首轮会使用本书房的初访回答。普通对谈和后续消息不再附加初访内容。整期编刊、私人书架保存和思想轨迹维持本地范围，无需更新云端表结构。上方不可变地址记录上一次真实登录验收，当前部署状态按专用分支的 Vercel 记录核实。
+漫游显示「让每一次好奇都有回响」。可先聊一句，再按补充的方向检索公开资料。读者从文艺卡进入对谈并主动发送时，首轮会使用本书房的初访回答。普通对谈和后续消息不再附加初访内容。整期编刊、私人书架保存和思想轨迹维持本地范围，无需更新云端表结构。本次同步了流式解析和手机发送修复。云端仍使用原有的流式接口和共享账本。
 
 ## 使用方式
 
@@ -23,7 +23,7 @@
 
 ## 复测
 
-从通过本地检查的干净源码提交构建。要求项目的 Python 虚拟环境、前端依赖、Docker 的 `postgres:17-alpine`、Node 可解析的 Playwright 及 Chrome。脚本会临时占用本机 18769 端口，使用一次性 PostgreSQL、合成账号和模拟模型，不连接云端。
+从通过本地检查的干净源码提交构建。要求项目的 Python 虚拟环境、前端依赖、Docker 的 `postgres:17-alpine`、Chrome 及前端锁文件指定的 Playwright。脚本会临时占用本机 18769 端口，使用一次性 PostgreSQL、合成账号和模拟模型，不连接云端。
 
 ```bash
 bash deploy/phase4/test.sh
@@ -37,4 +37,12 @@ NODE_PATH="$PWD/web/node_modules" node server/tests/mobile-magazine.cjs "$stage/
 
 数据库迁移使用本机临时直连，运行 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate`。脚本会核对 PG17、目标分支与样文。云端使用原有池化连接。不要把包含环境变量、私人内容、原始原型或迁移脚本的目录推送至部署分支。
 
-本地验证包含两个浏览器会话竞争一个邀请码、手记同 ID 写入隔离、收藏和对话越权拒绝、重新登录、跳过与补做。线上用合成账号完成注册，检查重复邀请码和越权请求，生成并回读一张真实文艺卡。本次模型用量增加 456 tokens，费用上界增加 ¥0.001194。验证使用手机尺寸的桌面 Chrome，未覆盖真实手机或未获 Vercel 授权的外部用户。
+### 本轮核验
+
+- 从 `bb98928` 构建，合并仓库说明与配置后用 `3e73c7b` 独立克隆复测。PG17 上 90 项后端回归无跳过，12 组前端回归通过。第四阶段一次性 PG17、重复迁移、Chrome 注册竞争和隔离用模拟模型。独立验包、初访接续及手机检索回归通过。构建包的 132 个文件与远端树 `8cbe03dfe72610623654e4a56f6db03b631ea448` 一致。
+- 固定入口匿名访问 302，书房未登录时私有请求 401。升级前在 `ac59125` 注册一个合成读者，完成跳过、补做、改选、生成文艺卡和真实首轮。升级后复用这两个账号，重做问卷、重开卡片，首轮真实回复 81 个分片，退出重登和侧栏回读一致。定向检索返回 5 条。主人读取另一个账号的对谈返回 404，手记和问卷互相隔离。整期编刊接口返回 403。浏览器取得的 HTML、JS、CSS 哈希与构建包一致。
+- 两版验收合计新增 5 笔请求，1,265 tokens，费用上界 ¥0.014072。共享账本累计 4,405 tokens、¥0.033004，待结算或不明 0 笔。复测前重新检查用量，优先复用合成账号。实测为桌面 Chrome 及手机视口，未做真机或真实跨日回访。
+
+### 回退
+
+上一版 [ac59125](https://echoes-cw7t53elo-echoes23.vercel.app/) 已保留。切换域名需重新登录。需要恢复固定入口时，单独检出最新部署分支，核对远端仍为 `d251856`，用 `git revert --no-edit d251856` 新增逆向提交。确认生成的树为 `d94b10ffc0b7be7e4ed731f97eabbbe465f4f69d` 后，只快进推送 `codex/echoes-preview`。若已有更新，先重新审查差异。等待 Preview 完成并复验固定入口、登录和回读。旧版共用同一测试库，回退不会恢复旧数据或重置账本。
