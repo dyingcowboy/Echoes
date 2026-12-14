@@ -90,12 +90,37 @@ class Question(BaseModel):
 
 
 class ReadEvent(BaseModel):
+    issue:str|None=Field(default=None,max_length=80)
     question:str=Field(default="",max_length=500)
 
 
 class Writing(BaseModel):
     body:str=Field(min_length=1,max_length=18000)
     paragraph:str|None=None
+
+
+# Number the whole archive before filtering by issue or shelf membership.
+_LOCAL_ISSUES="""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,o.revision_id AS origin_revision,
+    row_number() OVER (ORDER BY e.created_at,e.id) AS number,
+    s.saved_at IS NOT NULL AS saved,s.saved_at,
+    p.revision_id AS resume_revision,p.id AS resume_paragraph
+    FROM editions e JOIN jobs j ON j.id=e.id
+    LEFT JOIN paragraphs o ON o.id=e.origin
+    LEFT JOIN saved_editions s ON s.edition_id=e.id
+    LEFT JOIN edition_progress r ON r.edition_id=e.id
+    LEFT JOIN paragraphs p ON p.id=r.paragraph_id"""
+
+
+def _issue_list(c):
+    if os.getenv("ECHOES_PHASE2")=="1":
+        return db.rows(c,"SELECT e.id,e.question,e.title,j.state FROM editions e JOIN jobs j ON j.id=e.id ORDER BY e.created_at DESC")
+    return db.rows(c,f"""SELECT id,question,title,state,number,saved,saved_at,resume_revision,resume_paragraph
+        FROM ({_LOCAL_ISSUES}) i ORDER BY number DESC""")
+
+
+def _require_local_issues():
+    if os.getenv("ECHOES_PHASE2")=="1":
+        raise db.Problem("测试书房未启用此功能。",403)
 
 
 @app.get("/api/library")
@@ -105,7 +130,7 @@ def library():
           "visits":db.shelf(c),"notes":dialogue.thoughts(c),"placements":db.rows(c,"""SELECT l.spot,l.paragraph_id,p.revision_id AS revision,p.original
           FROM placements l JOIN paragraphs p ON p.id=l.paragraph_id"""),
           "media":db.rows(c,"SELECT id,title,url,medium,publisher,byline,saved_at,jsonb_array_length(cues) AS count FROM media_items ORDER BY saved_at DESC"),
-          "issues":db.rows(c,"SELECT e.id,e.question,e.title,j.state FROM editions e JOIN jobs j ON j.id=e.id ORDER BY e.created_at DESC"),
+          "issues":_issue_list(c),
           "turns":db.rows(c,"""SELECT t.id,t.question,EXISTS(
             SELECT 1 FROM connections m WHERE m.turn_id=t.id) AS has_moment
             FROM conversations t ORDER BY t.created_at DESC"""),
@@ -131,9 +156,9 @@ def create_issue(body:IssueQuestion,tasks:BackgroundTasks):
 
 @app.get("/api/issues/{issue}")
 def get_issue(issue:str):
+    _require_local_issues()
     with db.transaction() as c:
-        data=db.one(c,"""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,p.revision_id AS origin_revision
-          FROM editions e JOIN jobs j ON j.id=e.id LEFT JOIN paragraphs p ON p.id=e.origin WHERE e.id=%s""",(issue,))
+        data=db.one(c,f"SELECT * FROM ({_LOCAL_ISSUES}) i WHERE id=%s",(issue,))
         data["sources"]=db.rows(c,"""SELECT s.*,p.revision_id AS revision, v.paragraph_id IS NOT NULL AS visited
           FROM edition_sources s LEFT JOIN paragraphs p ON p.id=s.paragraph_id
           LEFT JOIN visits v ON v.paragraph_id=p.id WHERE edition_id=%s AND checked ORDER BY s.ordinal""",(issue,))
@@ -142,6 +167,28 @@ def get_issue(issue:str):
         data["committed_upper_yuan"]=costs["total"]/1_000_000
         data["calls"]=costs["calls"]
         return data
+
+
+@app.put("/api/issues/{issue}/shelf")
+def save_issue(issue:str):
+    _require_local_issues()
+    with db.transaction() as c:
+        job=db.one(c,"""SELECT EXISTS(SELECT 1 FROM edition_sources WHERE edition_id=j.id AND checked) AS ready
+          FROM jobs j WHERE j.id=%s""",(issue,))
+        if not job["ready"]:
+            raise db.Problem("这期还没有可保存的已核实材料。",409)
+        c.execute("""INSERT INTO saved_editions(edition_id,saved_at) VALUES(%s,%s)
+                     ON CONFLICT(edition_id) DO NOTHING""",(issue,db.now()))
+    return {"saved":True}
+
+
+@app.delete("/api/issues/{issue}/shelf")
+def remove_issue(issue:str):
+    _require_local_issues()
+    with db.transaction() as c:
+        db.one(c,"SELECT id FROM jobs WHERE id=%s",(issue,))
+        c.execute("DELETE FROM saved_editions WHERE edition_id=%s",(issue,))
+    return {"saved":False}
 
 
 @app.post("/api/issues/{issue}/{operation}")
@@ -245,8 +292,19 @@ def article(revision:str):
 
 @app.put("/api/visits/{paragraph}")
 def read(paragraph:str,body:ReadEvent):
+    if body.issue:
+        _require_local_issues()
     with db.transaction() as c:
+        if body.issue:
+            # Importing the full text gives the same article a new revision and paragraph IDs.
+            db.one(c,"""SELECT p.id FROM paragraphs p JOIN revisions r ON r.id=p.revision_id
+              JOIN articles a ON a.id=r.article_id JOIN edition_sources s ON s.url=a.url
+              WHERE p.id=%s AND s.edition_id=%s AND s.checked""",(paragraph,body.issue))
         db.visit(c,paragraph,body.question)
+        if body.issue:
+            c.execute("""INSERT INTO edition_progress(edition_id,paragraph_id) VALUES(%s,%s)
+                         ON CONFLICT(edition_id) DO UPDATE SET paragraph_id=EXCLUDED.paragraph_id""",
+                      (body.issue,paragraph))
     return {"saved":True}
 
 
