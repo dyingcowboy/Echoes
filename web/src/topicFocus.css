@@ -1,0 +1,21 @@
+.cloud-search {display:flex; align-items:center; gap:8px}
+.cloud-search #cloud-query {min-width:0; flex:1; min-height:44px}
+.cloud-search button {min-height:44px}
+.roam-search .compile-direct, .roam-page .focus-open, .focus-actions button {
+  display:flex; align-items:center; gap:6px; min-height:44px; width:auto; font:600 15px/1.45 var(--serif);
+}
+.roam-search .compile-direct {padding:0 5px; white-space:nowrap}
+.roam-page .focus-open {margin-left:auto; padding:0 4px}
+.focus-open .glyph, .compile-direct .glyph, .focus-actions .glyph {width:17px}
+.topic-focus {padding:12px 0 10px; border-bottom:1px solid var(--line); margin-bottom:12px}
+.focus-prompt, .focus-actions, .focus-choices {display:flex; align-items:center; gap:10px}
+.focus-prompt img {width:34px; mix-blend-mode:multiply}
+.focus-prompt label {flex:1; font:600 17px/1.6 var(--serif)}
+.focus-prompt button {padding:10px; margin-right:-8px}
+.focus-choices {flex-wrap:wrap; gap:6px; margin:8px 0 12px}
+.focus-choices button {font-size:14px; min-height:44px; padding:5px 10px}
+.topic-focus #focus-detail {width:100%; min-height:46px; font-size:16px}
+.focus-actions {justify-content:space-between; flex-wrap:wrap; margin-top:8px}
+.focus-actions button.quiet {padding:0 4px}
+.focus-actions button[type=submit] {background:var(--ink); color:var(--paper); border:0}
+.focus-actions button[type=submit]:hover:not(:disabled) {background:var(--rust)}

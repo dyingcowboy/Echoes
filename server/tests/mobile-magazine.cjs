@@ -10,6 +10,7 @@ const d=w.document,find=sel=>d.querySelector(sel);
 const library={profile:{onboarding_complete:true,taste:'帕特森'},visits:[],media:[],placements:[],notes:[],turns:[],
   issues:[{id:'unread',title:'旧刊名',question:'旧问题',state:'ready'}]};
 let saved,exported,question;
+const issues=[], searches=[];
 w.scrollTo=()=>{};
 w.Blob=Blob;
 w.URL.createObjectURL=blob=>{exported=blob;return 'blob:test';};
@@ -20,7 +21,8 @@ w.fetch=async (route,options)=>{
   const item=options.body&&JSON.parse(options.body);
   let data;
   if(route==='/api/library')data=library;
-  else if(route==='/api/issues'){question=item.question;data={id:'new'};}
+  else if(route==='/api/issues'){issues.push(item);question=item.question;data={id:'new'};}
+  else if(route==='/api/roam/search'){searches.push(item.query);data=[];}
   else if(route==='/api/issues/new')data={id:'new',state:'ready',title:'专题',question,sources:[]};
   else if(route==='/api/daily')data={state:question?'ready':'failed',picks:[]};
   else if(route==='/api/media/resolve')data={...item,byline:'Archive',title:'Interview',playback:'',provenance:'来源字幕',
@@ -49,14 +51,60 @@ function swipe(x,y){
 }
 (async()=>{
   w.eval(bundle.replaceAll('import.meta.url','"https://echoes.test/assets/module.js"'));
-  await wait(()=>find('.daily-feature'));
-  function typeQuery(text){
-    const input=find('#roam-query');
+  function typeText(selector,text){
+    const input=find(selector);
     Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(input,text);
     input.dispatchEvent(new w.Event('input',{bubbles:true}));
   }
+  const submitFocus=()=>find('.focus-actions button[type=submit]');
+  const skipFocus=()=>find('.focus-actions button[type=button]');
+  async function openFocus(){
+    await wait(()=>find('.focus-open'));
+    find('.focus-open').click();
+    await wait(()=>find('#focus-detail'));
+    assert.ok(submitFocus().disabled);
+  }
+  if(process.argv[3]==='--cloud'){
+    await wait(()=>find('#cloud-query'));
+    assert.equal(find('.roam-motto').textContent,'让每一次好奇都有回响');
+    assert.equal(find('.roam-motto').control,find('#cloud-query'));
+    const topic=text=>typeText('#cloud-query',text);
+    topic('🌙');
+    await wait(()=>find('#topic-form button').disabled);
+    assert.ok(!find('.focus-open'));
+    topic('好'.repeat(121));
+    await wait(()=>find('[role=alert]'));
+    assert.ok(find('#topic-form button').disabled);
+    topic('张爱玲');
+    await openFocus();
+    assert.match(find('.focus-choices').textContent,/给朋友的信/);
+    assert.doesNotMatch(find('.topic-focus').textContent,/编刊|编一期/);
+    typeText('#focus-detail','书'.repeat(117));
+    await wait(()=>find('.topic-focus [role=alert]'));
+    assert.ok(submitFocus().disabled);
+    assert.deepEqual(searches,[]);
+    const words='书'.repeat(115)+'🌙';
+    typeText('#focus-detail',words);
+    await wait(()=>!submitFocus().disabled);
+    submitFocus().click();
+    await wait(()=>d.body.textContent.includes('没有找到可核对的来源'));
+    assert.deepEqual(searches,['张爱玲 '+words]);
+    skipFocus().click();
+    await wait(()=>searches.length===2 && !find('#focus-detail'));
+    assert.equal(searches[1],'张爱玲');
+    topic('四天工作制');
+    await wait(()=>!find('#topic-form button').disabled);
+    find('#topic-form button').click();
+    await wait(()=>searches.length===3);
+    assert.equal(searches[2],'四天工作制');
+    assert.deepEqual(issues,[]);
+    console.log('OK: cloud search, optional focus, skip, direct search, 120-character limit, no issue requests.');
+    return;
+  }
+  await wait(()=>find('.daily-feature'));
+  const typeQuery=text=>typeText('#roam-query',text);
   const motto=find('.roam-motto');
-  assert.equal(motto.textContent,'每一次好奇，都有回响');
+  assert.equal(motto.textContent,'让每一次好奇都有回响');
   assert.ok(motto.nextElementSibling===find('.roam-search'));
   assert.ok(motto.control===find('#roam-query'));
   assert.equal(find('#roam-query').placeholder,'最近对什么感兴趣？AI 为你编一期文化杂志');
@@ -70,11 +118,18 @@ function swipe(x,y){
   assert.equal(find('details.social-preview, .daily-state'),null);
   assert.doesNotMatch(d.body.textContent,/重新编选|暂时使用编辑选荐/);
   assert.match(find('.pick-tag').textContent,/编辑选荐/);
+  typeQuery('旅行');
+  await openFocus();
+  typeText('#focus-detail','想搭一次夜车');
+  await wait(()=>!submitFocus().disabled);
   typeQuery('https://youtu.be/lri3xYFS3fM');
   await wait(()=>find('.roam-search button'));
   assert.ok(!find('.roam-field span'));
-  assert.equal(find('.roam-motto').textContent,'每一次好奇，都有回响');
+  assert.ok(!find('.focus-open'));
+  assert.equal(find('.roam-motto').textContent,'让每一次好奇都有回响');
   assert.equal(find('.roam-media'),null);
+  assert.ok(!find('#focus-detail'));
+  assert.equal(issues.length,0);
   assert.equal(find('.roam-search button').getAttribute('aria-label'),'打开音视频');
   find('.roam-search button').click();
   await wait(()=>find('.media-tools'));
@@ -83,15 +138,41 @@ function swipe(x,y){
   await wait(()=>find('#roam-query'));
   typeQuery('https://example.org/essay');
   await wait(()=>find('.roam-search button').getAttribute('aria-label')==='导入文章');
+  assert.ok(!find('.focus-open'));
   assert.ok(find('.roam-search + .roam-media').hash.includes('medium=video'));
   find('.roam-search button').click();
   await wait(()=>find('.import-form'));
   typeQuery('诗从哪里来？');
   await wait(()=>!find('.import-form'));
   assert.equal(find('.roam-media'),null);
+  assert.equal(find('.compile-direct').textContent,'直接编一期');
   find('.roam-search').requestSubmit();
   await wait(()=>find('.magazine h1'));
   assert.equal(question,'诗从哪里来？');
+  w.location.hash='#/roam?'+new URLSearchParams({q:'《一切如你所见》',origin:'para',previous_question:'旧问题'});
+  await openFocus();
+  const option=[...d.querySelectorAll('.focus-choices button')].find(el=>el.textContent==='第三台摄影机');
+  option.click();
+  await wait(()=>find('#focus-detail').value==='第三台摄影机');
+  typeText('#focus-detail','书'.repeat(500));
+  await wait(()=>find('.topic-focus [role=alert]'));
+  assert.ok(submitFocus().disabled);
+  assert.equal(issues.length,1);
+  typeText('#focus-detail','  第三台摄影机拍下了什么？  ');
+  await wait(()=>!submitFocus().disabled);
+  submitFocus().click();
+  await wait(()=>find('.magazine h1'));
+  assert.deepEqual(issues[1],{question:'《一切如你所见》 · 我更想了解「第三台摄影机拍下了什么？」',origin:'para',previous_question:'旧问题'});
+  w.location.hash='#/roam';
+  await wait(()=>find('#roam-query'));
+  typeQuery('阅读与散步');
+  await openFocus();
+  typeText('#focus-detail','草稿');
+  await wait(()=>!submitFocus().disabled);
+  skipFocus().click();
+  await wait(()=>find('.magazine h1'));
+  assert.deepEqual(issues[2],{question:'阅读与散步',origin:null,previous_question:''});
+  assert.deepEqual(searches,[]);
   w.location.hash='#/roam';
   await wait(()=>find('.daily-feature'));
   assert.equal(d.querySelectorAll('.pick-tabs button').length,3);
@@ -126,6 +207,6 @@ function swipe(x,y){
   w.location.hash='#/media/clip';
   await wait(()=>find('.cue p'));
   assert.equal(find('.cue p').textContent,'一');
-  console.log('OK: prompt, links, submit, swipe, keyboard, source credits, bilingual exports, saved media, unread issue.');
+  console.log('OK: prompt, links, direct submit, focus, origin, skip, swipe, keyboard, source credits, bilingual exports, saved media, unread issue.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());
 
