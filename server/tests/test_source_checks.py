@@ -271,3 +271,17 @@ class SourceRecovery(unittest.TestCase):
             db.settle(c, other_request, 100, "accounted")
         self.assertEqual(self.worker().claim().task, task)
         self.assertEqual(self.ledger()[0], 5100)
+
+    def test_free_checks_never_reserve_or_settle_against_the_paid_ledger(self):
+        checks = source_checks.SourceChecks(room=0, transaction=self.transaction,
+            version=self.queue.version, clock=lambda: self.now, free=True)
+        task = checks.offer(self.day, self.source, "v1")
+        checks.advance(checks.claim(task), self.sent.append)
+        with self.assertRaises(db.Problem):
+            checks.receive(self.sent[0].key, 10, "charged")
+        with self.assertRaises(db.Problem):
+            self.queue.receive(self.sent[0].key, 10, "charged")
+        checks.receive(self.sent[0].key, 0, "available")
+        checks.advance(checks.claim(task), self.fail)
+        self.assertEqual(checks.result(task), "available")
+        self.assertEqual(self.ledger(), (0, []))

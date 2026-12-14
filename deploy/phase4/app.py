@@ -17,6 +17,9 @@ for method in ("PUT", "DELETE"):
 for method in ("GET", "POST"):
     allowed[method] += r"|/api/thoughts/[a-f0-9-]{36}/trail"
 allowed["POST"] += r"|/api/(register|invitations|onboarding/(setup|douban|select|follow-up|finish))"
+allowed["GET"] += r"|/api/(pre-read|bulletin/settings)"
+allowed["PUT"] += r"|/api/(pre-read(/learning)?|bulletin/settings)"
+allowed["POST"] += r"|/api/(pre-read(/(source|feedback))?|bulletin/[a-f0-9]{32}/open)"
 
 
 @app.exception_handler(RequestValidationError)

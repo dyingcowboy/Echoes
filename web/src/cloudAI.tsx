@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {invitedPreview} from './preview';
-import {api,go,type IssueSummary,type Run} from './data';
+import {api,go,type IssueSummary,type Library,type Run} from './data';
+import {DailyEdition} from './daily';
 import {bindingStyle,periodical} from './folio';
 import {Glyph} from './print';
 import type {Conversation} from './talk';
@@ -59,7 +60,7 @@ function Recommendation({issues,open,busy}:{issues:IssueSummary[];open:(id?:stri
   </article>;
 }
 
-export function CloudSearch({run,refresh,issues=[]}:{run:Run;refresh:()=>Promise<void>;issues?:IssueSummary[]}){
+export function CloudSearch({run,refresh,library}:{run:Run;refresh:()=>Promise<void>;library:Library}){
   const [query,setQuery]=useState(''),[busy,setBusy]=useState(false);
   const [results,setResults]=useState<Result[]|null>(null);
   const [detail,setDetail]=useState<string|null>(null);
@@ -103,7 +104,9 @@ export function CloudSearch({run,refresh,issues=[]}:{run:Run;refresh:()=>Promise
     {results?.length===0&&<p>没有找到可核对的来源。</p>}
     {results?.map(row=><p key={row.url}><a href={row.url} target="_blank" rel="noreferrer">{row.title} ↗</a>
       <br/><small>{row.publisher}</small></p>)}
-    {invitedPreview && !topic && <Recommendation issues={issues} busy={busy}
-      open={id=>id?go('issue/'+id):search(feature.title,true)}/>}
+    {invitedPreview && !topic && <DailyEdition bulletin={library.bulletin} run={run} refresh={refresh}>
+      <Recommendation issues={library.issues} busy={busy}
+        open={id=>id?go('issue/'+id):search(feature.title,true)}/>
+    </DailyEdition>}
   </section>;
 }

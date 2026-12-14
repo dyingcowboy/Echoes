@@ -1,0 +1,37 @@
+name: Invited daily reading
+
+on:
+  schedule:
+    # Shanghai 07:19 through 22:19. Each room can publish at most once per day.
+    - cron: '19 2,5,8,11,14,23 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: invited-daily-reading
+  cancel-in-progress: false
+
+jobs:
+  read:
+    if: github.repository == 'dyingcowboy/Echoes' && github.ref == 'refs/heads/main'
+    environment: invited-bulletin
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Install locked dependencies
+        run: |
+          python -m pip install uv==0.11.7
+          UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --project server --locked --no-install-project
+      - name: Check public sources for the invited edition
+        env:
+          DATABASE_URL: ${{ secrets.ECHOES_BULLETIN_URL }}
+          PYTHONPATH: server:.
+        run: .venv/bin/python -B -m deploy.phase4.run_bulletins

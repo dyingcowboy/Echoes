@@ -7,7 +7,7 @@ from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from deploy.phase3 import cloud
-from echoes import db, editorial
+from echoes import agent, db, editorial
 from echoes.provider import current_issue
 
 
@@ -78,6 +78,26 @@ class InvitedMeterTests(unittest.TestCase):
             self.ai.generate("翻译", "source", max_tokens=1700)
         self.assertEqual(self.send.call_args.args[1]["max_tokens"], 1700)
         self.settle.assert_called_once_with(self.c, "request", self.reserve.call_args.args[2], "uncertain")
+
+    def test_preread_uses_shared_budget_with_its_own_bounded_selection(self):
+        self.send.return_value = reply('{"action":"stop"}')
+        context = {"材料": ["原" * 2000 for _ in range(3)]}
+        self.assertEqual(agent.deepseek(self.ai, context), {"action": "stop"})
+        payload = self.send.call_args.args[1]
+        self.assertEqual(payload["max_tokens"], 180)
+        self.assertEqual(payload["response_format"], {"type": "json_object"})
+        self.assertEqual(self.reserve.call_args.args[1], "preread")
+        self.assertEqual(self.reserve.call_args.args[3], cloud.INVITED_LIMIT)
+        self.settle.assert_called_once_with(self.c, "request", 46, "usage_upper_bound")
+
+        with self.assertRaises(db.Problem) as oversized:
+            agent.deepseek(self.ai, {"材料": "x" * cloud.PREREAD_INPUT})
+        self.assertEqual(oversized.exception.status, 413)
+        self.reserve.side_effect = db.Problem("insufficient", 409)
+        with self.assertRaises(db.Problem) as exhausted:
+            agent.deepseek(self.ai, context)
+        self.assertEqual(exhausted.exception.status, 409)
+        self.send.assert_called_once()
 
     def test_editorial_limits_do_not_expand_chat(self):
         with self.assertRaises(db.Problem):

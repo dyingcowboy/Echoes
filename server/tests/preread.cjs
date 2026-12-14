@@ -5,6 +5,8 @@ const {chromium}=require('playwright');
 const root=path.resolve(process.argv[2]||'web/dist');
 const origin='http://echoes.test';
 const library={profile:{onboarding_complete:true},visits:[],notes:[],placements:[],issues:[],turns:[]};
+const invited=process.argv.includes('--cloud');
+if(invited)library.bulletin=null;
 const paragraphs=[{id:'p7',ordinal:7,original:'问：“车一直没来，你在等谁？”'},
   {id:'p8',ordinal:8,original:'答：“等你问我这句话。”'}];
 const ready={status:'ready',revision:'r2',title:'在车站等一场雨',url:'https://example.org/interview',
@@ -64,6 +66,17 @@ async function check(browser,mobile){
     }
     if(process.env.ECHOES_READ_SHOTS)await page.screenshot({path:'output/playwright/preread-'+(mobile?'mobile':'desktop')+'-'+stage+'.png'});
   };
+  if(invited){
+    library.bulletin={feature:{today:true,day:'2026-12-15',key:'daily',count:2,
+      title:'一场修复放映和她的十年'.repeat(3),intro:'从一张电影票说起。'.repeat(10),
+      publisher:'journal'.repeat(10)+'.example.org'}};
+    await page.goto(origin+'/#/roam');
+    const cover=page.locator('.bulletin-cover');
+    await cover.waitFor();
+    assert.equal(await page.locator('.roam-index,.roam-pick').count(),0);
+    assert(await cover.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
+    library.bulletin=null;
+  }
   await page.goto(origin+'/#/talk');
   await button('今晚读哪一段？').waitFor();
   assert.deepEqual(calls,[]);
@@ -73,6 +86,7 @@ async function check(browser,mobile){
   const info=dialog.getByLabel('预读用量与数据');
   await info.click();
   await dialog.getByText(/DeepSeek/).waitFor();
+  assert.match(await dialog.innerText(),invited?/共享额度/:/本地额度/);
   await info.click();
   assert.deepEqual(calls.splice(0),[['GET /api/pre-read',null]]);
   const preference='两人互相接话的幽默',focus='今晚只看车站';

@@ -416,6 +416,30 @@ class LocalPreRead(unittest.TestCase):
         self.reject(401, preread.pick, self.body)
         self.send.assert_not_called()
 
+    def test_invitation_requires_current_room_and_rechecks_before_a_late_selection(self):
+        self.enterContext(patch.dict(os.environ, ECHOES_PHASE2="1", ECHOES_INVITED_PREVIEW="1",
+                                     ECHOES_READING_TABLES="1"))
+        c = self.c
+        c.execute("CREATE SCHEMA echoes_access")
+        c.execute("CREATE TABLE echoes_access.sessions (digest text, slot smallint, expires_at timestamptz)")
+        digest = auth.session_digest(self.request.cookies[auth.COOKIE])
+        c.execute("INSERT INTO echoes_access.sessions VALUES(%s,2,now()+interval '1 hour')", (digest,))
+        self.reject(401, preread.settings)
+        db.room.set(2)
+        self.assertEqual(preread.settings(self.request)["version"], 0)
+        self.full()
+
+        def revoked(provider, context):
+            if not context["材料"]:
+                return READ
+            c.execute("DELETE FROM echoes_access.sessions")
+            return CHOOSE
+
+        with patch.object(agent, "deepseek", side_effect=revoked):
+            self.reject(401, preread.pick, self.body)
+        self.assertIsNone(db.one(c, "SELECT selection_hash FROM preread_requests")["selection_hash"])
+        self.reject(401, preread.learning, preread.Learning(version=0, action="forget"))
+
     def test_empty_model_reply_does_not_charge_twice_and_budget_is_respected(self):
         self.full()
         self.respond(None)

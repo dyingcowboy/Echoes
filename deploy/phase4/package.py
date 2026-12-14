@@ -1,5 +1,6 @@
 """Validate the exact contents of the public, invited Preview package."""
 import argparse
+import ast
 import hashlib
 import json
 from pathlib import Path
@@ -25,6 +26,11 @@ def schema_digest(root=ROOT):
     for path in files:
         digest.update(path.relative_to(root).as_posix().encode() + b"\0")
         digest.update(hashlib.sha256(path.read_bytes()).digest())
+    # The invitation migration also uses the personal edition's table definitions.
+    for module in ("preread", "memory", "bulletin", "source_checks"):
+        source = (root / "server/echoes" / (module + ".py")).read_text()
+        ddl = next(n for n in ast.parse(source).body if isinstance(n, ast.FunctionDef) and n.name == "migrate")
+        digest.update(ast.get_source_segment(source, ddl).encode())
     return digest.hexdigest()
 
 
@@ -33,6 +39,7 @@ def validate(folder):
         raise ValueError("Expected a real package directory")
     copies = dict(COPIES)
     modules = "__init__ api auth companion daily db dialogue douban editorial media onboarding provider rooms source"
+    modules += " agent bulletin channels discovery mcp_client memory preread runtime skills source_checks"
     for name in modules.split():
         copies[f"echoes/{name}.py"] = f"server/echoes/{name}.py"
     # Vite also copies web/public verbatim. Reject local files accidentally added there.

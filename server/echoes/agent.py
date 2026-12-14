@@ -29,7 +29,7 @@ class Selection:
 
 def deepseek(provider, context: dict) -> dict:
     raw = provider.generate(INSTRUCTION, json.dumps(context, ensure_ascii=False),
-                            json_output=True, max_tokens=180, retry_empty=False)
+                            json_output=True, max_tokens=180, preread=True)
     try:
         return json.loads(raw)
     except (ValueError, RecursionError):

@@ -54,6 +54,18 @@ def require_local(conn, request):
         raise db.Problem("请重新登录本地书房。", 401)
 
 
+def require_reader(conn, request):
+    """Bind each Agent action to the session that selected this transaction's room."""
+    if not db.invited():
+        return require_local(conn, request)
+    token = request.cookies.get(COOKIE)
+    if not token or len(token) != 43 or not conn.execute(
+            """SELECT 1 FROM echoes_access.sessions
+               WHERE digest=%s AND slot=%s AND expires_at>now() FOR SHARE""",
+            (session_digest(token), db.room.get())).fetchone():
+        raise db.Problem("请重新登录书房。", 401)
+
+
 def authenticated(token):
     if not token or len(token) != 43:
         return False

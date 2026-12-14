@@ -7,7 +7,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from deploy.phase2.migrate import SAMPLE
-from echoes import db, dialogue
+from echoes import bulletin, db, dialogue, preread
 
 BRANCH = "br-floral-grass-aw2dwuaq"
 SLOTS = 6
@@ -105,7 +105,44 @@ def editorial_access(c):
     db.select_room(c, 0)
 
 
-def migrate(*, editorial_only=False):
+def agent_access(c, *, local):
+    # Only the scheduled job can sign in as the selector. It cannot read notes,
+    # credentials or article bodies, change preferences, open an issue or use AI.
+    if not c.execute("SELECT 1 FROM pg_roles WHERE rolname='echoes_bulletin'").fetchone():
+        c.execute("CREATE ROLE echoes_bulletin LOGIN" if local else "CREATE ROLE echoes_bulletin NOLOGIN")
+    c.execute("""CREATE OR REPLACE VIEW echoes_access.bulletin_rooms AS
+        SELECT 0 AS slot UNION ALL SELECT slot FROM echoes_access.readers WHERE username IS NOT NULL""")
+    c.execute("GRANT USAGE ON SCHEMA echoes_access TO echoes_bulletin")
+    c.execute("GRANT SELECT ON echoes_access.bulletin_rooms TO echoes_bulletin")
+    # PostgreSQL requires one update privilege for SELECT ... FOR SHARE.
+    c.execute("GRANT UPDATE(expires_at) ON echoes_access.sessions TO echoes_preview")
+    with c.pipeline():
+        for slot in range(SLOTS + 1):
+            db.select_room(c, slot)
+            preread.migrate(c)
+            bulletin.migrate(c)
+            c.execute("GRANT SELECT, INSERT, UPDATE ON preread_requests TO echoes_preview")
+            c.execute("GRANT SELECT, UPDATE ON preread_preference, subscriptions TO echoes_preview")
+            c.execute("GRANT SELECT, INSERT, DELETE ON preread_examples TO echoes_preview")
+            c.execute("GRANT SELECT, UPDATE(issue), DELETE ON bulletins TO echoes_preview")
+            c.execute("GRANT SELECT(source,room,version,evidence), UPDATE(evidence) ON source_checks TO echoes_preview")
+            schema = f"bookroom_{slot}" if slot else "public"
+            c.execute(f"GRANT USAGE ON SCHEMA {schema} TO echoes_bulletin")
+            for table, columns in (
+                ("profile", "id,taste,onboarding_complete"), ("visits", "paragraph_id,visited_at"),
+                ("paragraphs", "id,revision_id"), ("revisions", "id,title,article_id,coverage"),
+                ("articles", "id,url"), ("marks", "paragraph_id"), ("saved_editions", "edition_id,saved_at"),
+                ("edition_sources", "edition_id,url,title,checked,kind,paragraph_id,ordinal"),
+                ("media_items", "url,title,medium,saved_at"),
+            ):
+                c.execute(f"GRANT SELECT({columns}) ON {table} TO echoes_bulletin")
+            c.execute("GRANT SELECT, UPDATE(last_check) ON subscriptions TO echoes_bulletin")
+            c.execute("GRANT SELECT(day,sources), INSERT(day,version,token,sources) ON bulletins TO echoes_bulletin")
+            c.execute("GRANT SELECT, INSERT, UPDATE ON source_checks TO echoes_bulletin")
+        db.select_room(c, 0)
+
+
+def migrate(*, editorial_only=False, agent_only=False):
     dsn = os.environ["ECHOES_MIGRATION_DSN"]
     url = urlsplit(dsn)
     local = url.hostname == "127.0.0.1" and url.path == "/echoes_phase2"
@@ -123,19 +160,24 @@ def migrate(*, editorial_only=False):
             raise SystemExit("Expected seeded Preview.")
         c.execute("SELECT token_ceiling FROM public.requests LIMIT 0")
         c.execute("SET LOCAL lock_timeout='3s'")
-        if not editorial_only:
+        if not (editorial_only or agent_only):
             prepare(c)
             reading_tables(c)
-        editorial_access(c)
+        if not agent_only:
+            editorial_access(c)
+        if not editorial_only:
+            agent_access(c, local=local)
     print("Invitation schemas ready.", SLOTS)
 
 
 if __name__ == "__main__":
     import argparse
     parser=argparse.ArgumentParser()
-    parser.add_argument("--editorial-only",action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--editorial-only",action="store_true")
+    mode.add_argument("--agent-only",action="store_true")
     args=parser.parse_args()
     try:
-        migrate(editorial_only=args.editorial_only)
+        migrate(editorial_only=args.editorial_only, agent_only=args.agent_only)
     except psycopg.Error as exc:
         raise SystemExit(f"Migration failed ({type(exc).__name__}, {exc.sqlstate}).") from None

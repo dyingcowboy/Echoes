@@ -208,9 +208,9 @@ function Settings({library,run,refresh}: Common) {
       <a href="#/study/thoughts">阅读档案</a>
       <a href="#/study/room">布置与陈列</a>
     </nav>
-    {'bulletin' in library && <Subscriptions run={run} refresh={refresh}/>}
+    {physicalEditions && 'bulletin' in library && <Subscriptions run={run} refresh={refresh}/>}
     <h2>账号与退出</h2>
-    {(isPreview || cloudTest) && <p>书房仅自己可见。</p>}
+    {!physicalEditions && <p>书房仅自己可见。</p>}
     {invitedPreview && 'can_invite' in library && library.can_invite === true && <Invitations/>}
     {!isPreview && <button onClick={()=>run(async()=>{
       await api('session','DELETE');window.dispatchEvent(new Event('echoes-sign-out'));

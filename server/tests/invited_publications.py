@@ -39,6 +39,13 @@ def publication(url, **kwargs):
 def generate(instruction, user_text, **kwargs):
     if not current_issue.get():
         payload = json.loads(user_text)
+        if kwargs.get("preread"):
+            assert kwargs["json_output"] and kwargs["max_tokens"] == 180
+            if not payload["材料"]:
+                return json.dumps({"action":"read_passage","refs":[1]})
+            last = payload["材料"][0]["paragraphs"][-1]
+            assert last["original"].startswith("Last line ")
+            return json.dumps({"action":"choose","ref":1,"ordinals":[last["ordinal"]]})
         if "候选" in payload:
             assert "sample_reader" not in user_text and "未选的作品" not in user_text
             key = "starry" if "已选" in payload["线索"] else "chungking"

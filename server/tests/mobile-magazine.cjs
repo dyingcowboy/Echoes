@@ -12,12 +12,31 @@ const library={profile:{onboarding_complete:true,taste:'帕特森'},media:[],pla
     {id:'test',revision:'demo',marked:true,title:'测试样文',url:'https://example.org/echoes/phase2'}],
   issues:[{id:'unread',title:'旧刊名',question:'旧问题',state:'ready'}]};
 let saved,exported,question;
-let dailyRequests=0, opens=0;
+let dailyRequests=0, opens=0, libraryReads=0;
+const intervals=[],wakeups=[];
+const nativeInterval=w.setInterval,nativeTimeout=w.setTimeout;
+w.Date.now=()=>Date.parse('2026-12-15T06:45:00+08:00');
+w.setInterval=(callback,ms,...args)=>{
+  intervals.push(ms);
+  return nativeInterval(callback,ms,...args);
+};
+w.setTimeout=(callback,ms,...args)=>{
+  if(ms===3600000)wakeups.push(callback);
+  return nativeTimeout(callback,ms,...args);
+};
 const automatic=[{name:'放映室',url:'https://film.example.org/feed'},{name:'剧场',url:'https://stage.example.org/feed'}];
 let subscriptions={enabled:true,feeds:[],topics:[],muted:[],version:0};
 library.bulletin={feature:null};
 const issues=[], searches=[];
+const issue={id:'morning',state:'ready',title:'一场长镜头',question:'每日选读',number:2,
+  from_subscription:true,introduction:'',sources:[
+    {kind:'订阅摘要',title:'岸边',publisher:'放映室',excerpt:'夜里的船',url:'https://example.org/bank',
+      paragraph_id:'river',revision:'bank',coverage:'preview'},
+    {kind:'音频',title:'江面上的船',publisher:'放映室',
+      excerpt:'和导演聊摄影。',url:'https://example.org/podcast',reason:''}]};
+const reads=[];
 w.scrollTo=()=>{};
+w.scrollBy=()=>{};
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
 w.HTMLDialogElement.prototype.close=function(){this.open=false;};
 w.Blob=Blob;
@@ -28,7 +47,7 @@ w.HTMLAnchorElement.prototype.click=function(){if(!this.download)click.call(this
 w.fetch=async (route,options)=>{
   const item=options.body&&JSON.parse(options.body);
   let data;
-  if(route==='/api/library')data=library;
+  if(route==='/api/library'){libraryReads++;data=library;}
   else if(route==='/api/bulletin/settings'){
     if(options.method==='PUT'){
       assert.equal(item.version,subscriptions.version);
@@ -44,9 +63,13 @@ w.fetch=async (route,options)=>{
   else if(route==='/api/bulletin/morning/open'&&options.method==='POST'){
     opens++; data={id:'morning'};
   }
-  else if(route==='/api/issues/morning')data={id:'morning',state:'ready',title:'一场长镜头',question:'每日选读',
-    from_subscription:true,introduction:'',sources:[{kind:'音频',title:'江面上的船',publisher:'放映室',
-      excerpt:'和导演聊摄影。',url:'https://example.org/podcast',reason:''}]};
+  else if(route==='/api/issues/morning')data=issue;
+  else if(route==='/api/issues/morning/shelf'&&options.method==='PUT'){
+    data={saved:true}; issue.saved=true; library.issues.unshift(issue);
+  }
+  else if(route==='/api/articles/bank')data={...issue.sources[0],id:'bank',feed_excerpt:true,notes:[],
+    paragraphs:[{id:'river',ordinal:0,original:'夜里的船',translation:'A boat in the night.'}]};
+  else if(route==='/api/visits/river'&&options.method==='PUT'){reads.push(item);data={};}
   else if(route==='/api/study/topics'||route==='/api/wiki')data=[];
   else if(route==='/api/issues'){issues.push(item);question=item.question;data={id:'new'};}
   else if(route==='/api/roam/search'){searches.push(item.query);data=[];}
@@ -70,13 +93,14 @@ async function wait(test){
   }
   throw Error('State: '+d.body.textContent.slice(0,260));
 }
+const button=label=>[...d.querySelectorAll('button')].find(el=>el.textContent===label);
+function typeText(selector,text){
+  const input=find(selector);
+  Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(input,text);
+  input.dispatchEvent(new w.Event('input',{bubbles:true}));
+}
 (async()=>{
   w.eval(bundle.replaceAll('import.meta.url','"https://echoes.test/assets/module.js"'));
-  function typeText(selector,text){
-    const input=find(selector);
-    Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype,'value').set.call(input,text);
-    input.dispatchEvent(new w.Event('input',{bubbles:true}));
-  }
   const submitFocus=()=>find('.focus-actions button[type=submit]');
   const skipFocus=()=>find('.focus-actions button[type=button]');
   async function openFocus(){
@@ -92,6 +116,18 @@ async function wait(test){
       assert.doesNotMatch(d.body.textContent,/云端测试|DeepSeek|检索节选编成|文化画像|初访问卷|阅读样文|我的藏刊|我的手记|我的摘录|影音收藏|账号与退出|邀请新读者/);
       assert.equal(find('.roam-page a'),null);
       assert.equal(find('.masthead a[aria-label=设置]').hash,'#/study/settings');
+      assert.match(find('.roam-pick').textContent,/夜航三帖/);
+      await wait(()=>wakeups.length===1);
+      assert.equal(intervals.includes(60000),false);
+      assert.equal(libraryReads,1);
+      wakeups[0]();
+      assert.equal(libraryReads,2);
+      Object.defineProperty(d,'hidden',{configurable:true,value:true});
+      d.dispatchEvent(new w.Event('visibilitychange'));
+      assert.equal(libraryReads,2);
+      delete d.hidden;
+      d.dispatchEvent(new w.Event('visibilitychange'));
+      assert.equal(libraryReads,3);
     }
     assert.equal(find('.roam-motto').textContent,'让每一次好奇都有回响');
     assert.equal(find('.roam-motto').control,find('#cloud-query'));
@@ -125,6 +161,11 @@ async function wait(test){
     await wait(()=>searches.length===3);
     assert.equal(searches[2],'四天工作制');
     assert.deepEqual(issues,[]);
+    if(find('.roam-invited')){
+      await checkBulletin(true);
+      assert.equal(searches.length,3);
+      console.log('OK: invited settings, subscription, reading, shelf and recommendation fallback.');
+    }
     console.log('OK: cloud search, optional focus, skip, direct search, 120-character limit, no issue requests.');
     return;
   }
@@ -214,7 +255,6 @@ async function wait(test){
   assert.match(find('.media-title').textContent,/Archive/);
   find('.media-actions button.solid').click();
   await wait(()=>find('.cue p'));
-  const button=label=>[...d.querySelectorAll('button')].find(el=>el.textContent===label);
   button('导出 SRT').click();
   assert.match(await exported.text(),/00:00:01,075 --> 00:00:03,004\nOne\n一/);
   button('文稿 TXT').click();
@@ -276,6 +316,11 @@ async function wait(test){
   w.location.hash='#/study/wiki';
   await wait(()=>find('.study-archive h1')?.textContent==='知识条目');
   assert.equal(find('.study-archive a').hash,'#/study');
+  await checkBulletin(false);
+  console.log('OK: reserved daily space, no daily request, prompts, links, focus, skip, media exports, archive, reunion, legacy routes.');
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());
+
+async function checkBulletin(invited){
   w.location.hash='#/study/settings';
   await wait(()=>find('.subscriptions summary'));
   find('.subscriptions summary').click();
@@ -346,9 +391,19 @@ async function wait(test){
     await wait(()=>d.querySelectorAll('.chosen-sources button[aria-label^="移除 "]').length===remaining.length);
     assert.deepEqual(subscriptions.feeds,remaining);
   }
+  const beforeReturn=libraryReads;
   w.location.hash='#/roam';
   await wait(()=>find('.bulletin-cover'));
+  if(invited)assert.equal(libraryReads,beforeReturn+1);
   assert.match(find('.daily-edition').textContent,/今日精选.*一场长镜头.*一条船/);
+  assert.equal(find('.roam-pick'),null);
+  if(invited){
+    assert.equal(find('.roam-index'),null);
+    typeText('#cloud-query','夜航');
+    await wait(()=>!find('.bulletin-cover'));
+    typeText('#cloud-query','');
+    await wait(()=>find('.bulletin-cover'));
+  }
   assert.equal(opens,0);
   const open=find('.bulletin-cover');
   open.click();open.click();
@@ -357,6 +412,22 @@ async function wait(test){
   assert.match(find('.magazine').textContent,/节目简介.*和导演聊摄影/);
   assert.doesNotMatch(find('.magazine').textContent,/AI 编选|双语字幕|检索预览/);
   assert.equal(opens,1);
+  assert.deepEqual(reads,[]);
+  assert.equal(issue.saved,undefined);
+  assert.equal(find('.program-card a').href,issue.sources[1].url);
+  assert.equal(find('.program-card a').target,'_blank');
+  button('保存到书架').click();
+  await wait(()=>find('.shelf-control [role=status]'));
+  assert.equal(issue.saved,true);
+  assert.deepEqual(reads,[]);
+  w.location.hash='#/issue/morning?from=shelf';
+  await wait(()=>find('.issue-contents a'));
+  assert.equal(find('.issue-contents a[target=_blank]').href,issue.sources[1].url);
+  find('.issue-contents a').click();
+  await wait(()=>find('.reader-issue'));
+  assert.match(find('.reader-lead').textContent,/订阅摘要/);
+  assert.equal(find('.page-turns'),null);
+  assert.deepEqual(reads,[{question:'每日选读',issue:'morning'}]);
   library.bulletin.feature.today=false;
   w.location.hash='#/roam';
   await wait(()=>find('.daily-edition')?.textContent.includes('往期荐读'));
@@ -374,9 +445,8 @@ async function wait(test){
   assert.deepEqual(subscriptions.feeds,['https://example.org/feed']);
   assert.deepEqual(subscriptions.topics,['长镜头','电影']);
   w.location.hash='#/roam';
-  await wait(()=>find('.daily-space'));
+  await wait(()=>find(invited?'.roam-pick':'.daily-space'));
   assert.equal(find('.bulletin-cover'),null);
   assert.equal(dailyRequests,0);
-  console.log('OK: reserved daily space, no daily request, prompts, links, focus, skip, media exports, archive, reunion, legacy routes.');
-})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());
+}
 

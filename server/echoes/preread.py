@@ -1,4 +1,4 @@
-"""Local pre-reading. Keep permissions, material and receipts outside the model."""
+"""Room-scoped pre-reading. Keep permissions, material and receipts outside the model."""
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -50,21 +50,21 @@ class Learning(Version):
 @router.get("")
 def settings(request: Request):
     with db.transaction() as c:
-        auth.require_local(c, request)
+        auth.require_reader(c, request)
         return memory.reading_preference(c)
 
 
 @router.put("")
 def save(request: Request, body: Preference):
     with db.transaction() as c:
-        auth.require_local(c, request)
+        auth.require_reader(c, request)
         return memory.replace_reading_preference(c, body.version, body.preference)
 
 
 @router.put("/learning")
 def learning(request: Request, body: Learning):
     with db.transaction() as c:
-        auth.require_local(c, request)
+        auth.require_reader(c, request)
         return memory.change_learning(c, body.version, body.action)
 
 
@@ -111,7 +111,7 @@ def _changed():
 def pick(request: Request, body: Pick):
     request_id = str(body.request_id)
     with db.transaction() as c:
-        auth.require_local(c, request)
+        auth.require_reader(c, request)
         focus, learned, learning = memory.reading_focus(c, body.version, body.focus)
         # Commit before any external call. An interrupted request must not silently spend again.
         if not c.execute("""INSERT INTO preread_requests(id) VALUES(%s)
@@ -129,7 +129,7 @@ def pick(request: Request, body: Pick):
                 for i, item in enumerate(shelf, 1)]
 
     def check(c):
-        auth.require_local(c, request)
+        auth.require_reader(c, request)
         memory.require_version(c, body.version)
         if shelf and _shelf(c) != shelf:
             raise _changed()
@@ -198,7 +198,7 @@ def _verified_selection(c, body: Source):
 @router.post("/feedback")
 def feedback(request: Request, body: Feedback):
     with db.transaction() as c:
-        auth.require_local(c, request)
+        auth.require_reader(c, request)
         memory.require_version(c, body.version, write=True)
         item, chosen, eligible = _verified_selection(c, body)
         if not eligible:
@@ -215,7 +215,7 @@ def feedback(request: Request, body: Feedback):
 @router.post("/source")
 def source(request: Request, body: Source):
     with db.transaction() as c:
-        auth.require_local(c, request)
+        auth.require_reader(c, request)
         memory.require_version(c, body.version)
         _, chosen, _ = _verified_selection(c, body)
         return {"paragraphs": db.rows(c, """SELECT id,ordinal,original FROM paragraphs

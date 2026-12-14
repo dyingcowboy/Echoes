@@ -1,4 +1,4 @@
-"""The local reader's daily issue. Only the worker contacts the subscribed publishers."""
+"""One daily issue per room. Only the worker contacts the subscribed publishers."""
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import json
@@ -54,7 +54,7 @@ def _settings(c):
 @router.get("/settings")
 def settings(request: Request):
     with db.transaction() as c:
-        auth.require_local(c, request)
+        auth.require_reader(c, request)
         return _settings(c)
 
 
@@ -74,7 +74,7 @@ def save(request: Request, body: Settings):
     if any(len(t) > 40 or "\x00" in t for t in topics):
         raise db.Problem("每个关键词限 40 字。", 422)
     with db.transaction() as c:
-        auth.require_local(c, request)
+        auth.require_reader(c, request)
         current = db.one(c, "SELECT * FROM subscriptions FOR UPDATE")
         if current["version"] != body.version:
             raise db.Problem("订阅已更新，请重新打开设置。", 409)
@@ -89,9 +89,9 @@ def save(request: Request, body: Settings):
             muted=%s,last_check=NULL WHERE id=1""", (body.enabled, feeds, topics, muted))
     # Receipt processing locks the task before checking the grant. Release the grant first.
     with db.transaction() as c:
-        c.execute("""UPDATE source_checks SET evidence=NULL WHERE room=0 AND source LIKE 'feed:%%'
-            AND version=%s AND evidence IS NOT NULL""", (str(body.version),))
-        auth.require_local(c, request)
+        auth.require_reader(c, request)
+        c.execute("""UPDATE source_checks SET evidence=NULL WHERE room=%s AND source LIKE 'feed:%%'
+            AND version=%s AND evidence IS NOT NULL""", (db.room.get(), str(body.version)))
         return _settings(c)
 
 
@@ -117,7 +117,7 @@ def front(c):
 @router.post("/{token}/open")
 def open_issue(request: Request, token: str):
     with db.transaction() as c:
-        auth.require_local(c, request)
+        auth.require_reader(c, request)
         db.one(c, "SELECT version FROM subscriptions FOR UPDATE")
         row = _current(c)
         if not row or row["token"] != token:
@@ -166,14 +166,18 @@ def _published(value):
 
 
 def _select(c, cfg, now, candidates):
+    if not candidates:
+        return []
     previous = db.rows(c, """SELECT item->>'url' AS url,item->>'title' AS title FROM bulletins
         CROSS JOIN LATERAL jsonb_array_elements(sources) item WHERE day >= %s""",
         (now.date() - timedelta(days=7),))
     links = {p["url"] for p in previous}
     titles = {editorial.title_key(p["title"]) for p in previous}
-    links.update(p["url"] for p in db.rows(c, """SELECT DISTINCT a.url FROM visits v
+    urls = [item["url"] for item in candidates]
+    links.update(p["url"] for p in db.rows(c, """SELECT a.url FROM visits v
         JOIN paragraphs p ON p.id=v.paragraph_id JOIN revisions r ON r.id=p.revision_id
-        JOIN articles a ON a.id=r.article_id UNION SELECT url FROM media_items"""))
+        JOIN articles a ON a.id=r.article_id WHERE a.url=ANY(%s)
+        UNION SELECT url FROM media_items WHERE url=ANY(%s)""", (urls, urls)))
     # Rank locally. Neither the filters nor any reading history travels with the feed request.
     marked = db.rows(c, """SELECT DISTINCT r.title FROM marks m JOIN paragraphs p ON m.paragraph_id=p.id
         JOIN revisions r ON p.revision_id=r.id WHERE r.coverage!='supplied' ORDER BY r.title LIMIT 50""")
@@ -236,44 +240,62 @@ def _select(c, cfg, now, candidates):
     return (picks + overflow)[:3]
 
 
-def tick(fetch, stopping=None):
-    """At most one cover per local day. Recreating a worker reuses durable receipts."""
+def tick(fetch=None, stopping=None) -> bool:
+    """Return true only when this call creates today's cover in the selected room."""
+    fetch = _read_feed if fetch is None else fetch
+    if not db.invited():
+        return _tick(0, db.transaction, fetch, stopping)
+
+    # Reuse one remote connection. Commit each handoff before leaving the database
+    # and reapply the server-selected room in each transaction, even behind a pool.
+    room = db.room.get()
+    with db.shared() as conn:
+        @contextmanager
+        def transaction():
+            with conn.transaction():
+                db.select_room(conn, room)
+                yield conn
+
+        return _tick(room, transaction, fetch, stopping)
+
+
+def _tick(room, transaction, fetch, stopping):
     now = clock().astimezone(SHANGHAI)
     day = now.date()
     if now.hour < 7:
-        return
+        return False
     slot = f"{day}/{(now.hour - 7) // 3}"
-    with db.transaction() as c:
+    with transaction() as c:
         cfg = db.one(c, "SELECT * FROM subscriptions")
         if not cfg["enabled"] or cfg["last_check"] == slot:
-            return
+            return False
         if c.execute("SELECT 1 FROM bulletins WHERE day=%s", (day,)).fetchone():
-            return
+            return False
         automatic = discovery.following(c, cfg)
         addresses = [*cfg["feeds"], *(entry["url"] for entry in automatic)]
         if not addresses:
-            return
-        c.execute("""UPDATE source_checks SET evidence=NULL WHERE room=0 AND source LIKE 'feed:%%'
-            AND day<%s AND evidence IS NOT NULL""", (day,))
+            return False
+        c.execute("""UPDATE source_checks SET evidence=NULL WHERE room=%s AND source LIKE 'feed:%%'
+            AND day<%s AND evidence IS NOT NULL""", (room, day))
 
     version = str(cfg["version"])
     feeds = {"feed:" + db.stable_id(slot, url): url for url in addresses}
 
-    def valid(c, room, date, source):
-        if room == 0 and date == clock().astimezone(SHANGHAI).date() and source in feeds:
+    def valid(c, target, date, source):
+        if target == room and date == clock().astimezone(SHANGHAI).date() and source in feeds:
             if c.execute("SELECT 1 FROM subscriptions WHERE enabled AND version=%s FOR SHARE",
                          (cfg["version"],)).fetchone():
                 return version
         return None
 
-    checks = source_checks.SourceChecks(room=0, transaction=db.transaction, version=valid, clock=clock, free=True)
+    checks = source_checks.SourceChecks(room=room, transaction=transaction, version=valid, clock=clock, free=True)
 
     def submit(action):
         try:
             address = feeds[action.source]
             if address not in cfg["feeds"]:
-                with db.transaction() as c:
-                    if not valid(c, 0, day, action.source) or discovery.following(c, cfg) != automatic:
+                with transaction() as c:
+                    if not valid(c, room, day, action.source) or discovery.following(c, cfg) != automatic:
                         raise db.Problem("跟踪来源已变化。", 409)
             items = list(_sources(fetch(address)))
         except (db.Problem, OSError):
@@ -283,45 +305,47 @@ def tick(fetch, stopping=None):
     candidates, tasks = [], []
     for source in feeds:
         if stopping and stopping.is_set():
-            return
+            return False
         try:
             task = checks.offer(day, source, version)
         except db.Problem as exc:
             if exc.status == 409:
-                return
+                return False
             raise
         for _ in range(2):  # dispatch, then consume the committed receipt
             claim = checks.claim(task)
             if not claim or not checks.advance(claim, submit):
                 break
         if checks.status(task) in ("queued", "ready", "waiting", "cancelled"):
-            return
+            return False
         tasks.append(task)
         evidence = checks.result(task)
         if evidence:
             candidates.extend(json.loads(evidence))
-    with db.transaction() as c:
+    with transaction() as c:
         if stopping and stopping.is_set():
-            return
+            return False
         if automatic and discovery.following(c, cfg) != automatic:
             c.execute("UPDATE source_checks SET evidence=NULL WHERE id=ANY(%s) AND state='done'", (tasks,))
-            return
+            return False
         if day != clock().astimezone(SHANGHAI).date() or not c.execute(
                 """UPDATE subscriptions SET last_check=%s WHERE enabled AND version=%s
                    AND last_check IS DISTINCT FROM %s RETURNING id""",
                 (slot, cfg["version"], slot)).fetchone():
-            return
+            return False
         c.execute("UPDATE source_checks SET evidence=NULL WHERE id=ANY(%s) AND state='done'", (tasks,))
         picks = _select(c, cfg, now, candidates)
         if picks:
-            c.execute("""INSERT INTO bulletins(day,version,token,sources)
+            inserted = c.execute("""INSERT INTO bulletins(day,version,token,sources)
                 VALUES(%s,%s,%s,%s::jsonb) ON CONFLICT(day) DO NOTHING""",
                 (day, cfg["version"], uuid4().hex, json.dumps(picks)))
+            return inserted.rowcount == 1
+        return False
 
 
 def _read_feed(url):
     # Only the operator can substitute a trusted, compatible local MCP application.
-    path = os.getenv("ECHOES_FEED_MCP")
+    path = None if db.invited() else os.getenv("ECHOES_FEED_MCP")
     if path and not os.path.isabs(path):
         raise db.Problem("订阅应用需要绝对路径。")
     return mcp_client.read_feed(url, command=(path,) if path else None)

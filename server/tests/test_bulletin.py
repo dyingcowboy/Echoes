@@ -1,4 +1,4 @@
-"""Exercise local delivery across committed transactions, without opening a browser or calling a site."""
+"""Exercise delivery across committed transactions, without opening a browser or calling a site."""
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
@@ -386,3 +386,68 @@ class Delivery(unittest.TestCase):
             c.execute("DELETE FROM reader_sessions")
         with self.assertRaises(db.Problem):
             bulletin.open_issue(self.request, key)
+
+
+@unittest.skipUnless(os.getenv("DATABASE_URL"), "requires disposable PostgreSQL")
+class InvitedDelivery(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.dict(os.environ, ECHOES_PHASE2="1", ECHOES_INVITED_PREVIEW="1"))
+        self.addCleanup(db.room.reset, db.room.set(None))
+        self.enterContext(patch.object(bulletin, "clock", return_value=datetime(
+            2026, 12, 15, 1, tzinfo=timezone.utc)))
+        # Exercise the real room selector with isolated, disposable guest schemas.
+        self.slots = (981, 982)
+        with db.shared() as c:
+            for slot in self.slots:
+                c.execute(f"CREATE SCHEMA bookroom_{slot}")
+                db.select_room(c, slot)
+                db.migrate(c)
+                bulletin.migrate(c)
+                c.execute("UPDATE subscriptions SET feeds=ARRAY[%s]", (FEED,))
+        self.addCleanup(self.drop_schemas)
+
+    def drop_schemas(self):
+        with db.shared() as c:
+            for slot in self.slots:
+                c.execute(f"DROP SCHEMA bookroom_{slot} CASCADE")
+
+    def test_same_source_is_independent_and_free_for_each_room(self):
+        def read(url):
+            self.assertEqual(url, FEED)
+            # A new connection should already see the dispatch before any remote I/O.
+            with db.transaction() as c:
+                row = db.one(c, "SELECT room, state, reservation FROM source_checks")
+                self.assertEqual(row, {"room": db.room.get(), "state": "waiting", "reservation": None})
+            return [story(str(db.room.get()))]
+
+        with patch.object(bulletin, "_read_feed", side_effect=read) as fetch:
+            with self.assertRaises(db.Problem):
+                bulletin.tick()
+            for slot in self.slots:
+                db.room.set(slot)
+                self.assertTrue(bulletin.tick())
+                self.assertFalse(bulletin.tick())
+            self.assertEqual(fetch.call_count, 2)
+        for slot in self.slots:
+            db.room.set(slot)
+            with db.transaction() as c:
+                self.assertEqual(bulletin.front(c)["feature"]["title"], str(slot))
+                self.assertFalse(c.execute("SELECT 1 FROM requests").fetchone())
+                self.assertIsNone(db.one(c, "SELECT evidence FROM source_checks")["evidence"])
+
+    def test_paused_room_rejects_late_receipts_without_stopping_neighbour(self):
+        first, second = self.slots
+        db.room.set(first)
+
+        def withdraw(url):
+            with db.transaction() as c:
+                c.execute("UPDATE subscriptions SET enabled=false, version=version+1")
+            return [story()]
+
+        self.assertFalse(bulletin.tick(withdraw))
+        with db.transaction() as c:
+            self.assertEqual(db.one(c, "SELECT state,evidence FROM source_checks"),
+                             {"state": "cancelled", "evidence": None})
+            self.assertFalse(c.execute("SELECT 1 FROM bulletins").fetchone())
+        db.room.set(second)
+        self.assertTrue(bulletin.tick(lambda url: [story()]))

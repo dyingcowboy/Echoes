@@ -43,6 +43,23 @@ async function api(page,method,path,data,status=200) {
     assert.equal((await api(page,'POST','roam/search',{query:'雨天',edition:true})).id,first.id);
     assert.equal((await library()).issues[0].saved,false);
     await api(page,'PUT','issues/'+first.id+'/shelf');
+    await page.goto(origin+'/#/talk');
+    await page.getByRole('button',{name:'今晚读哪一段？'}).tap();
+    await page.getByRole('button',{name:'挑一段',exact:true}).tap();
+    await page.getByRole('button',{name:'看原段'}).tap();
+    await page.locator('.preread-line mark').waitFor();
+    assert.match(await page.locator('.preread-line mark').textContent(),/^Last line /);
+    const feedback=page.waitForResponse(r=>r.url().endsWith('/api/pre-read/feedback'));
+    await page.getByRole('button',{name:'喜欢单段',exact:true}).tap();
+    const firstVote=await feedback;
+    assert.equal(firstVote.status(),200);
+    assert.equal((await firstVote.json()).learned,'');
+    const {helpful,...receipt}=firstVote.request().postDataJSON();
+    assert(helpful);
+    await api(host,'POST','pre-read/source',receipt,409);
+    await api(host,'POST','pre-read/feedback',{...receipt,helpful},409);
+    assert.equal((await api(host,'GET','pre-read')).has_examples,false);
+    await page.getByRole('button',{name:'回到对谈'}).tap();
     assert.deepEqual((await library()).visits,before.visits);
     await page.goto(origin+'/#/roam');
     const fits=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
@@ -109,8 +126,21 @@ async function api(page,method,path,data,status=200) {
     await api(host,'GET','thoughts/'+note+'/trail',undefined,404);
     const reply=await api(page,'POST','dialogue/stream',{question:'从手记接着聊',thought_id:note});
     assert(JSON.parse(reply.trim().split('\n').at(-1)).turn.id);
+    const pick={version:0,request_id:randomUUID()};
+    const second=await api(page,'POST','pre-read',pick);
+    assert.equal(second.status,'ready');
+    assert.notEqual(second.revision,receipt.revision);
+    const learned=await api(page,'POST','pre-read/feedback',{...pick,revision:second.revision,
+      paragraph_ids:second.paragraphs.map(p=>p.id),helpful:true});
+    assert.equal(learned.learned,'单段');
+    assert.equal((await api(host,'GET','pre-read')).learned,'');
     await api(page,'DELETE','session');
+    await api(page,'GET','pre-read',undefined,401);
     await api(page,'POST','session',login);
+    assert.deepEqual(await api(page,'GET','pre-read'),learned);
+    const forgotten=await api(page,'PUT','pre-read/learning',{version:learned.version,action:'forget'});
+    assert.equal(forgotten.has_examples,false);
+    assert.equal(forgotten.learned,'');
     await page.goto(origin+'/#/study/reunion?issue='+id);
     await page.reload();
     const current=page.locator('.saved-issues .folio-current');
@@ -193,6 +223,6 @@ async function api(page,method,path,data,status=200) {
     assert.deepEqual(empty.sources,[]);
     await api(page,'POST','issues/'+missing.id+'/resume');
     assert.equal((await completed(missing.id)).state,'empty');
-    console.log('Invited edition, shelf, page turn, re-login, trail, archive, recommendations, removal and isolation passed.');
+    console.log('Invited edition, shelf, pre-read, learning, page turn, re-login, trail, archive, recommendations, removal and isolation passed.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

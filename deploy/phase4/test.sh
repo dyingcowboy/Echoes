@@ -24,6 +24,7 @@ bash deploy/phase4/build.sh "$pkg"
 "$python_bin" -IB server/tests/preview_package.py "$pkg" --phase4
 NODE_PATH="$PWD/web/node_modules" node server/tests/intro-transfer.cjs "$pkg/public"
 NODE_PATH="$PWD/web/node_modules" node server/tests/mobile-magazine.cjs "$pkg/public" --cloud
+NODE_PATH="$PWD/web/node_modules" node server/tests/preread.cjs "$pkg/public" --cloud
 pg=$(docker run -d --rm -e POSTGRES_DB=echoes_phase2 -e POSTGRES_HOST_AUTH_METHOD=trust \
     -p 127.0.0.1::5432 postgres:17-alpine)
 for i in {1..40}; do
@@ -78,3 +79,4 @@ done
 kill -0 "$pid"
 NODE_PATH="$PWD/web/node_modules" node server/tests/invited-preview.cjs "$tmp/reader"
 NODE_PATH="$PWD/web/node_modules" node server/tests/invited-editions.cjs "$tmp/reader"
+"$python_bin" server/tests/invited_bulletins.py "$addr"

@@ -232,7 +232,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
         }}/>
       <PartnerPicker/>
       <div className="partner-controls">
-        {!isPreview && !cloudTest && <PreRead/>}
+        {!isPreview && (!cloudTest || (invitedPreview && 'bulletin' in library)) && <PreRead/>}
         <details ref={options} className="partner-options" onBlur={e=>{
           if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false;
         }} onKeyDown={e=>{

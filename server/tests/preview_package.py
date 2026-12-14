@@ -130,6 +130,12 @@ async def check(root, phase4):
             assert await status(host, "/api/" + path, "POST") == (401 if phase4 else 403)
         assert await status(host, "/api/register", "POST") == (422 if phase4 else 403)
         assert await status(host, "/api/profile/skip", "POST") == 403
+        for method, suffix in (("GET", "pre-read"), ("PUT", "pre-read"), ("PUT", "pre-read/learning"),
+                               ("POST", "pre-read"), ("POST", "pre-read/source"), ("POST", "pre-read/feedback"),
+                               ("GET", "bulletin/settings"), ("PUT", "bulletin/settings"),
+                               ("POST", "bulletin/" + "b"*32 + "/open")):
+            assert await status(host, "/api/" + suffix, method) == (401 if phase4 else 403)
+        assert await status(host, "/api/bulletin/tick", "POST") == 403
         for method in ("GET", "POST"):
             assert await status(host, "/api/thoughts/00000000-0000-4000-8000-000000000000/trail", method) == (401 if phase4 else 403)
         for method, suffix in (("GET", ""), ("PUT", "/shelf"), ("DELETE", "/shelf")):

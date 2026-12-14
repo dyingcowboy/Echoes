@@ -12,6 +12,7 @@ INVITED_LIMIT = 20_000_000
 TOKENS = 50_000
 OUTPUT = 512
 INPUT = 8192
+PREREAD_INPUT = 48 * 1024
 EDITOR_INPUT = 96 * 1024
 PER_MINUTE = 6
 PER_DAY = 40
@@ -96,7 +97,9 @@ class PreviewAI(Provider):
         upper = len(json.dumps(messages, ensure_ascii=False).encode()) + 512
         if kind == "editorial" and upper > EDITOR_INPUT:
             raise db.Problem("候选材料过长，无法完成本次编选。", 413)
-        if kind != "editorial" and upper > INPUT:
+        if kind == "preread" and upper > PREREAD_INPUT:
+            raise db.Problem("候选原段过长，无法完成本次预读。", 413)
+        if kind not in ("editorial", "preread") and upper > INPUT:
             raise db.Problem("对谈上下文过长，请精简问题或新开一轮。", 413)
         payload = {"model": "deepseek-flash", "thinking": {"type": "disabled"}, "messages": messages,
                    "stream": True, "stream_options": {"include_usage": True}, "max_tokens": max_tokens}
@@ -122,9 +125,13 @@ class PreviewAI(Provider):
             # Unknown usage (including disconnects) retains the full reservation.
             settle(key, amount, status, usage)
 
-    def generate(self, instruction, user_text, deep=False, max_tokens=OUTPUT, json_output=False):
+    def generate(self, instruction, user_text, deep=False, max_tokens=OUTPUT, json_output=False, *, preread=False):
         kind = "onboarding" if json_output else "translation"
-        if db.invited() and current_issue.get() is not None:
+        if preread:
+            if not db.invited():
+                raise db.Problem("测试书房未启用预读。", 403)
+            kind = "preread"
+        elif db.invited() and current_issue.get() is not None:
             kind = "editorial"
         elif not db.invited() or kind == "onboarding":
             max_tokens = OUTPUT

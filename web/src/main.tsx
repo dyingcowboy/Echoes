@@ -36,7 +36,10 @@ function App() {
     void action().catch(reason => setError(reason instanceof Error ? reason.message : '请求失败，请重试。'));
   };
   useEffect(() => {
-    const navigate = () => { captureFolio(); setHash(location.hash); setError(''); };
+    const navigate = () => {
+      captureFolio(); setHash(location.hash); setError('');
+      if (invitedPreview && hasSession.current && /^#\/roam(?:\?|$)/.test(location.hash)) run(refresh);
+    };
     window.addEventListener('hashchange', navigate);
     if (invitedPreview && 'BroadcastChannel' in window) {
       tab.current = new BroadcastChannel('echoes-session');
@@ -80,14 +83,14 @@ function App() {
     if (!library) return error ? <button onClick={() => run(refresh)}>重新连接</button> : <p>正在打开回响…</p>;
     if (invitedPreview && survey) return <Portrait firstVisit={firstVisit} {...props} />;
     if (cloudTest && page === 'roam') {
-      if (invitedPreview) return <section className="roam-page roam-invited"><CloudSearch issues={library.issues} {...props}/></section>;
+      if (invitedPreview) return <section className="roam-page roam-invited"><CloudSearch library={library} {...props}/></section>;
       const sample = library.visits.find(v=>v.url==='https://example.org/echoes/phase2') || library.visits[0];
       return <section className="roam-page">
         <h1>{sample && sample.title || '测试书房'}</h1>
         {cloudAI && <p><a href="#/talk">与尤利西斯对谈 →</a></p>}
         {sample && <a className="open-pick" href={'#/read/' + sample.revision}>阅读样文，摘录或写手记 →</a>}
         <p><a href="#/study/thoughts">我的手记</a>　<a href="#/study/marks">我的摘录</a>　<a href="#/study/media">影音收藏</a></p>
-        {cloudAI && <CloudSearch {...props}/>}
+        {cloudAI && <CloudSearch library={library} {...props}/>}
       </section>;
     }
     if (cloudTest && !['study','read','media'].includes(page) && !(cloudAI && page==='talk') && !(invitedPreview && page==='issue')) {

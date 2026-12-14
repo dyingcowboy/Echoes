@@ -4,7 +4,7 @@ import {api,go,type Library,type Medium,type Run} from './data';
 import {PressArt,pressSources} from './pressArt';
 import {Glyph} from './print';
 import {youtubeId} from './links';
-import {isPreview} from './preview';
+import {invitedPreview,isPreview} from './preview';
 
 type Format='text'|Medium;
 type Pick={medium:Format;url:string;title:string;reason:string;publisher:string;byline?:string};
@@ -48,17 +48,40 @@ export function ProgramArt({url,image,caption,medium}:{url:string;image?:string;
 }
 
 export function Daily({library,refresh,run}:{library:Library;refresh:()=>Promise<void>;run:Run}){
+  if(isPreview)return <PreviewEdition library={library}/>;
+  return <div className="roam-spread">
+    <DailyEdition bulletin={library.bulletin} run={run} refresh={refresh}/>
+    <aside className="roam-index"><ReadingLinks library={library}/></aside>
+  </div>;
+}
+
+export function DailyEdition({bulletin,refresh,run,children}:{
+  bulletin:Library['bulletin'];refresh:()=>Promise<void>;run:Run;children?:React.ReactNode;
+}){
   const busy=useRef(false);
-  const enabled=!!library.bulletin;
+  const enabled=!!bulletin;
   useEffect(()=>{
     if(!enabled)return;
     function reload(){if(!document.hidden)run(refresh);}
+    if(invitedPreview){
+      // Let the database sleep between visits. Check once after the morning edition in Shanghai.
+      let timer:number;
+      const schedule=()=>{
+        const now=Date.now(),next=new Date(now);
+        next.setUTCHours(23,45,0,0);
+        if(next.getTime()<=now)next.setUTCDate(next.getUTCDate()+1);
+        timer=window.setTimeout(()=>{reload();schedule();},next.getTime()-now);
+      };
+      schedule();
+      document.addEventListener('visibilitychange',reload);
+      return ()=>{window.clearTimeout(timer);document.removeEventListener('visibilitychange',reload);};
+    }
     const timer=window.setInterval(reload,60000);
     window.addEventListener('focus',reload);
     return ()=>{window.clearInterval(timer);window.removeEventListener('focus',reload);};
   },[enabled]);
-  if(isPreview)return <PreviewEdition library={library}/>;
-  const feature=library.bulletin?.feature;
+  const feature=bulletin?.feature;
+  if(!feature && children)return <>{children}</>;
   function open(key:string){
     if(busy.current)return;
     busy.current=true;
@@ -71,21 +94,18 @@ export function Daily({library,refresh,run}:{library:Library;refresh:()=>Promise
       }finally{busy.current=false;}
     });
   }
-  return <div className="roam-spread">
-    <section className={feature?'daily-edition':'daily-edition daily-space'} aria-labelledby="daily-title">
-      <div className="edition-rule">
-        <h2 id="daily-title">{feature&&!feature.today?'往期荐读':'今日精选'}</h2>
-        {feature&&<time dateTime={feature.day}>{feature.day.replaceAll('-',' · ')}</time>}
-      </div>
-      {feature&&<button className="bulletin-cover" onClick={()=>open(feature.key)}>
-        <img src="/reading-vignette.jpg" alt=""/>
-        <strong>{feature.title}</strong>
-        {feature.intro&&<span>{feature.intro}</span>}
-        <span className="bulletin-credit">{feature.publisher}<b>翻开本期 · {feature.count} 则 →</b></span>
-      </button>}
-    </section>
-    <aside className="roam-index"><ReadingLinks library={library}/></aside>
-  </div>;
+  return <section className={feature?'daily-edition':'daily-edition daily-space'} aria-labelledby="daily-title">
+    <div className="edition-rule">
+      <h2 id="daily-title">{feature&&!feature.today?'往期荐读':'今日精选'}</h2>
+      {feature&&<time dateTime={feature.day}>{feature.day.replaceAll('-',' · ')}</time>}
+    </div>
+    {feature&&<button className="bulletin-cover" onClick={()=>open(feature.key)}>
+      <img src="/reading-vignette.jpg" alt=""/>
+      <strong>{feature.title}</strong>
+      {feature.intro&&<span>{feature.intro}</span>}
+      <span className="bulletin-credit">{feature.publisher}<b>翻开本期 · {feature.count} 则 →</b></span>
+    </button>}
+  </section>;
 }
 
 function PreviewEdition({library}:{library:Library}){

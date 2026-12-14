@@ -75,7 +75,9 @@ class SourceChecks:
                 if not self._valid(c, row):
                     self._stop(c, row)
                     continue
-                reservation = row["reservation"] or db.reserve(c, "source_check", self.reservation, 20_000_000)
+                reservation = row["reservation"]
+                if self.reservation and not reservation:
+                    reservation = db.reserve(c, "source_check", self.reservation, 20_000_000)
                 c.execute("""UPDATE source_checks SET run=run+1,lease_until=%s,reservation=%s
                              WHERE id=%s""", (now + LEASE, reservation, row["id"]))
                 return Claim(row["id"], row["run"] + 1)
@@ -104,7 +106,8 @@ class SourceChecks:
                 return False
             if row["state"] == "cancelled" or not self._valid(c, row):
                 # Only this dispatcher knows it hasn't called submit yet.
-                db.settle(c, row["reservation"], 0, "cancelled")
+                if row["reservation"]:
+                    db.settle(c, row["reservation"], 0, "cancelled")
                 c.execute("""UPDATE source_checks SET state='cancelled',action_key=NULL,dispatched_at=NULL
                              WHERE id=%s""", (claim.task,))
                 return False
@@ -134,11 +137,13 @@ class SourceChecks:
                                AND received_at IS NULL FOR UPDATE""", (self.room, key)).fetchone()
             if not row:
                 return False
-            if type(amount) is not int or not 0 <= amount <= self.reservation:
+            ceiling = self.reservation if row["reservation"] else 0
+            if type(amount) is not int or not 0 <= amount <= ceiling:
                 raise db.Problem("来源回执无效。", 409)
             if evidence is not None and (not isinstance(evidence, str) or not evidence.strip()):
                 raise db.Problem("来源凭据无效。", 409)
-            db.settle(c, row["reservation"], amount, "accounted")
+            if row["reservation"]:
+                db.settle(c, row["reservation"], amount, "accounted")
             state = "ready" if evidence else "unavailable"
             if row["state"] == "cancelled" or not self._valid(c, row):
                 state, evidence = "cancelled", None

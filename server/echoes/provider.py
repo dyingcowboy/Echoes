@@ -159,10 +159,10 @@ class Provider:
         yield from self._responses("chat/completions", payload, upper_input*rates[0]+max_tokens*rates[1],
                                    "flash", rates)
 
-    def generate(self,instruction,user_text,deep=False,max_tokens=1100,json_output=False,*,retry_empty=True):
+    def generate(self,instruction,user_text,deep=False,max_tokens=1100,json_output=False,*,preread=False):
         model, rates = self._model(deep)
         messages=[{"role":"system","content":instruction},{"role":"user","content":user_text}]
-        for output in ((max_tokens,max_tokens*2) if retry_empty else (max_tokens,)):
+        for output in ((max_tokens,) if preread else (max_tokens,max_tokens*2)):
             payload={"model":model,"thinking":{"type":"disabled"},
                      "messages":messages,"max_tokens":output}
             if json_output:
@@ -175,4 +175,4 @@ class Provider:
                 answer=(choices[0].get("message") or {}).get("content")
                 if isinstance(answer,str) and answer.strip() and choices[0].get("finish_reason")!="length":
                     return answer.strip()
-        raise db.Problem("模型连续两次没有返回可读内容。" if retry_empty else "模型未返回完整的选段。",502)
+        raise db.Problem("模型未返回完整的选段。" if preread else "模型连续两次没有返回可读内容。",502)
