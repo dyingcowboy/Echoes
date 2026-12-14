@@ -44,7 +44,7 @@ module.exports = async function checkCards(template) {
       };
       Object.defineProperty(navigator,'canShare',{value:()=>false,configurable:true});
     });
-    await page.locator('[data-visit=flip]').click();
+    await page.screenshot();
     await page.locator('[data-visit=share]').click();
     await page.locator('.static-print').waitFor();
     assert.equal(await page.getByText('分享图片').count(),0);
@@ -57,6 +57,7 @@ module.exports = async function checkCards(template) {
     assert.match(ink,/你记得那句台词，也记得身旁的人听到它时，忽然安静了。/);
     assert.doesNotMatch(ink,/私信|私人/);
     await page.locator('[data-visit=returnCard]').click();
+    await page.locator('[data-visit=flip]').click();
     await page.evaluate(() => {
       Object.defineProperty(navigator,'canShare',{value:({files})=>files[0].type==='image/png'});
       Object.defineProperty(navigator,'share',{value:async payload=>{

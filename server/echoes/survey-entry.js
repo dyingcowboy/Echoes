@@ -288,8 +288,10 @@ async function printCard(key) {
   const split = comma && verse.length-comma<=16 ? comma : Math.ceil(verse.length/2);
   ctx.fillText(verse.slice(0,split),450,1030,760);
   ctx.fillText(verse.slice(split),450,1104,760);
-  const png = await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
-  if (!png) throw new Error('图片生成失败');
+  // This fixed-size print must finish even when the browser defers idle canvas encoding.
+  const base64 = canvas.toDataURL('image/png').split(',')[1];
+  if (!base64) throw new Error('图片生成失败');
+  const png = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
   return new File([png],'Echoes.png',{type:'image/png'});
 }
 
