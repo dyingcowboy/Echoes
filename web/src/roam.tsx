@@ -5,7 +5,8 @@ import {PressArt} from './pressArt';
 import {Daily,ProgramArt} from './daily';
 import {detectMedia,mediaLink} from './links';
 import { Glyph } from './print';
-import {cloudTest, isPreview} from './preview';
+import {cloudTest, invitedPreview, isPreview} from './preview';
+import {bindingStyle,periodical} from './folio';
 import {IssueOpening, OpenIssue, openingUrl, SaveIssue, sourceUrl} from './issueShelf';
 import './roam.css';
 import {focusedQuery, TopicFocus} from './topicFocus';
@@ -103,6 +104,20 @@ export function Roam({library, run, refresh}: {library: Library; run: Run; refre
   </div>;
 }
 
+function IssueFront({issue}:{issue:Issue}) {
+  const book=periodical(issue);
+  const title=invitedPreview && book.title.endsWith('…') ? issue.question : book.title;
+  return <header className="issue-front" style={bindingStyle(book)}>
+    <div>
+      <p className="eyeline">回响文化杂志　／　№ {book.number}</p>
+      <h1 className={title.length>18?'long-question':undefined}>{title}</h1>
+      <i lang="en">A Cultural Review</i>
+    </div>
+    <figure><span className="folio-print" role="img" aria-label="本期主题版画"/><figcaption>AI 版画</figcaption></figure>
+    {title!==issue.question && <p className="issue-question">{issue.question}</p>}
+  </header>;
+}
+
 function SourceCard({source: s, issue, run, from}: {source: Link; issue: Issue; run: Run; from: string}) {
   const [importing, setImporting] = useState(false);
   if(!s.paragraph_id && ['视频','音频'].includes(s.kind)){
@@ -118,9 +133,9 @@ function SourceCard({source: s, issue, run, from}: {source: Link; issue: Issue; 
   }
   const href = sourceUrl(issue,s,from);
   return <article className="source-card">
-    <small>{s.kind||"文章"}　／　<Byline item={s}/>{s.source_date&&"　·　"+s.source_date}</small>
+    <small>{s.kind!=='检索节选' && (s.kind||'文章')+'　／　'}<Byline item={s}/>{s.source_date&&"　·　"+s.source_date}</small>
     <h2>{href?<a href={href}>{s.title}</a>:s.title}</h2><PressArt url={s.url} imageUrl={s.image_url} caption={s.image_caption} readHref={href}/>
-    {href ? <a className="source-quote" href={href}><small>{s.kind==='检索节选'?'检索节选 · 打开选读':'原刊短摘 · 打开原段'} ↗</small><blockquote>{s.quote || s.excerpt}</blockquote></a> :
+    {href ? <a className="source-quote" href={href}>{s.kind!=='检索节选' && <small>原刊短摘 · 打开原段 ↗</small>}<blockquote>{s.quote || s.excerpt}</blockquote></a> :
       <div className="source-preview"><small>{s.excerpt ? '搜索预览 · 原刊正文暂不可得' : '仅原刊链接'}</small>{s.excerpt && <p>{s.excerpt}</p>}</div>}
     {s.reason && <p className="editor-note"><b>入选理由</b>　{s.reason}</p>}
     <div className="source-actions">{href && <a href={href}>打开选读 →</a>}
@@ -168,18 +183,16 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
   const subset = issue?.sources.filter(s => scope === '全部' || (scope==='文章'?!['视频','音频'].includes(s.kind):scope==='视频'||scope==='音频'?s.kind===scope:scope === '已读' ? s.visited : !s.visited)) || [];
   return <div className="magazine"><a href={back}>← {from==='shelf'?'我的书架':from==='study'?'往期专题':'漫游'}</a>
     {error && <p role="alert">{error} <button onClick={() => setReload(n => n + 1)}>重试连接</button></p>}
-    {issue && <>{!onShelf && <p className="eyeline">回响文化杂志{issue.number && '　／　№ '+String(issue.number).padStart(2,'0')}</p>}
-      {onShelf ? <IssueOpening issue={issue} from={from} refresh={refresh}/> : <>
-        <h1>{issue.title || issue.question}</h1>
-        {issue.title && issue.title!==issue.question && <p className="issue-question">{issue.question}</p>}
-        {issue.introduction && <p className="intro"><small>编者导语</small>{issue.introduction}</p>}
-      </>}
+    {issue && <>
+      {onShelf ? <IssueOpening issue={issue} from={from} refresh={refresh}/> :
+        canOpen ? <IssueFront issue={issue}/> : <h1>{issue.title || issue.question}</h1>}
+      {!onShelf && issue.introduction && !invitedPreview && <p className="intro"><small>编者导语</small>{issue.introduction}</p>}
       {issue.origin && <p>沿段追问　<a href={'#/read/' + issue.origin_revision + '/' + issue.origin +
         (issue.previous_question ? '?q=' + encodeURIComponent(issue.previous_question) : '')}>回到起点原段</a>
         {issue.previous_question && '　原问题 · ' + issue.previous_question}</p>}
       <div className="issue-progress"><span role="status">{issue.state === 'running'
         ? issue.total_sources ? '正在核对原刊' : issue.search_query ? '正在查找与编排材料' : '正在整理检索词'
-        : stateLabel}　·　{readableCount} 篇可读{programCount>0&&` · ${programCount} 则音视频`}</span>
+        : invitedPreview && readableCount ? '检索节选' : stateLabel}　·　{readableCount} 篇可读{programCount>0&&` · ${programCount} 则音视频`}</span>
         {canOpen && !onShelf && <SaveIssue issue={issue} refresh={refresh}/>}
         {issue.state !== 'ready' && <button className="quiet" disabled={pending} onClick={() => {
           setPending(true);

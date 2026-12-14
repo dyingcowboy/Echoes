@@ -36,9 +36,14 @@ async function api(page,method,path,data,status=200) {
     const fits=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.locator('.roam-slogan').waitFor();
     await fits();
-    await page.locator('#cloud-query').fill('站台');
+    const question='火车经过站台时，诗人想起的都是哪些地方？';
+    await page.locator('#cloud-query').fill(question);
     await page.locator('#topic-form button').click();
     await page.locator('.magazine .source-card').first().waitFor();
+    await fits();
+    assert.equal(await page.locator('.issue-front h1').textContent(),question);
+    assert.equal(await page.locator('.issue-front .issue-question').count(),0);
+    const print=await page.locator('.issue-front .folio-print').evaluate(el=>getComputedStyle(el).backgroundPosition);
     assert.equal(await page.locator('.issue-opening,.folio-volume').count(),0);
     const id=new URL(page.url()).hash.split('/').at(-1);
     const issue='issues/'+id;
@@ -56,6 +61,7 @@ async function api(page,method,path,data,status=200) {
     await page.locator('.reader-back').click();
     await page.locator('.masthead nav a[href="#/study"]').tap();
     await page.getByLabel('打开书架',{exact:true}).tap();
+    assert.equal(await page.locator('.folio-current .folio-print').evaluate(el=>getComputedStyle(el).backgroundPosition),print);
     await page.locator('.folio-current[data-binding="'+id+'"] a').tap();
     await page.locator('.folio-spread').waitFor();
     assert(page.url().includes(book.sources[0].paragraph_id));

@@ -56,6 +56,7 @@ async function until(test) {
   open('#/issue/film');
   await until(()=>find('.source-card h2 a'));
   assert.match(find('.magazine .eyeline').textContent,/№ 04/);
+  const printStyle=find('.issue-front').style;
   assert.equal(find('.issue-cover,.folio-volume,.issue-binding'),null);
   find('.source-card h2 a').click();
   await until(()=>find('#line-first') && issue.resume_paragraph==='first');
@@ -80,6 +81,10 @@ async function until(test) {
   await until(()=>find('.issue-rack'));
   const cover=find('.issue-cover').outerHTML;
   assert.match(cover,/№ 04/);
+  for(const key of ['--cloth','--foil','--px','--py']){
+    assert.ok(printStyle.getPropertyValue(key));
+    assert.equal(find('.folio-current').style.getPropertyValue(key),printStyle.getPropertyValue(key));
+  }
   assert.match(find('.shelf-book').textContent,/第 2 段/);
   find('.issue-rack a').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
   await until(()=>find('.rack-index strong').textContent===other.title);

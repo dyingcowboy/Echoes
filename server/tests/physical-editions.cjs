@@ -99,7 +99,12 @@ async function swipe(page,x,y,delta) {
       await el('.reader-type').click();
       await el('.reader-jump select').selectOption('a32');
       await el('#line-a32[aria-current]').waitFor();
-      assert(await el('#line-a32').evaluate(n=>n.getBoundingClientRect().top<innerHeight));
+      // Selecting a paragraph marks it before the next animation frame scrolls it into view.
+      await p.waitForFunction(()=>{
+        const line=document.querySelector('#line-a32[aria-current]')?.getBoundingClientRect();
+        return line && line.top>=document.querySelector('.reader-toolbar').getBoundingClientRect().bottom &&
+          line.top<document.querySelector('.reader-actions').getBoundingClientRect().top;
+      });
       await el('.reader-actions button:has-text("写想法")').click();
       await el('#source-note').fill('保留草稿');
       await p.keyboard.press('ArrowRight');

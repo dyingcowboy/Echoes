@@ -269,6 +269,7 @@ body:has(.folio-closing) .folio-current {opacity:0}
   background:linear-gradient(90deg,#0e0a0877,#fff1 5%,transparent 8% 93%,#12090466 94% 97%,transparent 98%),var(--grain),var(--cloth);
   background-blend-mode:normal,overlay,normal;color:var(--foil);border-radius:1px 5px 5px 1px;border:1px solid #fffffa38}
 .shelf-journal .folio-print {width:56px;border-radius:50% 50% 0 0;outline:1px solid;outline-offset:2px;margin-bottom:4px}
+.shelf-journal strong {text-wrap:balance}
 .shelf-items .shelf-quote {width:174px;height:118px;background:repeating-linear-gradient(#fff7e4 0 19px,#e8dcc6 19px 20px);
   color:#38281a;align-items:start;justify-content:space-between;padding:16px 12px 10px;
   box-shadow:2px -2px #cdb591,4px -4px #f3e5cd,7px -6px #c5ac85,3px 3px 9px #1409058c}
@@ -276,6 +277,8 @@ body:has(.folio-closing) .folio-current {opacity:0}
 .shelf-quote small {width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .shelf-items .shelf-album {width:128px;height:128px;margin-right:28px;justify-content:space-evenly;isolation:isolate;text-align:center;
   background:linear-gradient(90deg,#15181299 0 5%,#fff3 6%,transparent 9%),var(--grain),#873e28;background-blend-mode:normal,overlay,normal}
+.shelf-items .shelf-album:nth-child(3n+2) {background-color:#254254}
+.shelf-items .shelf-album:nth-child(3n) {background-color:#405340}
 .shelf-album::after {position:absolute;content:"";top:6px;left:100%;height:116px;width:32px;border-radius:0 58px 58px 0 / 0 100% 100% 0;
   background:repeating-radial-gradient(circle at -26px 50%,#131110 0 2px,#34302f 3px)}
 .shelf-items a:hover {transform:rotateY(0);color:var(--foil,#60381d);filter:brightness(1.1)}

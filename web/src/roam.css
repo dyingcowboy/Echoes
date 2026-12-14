@@ -117,6 +117,31 @@ a.byline:hover {text-decoration:underline}
 .source-quote blockquote { border:0; padding:0; margin:.4rem 0; line-height:1.65 }
 .source-actions a { color:var(--accent); font-weight:600 }
 .editor-note b { color:var(--accent); font-size:.84em }
+.magazine:has(.issue-front) {counter-reset:article}
+.magazine:has(.issue-front)>a:first-child {display:inline-flex;align-items:center;min-height:44px;text-decoration:none;font:15px var(--serif)}
+main.page:has(.issue-front) {margin-top:0}
+.issue-front {display:grid;grid-template-columns:minmax(0,1fr) 37%;align-items:center;background:var(--cloth);color:var(--foil)}
+.issue-front>div {padding:clamp(14px,3vw,34px);align-self:stretch;display:flex;flex-direction:column;justify-content:space-between;gap:12px}
+.issue-front .eyeline {font:500 clamp(12px,1.6vw,16px) var(--serif);color:inherit;margin:0;letter-spacing:.035em}
+.issue-front h1 {font:600 clamp(22px,5.9vw,48px)/1.23 var(--serif);text-wrap:balance;margin:0;letter-spacing:.03em}
+.issue-front .long-question {font-size:clamp(18px,3.5vw,32px);line-height:1.45}
+.issue-front i {font:italic clamp(13px,2vw,21px) var(--latin)}
+.issue-front figure {position:relative;margin:0}
+.issue-front figcaption {position:absolute;bottom:0;right:0;padding:2px 5px;font-size:10px;color:#fff7df;background:#211a11ae}
+.issue-front .issue-question {margin:0;grid-column:1/-1;border-top:1px solid #ffffff38;color:inherit;padding:12px 5%;font-family:var(--serif)}
+.issue-front~.issue-progress {margin:10px 0;gap:6px;font:14px var(--serif)}
+.issue-front~.issue-progress .shelf-control button {min-height:44px;font:15px var(--serif)}
+.issue-front~.source-filter {gap:20px;border-bottom:1px solid var(--line)}
+.issue-front~.source-filter button {font:15px var(--serif)}
+.issue-front~.source-card {counter-increment:article;border-color:var(--line);position:relative;padding:22px 0 0 clamp(32px,6vw,72px);margin:0 0 28px}
+.issue-front~.source-filter+.source-card {border:0}
+.issue-front~.source-card::before {position:absolute;left:0;top:20px;content:counter(article,decimal-leading-zero);font:italic 21px var(--latin);color:var(--rust)}
+.issue-front~.source-card h2 {font:600 clamp(22px,3vw,29px)/1.4 var(--serif);text-wrap:pretty}
+.issue-front~.source-card h2 a {text-decoration:none;color:var(--ink)}
+.issue-front~.source-card h2 a:hover {color:var(--rust)}
+.issue-front~.source-card .press-vignette {display:none}
+.issue-front~.source-card .source-quote {margin:12px 0;padding:0;border:0;font:18px/1.7 var(--serif)}
+.issue-front~.source-card .source-actions {font:15px var(--serif);gap:20px}
 @media(max-width:360px) {
   .query-line {gap:6px}
   .edition-rule {min-height:48px}
