@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {api, type Issue, type IssueSummary, type Link, type Note} from './data';
 import {mediaLink, youtubeId} from './links';
+import {cloudTest} from './preview';
 import './issueShelf.css';
 
 import {notebook, periodical, Rack, Volume} from './folio';
@@ -15,9 +16,10 @@ function readUrl(issue: IssueSummary, revision: string, paragraph: string, from:
   return '#/read/' + revision + '/' + paragraph + '?' + params;
 }
 
-export function sourceUrl(issue: Issue, source: Link, from: string) {
+export function sourceUrl(issue: Issue, source: Link, from: string, start:'opening'|'quote'='opening') {
   if (source.revision && source.paragraph_id)
-    return readUrl(issue,source.revision,source.paragraph_id,from);
+    return readUrl(issue,source.revision,start==='opening' && source.coverage==='full'
+      ? source.first_paragraph || source.paragraph_id : source.paragraph_id,from);
   if (source.kind === '视频' || source.kind === '音频') {
     const link=mediaLink(source.url, source.kind==='视频'?'video':'audio', source.title, issue.id, source.publisher, source.byline);
     return from ? link+'&via='+encodeURIComponent(from) : link;
@@ -25,7 +27,7 @@ export function sourceUrl(issue: Issue, source: Link, from: string) {
   return '';
 }
 
-export function openingUrl(issue: Issue, from: string) {
+export function resumeUrl(issue: Issue, from: string) {
   if (issue.resume_revision && issue.resume_paragraph) {
     try {
       const local = JSON.parse(localStorage.getItem('echoes.issue.position.'+issue.id) || 'null');
@@ -34,10 +36,6 @@ export function openingUrl(issue: Issue, from: string) {
         return readUrl(issue,issue.resume_revision,local.paragraph,from);
     } catch { /* The server keeps the last explicit visit. */ }
     return readUrl(issue,issue.resume_revision,issue.resume_paragraph,from);
-  }
-  for (const source of issue.sources) {
-    const href=sourceUrl(issue,source,from);
-    if (href) return href;
   }
   return '';
 }
@@ -136,23 +134,31 @@ export function EditionNav({issue,revision,url,via,refresh,locked=false}:{issue:
   </nav>;
 }
 
-export function IssueOpening({issue,from,refresh}:{issue:Issue;from:string;refresh:Refresh}) {
-  const href=openingUrl(issue,from);
+export function IssueGuide({issue,onShelf=false}:{issue:Issue;onShelf?:boolean}) {
+  if(!issue.introduction)return null;
+  return <p className={onShelf?'issue-letter':'intro'}>
+    <small>{cloudTest?'编者导语':'编者导语 · AI 编选'}</small>{issue.introduction}
+  </p>;
+}
+
+export function IssueOpening({issue,from,refresh,children}:{issue:Issue;from:string;refresh:Refresh;children?:React.ReactNode}) {
+  const href=resumeUrl(issue,from);
   const book=periodical(issue);
   return <section className="issue-opening">
-    <div className="issue-binding"><Volume book={book} href={href} solo/>
-      <small>封面版画 · AI 生成</small></div>
+    <div className="issue-binding"><Volume book={book} href="" solo/></div>
     <div className="issue-blurb">
       <small>回响文化杂志　／　№ {book.number}</small>
       <h1>{book.title}</h1>
       {issue.title && issue.title!==issue.question && <p className="issue-question">{issue.question}</p>}
-      {issue.introduction && <p className="issue-letter"><small>编者导语</small>{issue.introduction}</p>}
-      <div className="issue-tools">
-        {href ? <a className="read-issue" href={href}>{issue.resume_paragraph?'接着读':'翻开阅读'} →</a> :
-          <small>本期仅有来源预览或链接，请从下方目录访问原刊。</small>}
-        <SaveIssue issue={issue} refresh={refresh}/>
-      </div>
-      <nav className="issue-contents" aria-label="本期目录">
+      {children}
+      {!children && <IssueGuide issue={issue} onShelf/>}
+      {(!children || href) && <div className="issue-tools">
+        {href && <a className="read-issue" href={href}>接着读 →</a>}
+        {!children && !issue.sources.some(s=>sourceUrl(issue,s,from)) &&
+          <small>本期仅有来源预览或链接，请从下方访问原刊。</small>}
+        {!children && <SaveIssue issue={issue} refresh={refresh}/>}
+      </div>}
+      {!children && <nav className="issue-contents" aria-label="本期来源">
         {issue.sources.map((source,i)=>{
           const url=sourceUrl(issue,source,from);
           return <a key={source.url} href={url||source.url} target={url?undefined:'_blank'} rel="noreferrer">
@@ -161,7 +167,7 @@ export function IssueOpening({issue,from,refresh}:{issue:Issue;from:string;refre
             <small>{url?(source.paragraph_id?'读':source.kind):'原刊 ↗'}</small>
           </a>;
         })}
-      </nav>
+      </nav>}
     </div>
   </section>;
 }
@@ -174,11 +180,11 @@ export function SavedIssues({issues,selected,refresh}:{issues:IssueSummary[];sel
     {!saved.length ? <div className="empty-shelf">
       <h2>我的藏刊 <small>0</small></h2>
     </div> : <>
-      <Rack books={saved.map(periodical)} selected={selected} link={open} actions={id=>{
+      <Rack books={saved.map(periodical)} selected={selected} link={contents} actions={id=>{
         const issue=saved.find(item=>item.id===id)!;
         return <>
-          <a className="read-issue" href={open(id)}>{issue.resume_paragraph?'接着读':'翻开本期'} →</a>
-          <a href={contents(id)}>本期目录</a>
+          <a className={issue.resume_paragraph?'':'read-issue'} href={contents(id)}>本期目录</a>
+          {issue.resume_paragraph && <a className="read-issue" href={open(id)}>接着读 →</a>}
           <SaveIssue key={id} issue={issue} refresh={refresh} remove/>
         </>;
       }}/>

@@ -84,6 +84,8 @@ function pairScreen(draft) {
   const group = draft.deck[draft.group];
   const first = draft.bonus || draft.first;
   const choices = first ? first.options : group;
+  const aiOpening = draft.aiOpening===group;
+  const bonusLabel = draft.aiBonus===draft.bonus ? 'AI 加映' : '加映';
   const previous = first ? `<span class="pair-crumb">${pairArt(first.id)}${esc(pairTitle(first))}</span>` : '';
   const actions = draft.bonus
     ? '<button type="button" data-setup="cancelBonus">← 返回题词</button><button type="button" data-setup="swapBonus">↻ 换一幕</button>'
@@ -93,10 +95,11 @@ function pairScreen(draft) {
        <button type="button" data-setup="extras">从豆瓣带来一部作品（选填）</button>`;
   return `<section class="pair-visit pair-screen">
     <div class="pair-intro">
-      <div class="pair-progress">${previous || '<span class="pair-edition">回响　文艺 MBTI</span>'}<span>${draft.bonus?'加映':first?'02 / 02':'01 / 02'}</span></div>
+      <div class="pair-progress">${previous || '<span class="pair-edition">回响　文艺 MBTI</span>'}<span>${draft.bonus?bonusLabel:first?'02 / 02':'01 / 02'}</span></div>
       <h1 tabindex="-1">${esc(pairQuestion(group,first))}</h1>
       ${!first ? '<p class="pair-goal">凭直觉选两次，看看你的文艺人格。</p>' : ''}
-      ${!first && draft.mark && group.some(s=>pairAffinity(s,draft.mark)) ? '<p class="pair-source">从你选的《'+esc(draft.mark.title)+'》出发</p>' : ''}
+      ${!first && draft.mark && (aiOpening || group.some(s=>pairAffinity(s,draft.mark))) ?
+        '<p class="pair-source">'+(aiOpening?'AI 选题 · ':'')+'从你选的《'+esc(draft.mark.title)+'》出发</p>' : ''}
       ${draft.bonus ? '<p class="pair-goal">刚才你选了「'+esc(draft.detail.interest)+'」。换到这里呢？</p>' : ''}
     </div>
     <div class="pair-choices${choices[0].film ? ' pair-films' : ''}">${choices.map(pairCard).join('')}</div>

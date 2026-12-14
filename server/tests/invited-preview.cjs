@@ -69,7 +69,14 @@ async function api(page,method,path,data,status=200) {
     assert.equal(await first.locator('.masthead nav a[href="#/study"]').count(),0);
     assert.equal((await api(first,'GET','library')).profile.onboarding_complete,false);
     step='save setup';
-    await pickChungking();
+    await frame.locator('[data-setup=extras]').click();
+    await frame.locator('#setup-id').fill('sample_reader');
+    await frame.locator('.setup-import button[type=submit]').click();
+    await frame.locator('[data-mark="1"]').click();
+    await frame.locator('[data-setup=aiStart]').click();
+    await frame.locator('.pair-source').waitFor();
+    assert.match(await frame.locator('.pair-source').textContent(),/AI 选题.*测试唱片/);
+    await subject.click();
     await detail.click();
     await frame.locator('.setup-review').waitFor();
     assert.equal(await frame.locator('input[name=tags]').count(),0);
@@ -81,6 +88,7 @@ async function api(page,method,path,data,status=200) {
     assert.match(await frame.locator('.setup-mark').textContent(), /想听.*测试唱片/);
     await frame.locator('[data-setup=bonus]').click();
     await frame.locator('.pair-crumb').waitFor();
+    assert.match(await frame.locator('.pair-progress').textContent(),/星月夜.*AI 加映/);
     await frame.locator('.pick').last().click();
     await frame.locator('.encore-pick').waitFor();
     const setup=first.waitForResponse(r=>r.url().endsWith('/api/onboarding/setup'));
@@ -91,7 +99,9 @@ async function api(page,method,path,data,status=200) {
     assert.equal(initial.portrait.title,'余韵收藏家');
     assert.equal(initial.interest,'听一首歌里的心事');
     assert(!('tags' in initial));
-    assert(initial.encore.interest);
+    assert.equal(initial.encore.subject,'starry');
+    assert.equal(initial.encore.interest,'看冷暖色怎样交锋');
+    await api(first,'POST','onboarding/select',{mark:initial.mark},409);
     assert.notEqual(initial.encore.subject,initial.subject);
     assert.deepEqual(initial.mark,{title:'测试唱片',status:'想听'});
     assert.doesNotMatch(JSON.stringify(initial),/sample_reader|未选的作品/);

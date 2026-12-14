@@ -144,6 +144,18 @@
 
 **编选检查**　把第二篇换成同题的另一篇，如果那句过渡照样成立，说明还没写清这两篇的关系。材料不足时允许只推荐一篇。读者要视频时仍按要求找视频。
 
+### 本地编刊实验 · 换掉第二篇（2026-12-14）
+
+读者问「摄影机转过去时，错过了什么？」首篇说，镜头刚转过去，听的人已经笑过了。第二篇写广角拍下了整个房间。导语可以接一句「换成能收下整间屋子的广角，还会错过那个笑容吗？」换成谈收音的文章，这一问就该撤掉。以上为[合成回放](../server/tests/test_editorial.py)，不作下方电影试刊的主创引文。
+
+| 查过的源码与许可 | 用在回响的哪一步 |
+| --- | --- |
+| [声渡的跨节目片段](https://github.com/joeseesun/subcast/blob/062213847f1decbd14e874d0a30c87dbe8a59c53/src/lib/ai.ts#L788-L821)保留编号、节目名和可选时间，[渲染器](https://github.com/joeseesun/subcast/blob/062213847f1decbd14e874d0a30c87dbe8a59c53/src/components/Markdown.tsx#L26-L56)分开处理来源与时间。[AGPL-3.0-only，Tauri 与 React](https://github.com/joeseesun/subcast/blob/062213847f1decbd14e874d0a30c87dbe8a59c53/package.json#L1-L26)。 | 借用逐处核对的思路。导语从首篇的具体细节写起，每句过渡交回前后两篇各自独有的原文短语，程序按篇序逐一核对。影音简介只标检索预览。 |
+| [乔木 AI RSS](https://github.com/joeseesun/qiaomu-ai-rss/blob/2070cae22af9992aca40666b32b7e44522e1ed36/src/api.ts#L155-L197)先交可读原文，改写和翻译可以单独失败。[摘录定位](https://github.com/joeseesun/qiaomu-ai-rss/blob/2070cae22af9992aca40666b32b7e44522e1ed36/src/excerpt-anchor.ts#L80-L93)遇到歧义放弃跳转。[GPL-3.0-only，Obsidian 插件](https://github.com/joeseesun/qiaomu-ai-rss/blob/2070cae22af9992aca40666b32b7e44522e1ed36/package.json#L1-L39)。 | 保留已核原段。两篇共有的短语不能单独支撑过渡。导语服务暂不可用时可凭篇名继续读，预算错误照常报告。 |
+| 新看了 [Lenny 知识库的检索与回读](https://github.com/joeseesun/lennys-podcast-newsletter/blob/a0e29023ac165f0300cd81d6eb7059dec1385bc6/SKILL.md#L90-L95)。[Python 脚本](https://github.com/joeseesun/lennys-podcast-newsletter/blob/a0e29023ac165f0300cd81d6eb7059dec1385bc6/scripts/lenny_search.py#L87-L151)区分命中片段与按行读取的原文，附截断标志。[脚本为 MIT](https://github.com/joeseesun/lennys-podcast-newsletter/blob/a0e29023ac165f0300cd81d6eb7059dec1385bc6/LICENSE)，[完整档案另有使用限制](https://github.com/joeseesun/lennys-podcast-newsletter/blob/a0e29023ac165f0300cd81d6eb7059dec1385bc6/references/01-start-here/LICENSE.md#L9-L25)。 | 现有原刊核对流程已能提供短摘。只向导语传入读者问题、篇名与已核原句，剔除检索摘要和 AI 推荐语。未引入检索脚本或档案。 |
+
+[本地实现](../server/echoes/editorial.py)只为第一组连续且信息足够的原句调用一次导语模型。短句、影音和链接保留在原位。沿用原有检索、原段入口和书架数据，独立实现，未移植外部代码或增加依赖。原文匹配可以发现错引，无法保证 AI 对材料关系的解释准确。真实试读仍需判断这句话是否让人想翻到下一篇。
+
 ### 编刊前，先聊一句还是直接开始？
 
 [D-127](../PRODUCT_CONTEXT.md) 确认两种走法。试读时建议沿用同一个输入框，提供「直接编一期」和「先聊一句」，让读者用自己的话说，不必先给话题分类。具体文案和位置待试。
@@ -206,9 +218,15 @@
 
 **哪些可拿来试**　[乔木剪藏](https://github.com/joeseesun/qiaomu-clipper)标注 MIT，和 [Defuddle Skill](https://github.com/joeseesun/defuddle-skill) 都使用 [Defuddle](https://github.com/kepano/defuddle) 提取网页。可拿同一篇授权访谈与回响对读，逐项看署名、问答、图注和分行是否保留。[乔木 AI RSS](https://github.com/joeseesun/qiaomu-ai-rss/blob/main/LICENSE) 和 [乔木阅读](https://reader.qiaomu.ai/)标注 GPL v3，[声渡](https://subcast.qiaomu.ai/)与 [Sip 客户端](https://github.com/joeseesun/sip)标注 AGPL v3。本轮只参考交互，未引入代码。
 
+### 同一个问题能否读到两位作者各自的回答
+
+以「作家最初的创作冲动从哪里来？」试编。[Jeremy Robinson 访谈](https://en.wikinews.org/wiki/Wikinews_interviews_novelist_Jeremy_Robinson)和 [James Bruno 访谈](https://en.wikinews.org/wiki/Wikinews_interviews_novelist_James_Bruno)各有五组问答。网页把问题放在 `p`，回答放在 `dd`。旧解析漏了回答，反而收进了分享与纠错提示。参考 [Defuddle Skill 的正文与元数据分离方式](https://github.com/joeseesun/defuddle-skill/blob/main/skills/defuddle/SKILL.md)，沿用回响的解析器，保留段序及原刊署名。两篇各自的存档声明均为 CC BY 2.5，优先于站点通用标记。
+
+2026-12-14 以两份原刊 HTML 副本在隔离数据库试编。阅读全文分别得到 15、17 段，包含文首日期。按关键词挑原句时，两篇最先命中的都是采访者的提问。将紧接着的回答作为候选，保留问句作上下文，定位分别落到第 9、11 段。编刊没有产生阅读记录。[回归样例](../server/tests/test_magazine_fulltext.py)覆盖问答、重复内容、缺少全文及同题补查。试编使用固定检索结果和选稿判断，未验证真实模型的选稿质量。运行环境的域名解析未通过抓取器的公网地址检查，未放宽该检查。
+
 ### 编排与出版工具
 
-建议先让同一期在手机上读得下去，再考虑导出。像 [Knowledge Site Creator](https://github.com/joeseesun/qiaomu-knowledge-site-creator) 这样从主题自动创作整站文案的工具可参考目录组织，回响的选文仍以核过的材料为准。[Mondo](https://github.com/joeseesun/qiaomu-mondo-poster-design) 可借鉴从题材挑选封面意象的做法，沿用回响的版画风格，AI 插画单独标明。
+建议先让同一期在手机上读得下去，再考虑导出。像 [Knowledge Site Creator](https://github.com/joeseesun/qiaomu-knowledge-site-creator) 这样从主题自动创作整站文案的工具可参考目录组织，回响的选文仍以核过的材料为准。[Mondo](https://github.com/joeseesun/qiaomu-mondo-poster-design) 可借鉴从题材挑选封面意象的做法，沿用回响的版画风格。配图展示遵循[产品原则](../PRODUCT_CONTEXT.md)。
 
 | 项目与许可依据 | 现成能力 | 回响可以怎样试 |
 | --- | --- | --- |
@@ -264,9 +282,13 @@
 ### 怎样让下一题更贴近这个人
 
 - **还没有线索时留足选择。** 每次进入未完成的初访，先打乱 12 组顺序。换组会走完一轮再重复，上一题保留原组。随机顺序只提供变化，换组不扣分。
-- **只用读者带来的那一条。** [选题逻辑](../server/echoes/survey-pair.js)先匹配作品名，再查编辑整理的关联片目和书目，最后参考读、看、听的类型。例如《盗梦空间》可以带出《星际穿越》，《变形记》可以带出卡夫卡。未列入题库的作品只能按类别匹配。确认页才添加标记时，保留已经答过的内容，后续加映参考这条标记。
-- **用加映看看另一面。** 选完《重庆森林》里的「听一首歌里的心事」，可换到《星月夜》，再选「读星光里的孤独」或「看冷暖色怎样交锋」。前者呼应余韵收藏家，后者补充形式玩家。题目优先考虑所选标记，再优先换媒介、换物件。可以换一幕、返回原选择、改选或移除。出题时给出的《星月夜》本身不能算读者的偏好。
+- **只用读者带来的那一条。** 有了自选豆瓣标记，读者可以让 AI 从 12 组里挑开场，或点「直接开始」。[本地选题](../server/echoes/survey-pair.js)先匹配作品名，再查编辑整理的关联片目和书目，最后参考读、看、听的类型。例如《盗梦空间》可以带出《星际穿越》，《变形记》可以带出卡夫卡。确认页才添加标记时，保留已经答过的内容，后续加映参考这条标记。
+- **用加映看看另一面。** 选完《重庆森林》里的「听一首歌里的心事」，可以请 AI 挑一幕。例如换到《星月夜》，再选「读星光里的孤独」或「看冷暖色怎样交锋」。前者呼应余韵收藏家，后者补充形式玩家。可以换一幕、返回原选择、改选或移除。出题时给出的《星月夜》本身不能算读者的偏好。
 - **组合数的口径。** 每条基础路径可以加映其他包含相同关注角度的场景，每场两种选择。将 48 条路径下各自可选的加映答案相加，共 432 种三题组合。数值由[遍历测试](../server/tests/test_onboarding.py)核对，不代表画像数量或测评准确率。
+
+**2026-12-15 · AI 只负责在候选中选题。** [选题服务](../server/echoes/onboarding.py)先用题库还原已经点选的内容。加映候选必须与第一题情境不同，且其中一个选项与第二题关注角度相同。模型比较不同场景能否帮助区分相邻兴趣，只返回编号。客户端和服务端都检查候选范围。模型无法修改文案、画面、得分或已选答案。
+
+[初访页面](../server/echoes/survey-setup.js)只在读者点 AI 入口后请求，换组、换幕和普通保存都不请求。等待时可点「直接看题」。3 秒超时、服务不可用或返回越界时按本地规则展示，旧响应不会调换眼前的卡片。仅对采用了模型返回的有效候选显示 AI 标识。同一次初访中，相同输入复用第一次挑题结果。实际的相关度、等待体验和对画像的帮助仍需真人试用验证。
 
 新电影的情境参考 [Paramount《星际穿越》](https://www.paramountpictures.com/movies/interstellar)、[戛纳《千禧曼波》](https://www.festival-cannes.com/en/f/millennium-mambo/)、[戛纳《帕特森》](https://www.festival-cannes.com/en/f/paterson/)和 [Criterion《花样年华》](https://www.criterion.com/films/198-in-the-mood-for-love)。新设问、物件和题词都是为互动创作的想象。
 

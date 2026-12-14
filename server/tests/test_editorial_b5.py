@@ -48,7 +48,8 @@ class SurveyEditorialPriority(unittest.TestCase):
                     else:
                         title = "Blood Simple" if "血迷宫" in data["taste"] else "Coen Brothers in Conversation"
                         selected = next(s for s in data["sources"] if s["title"] == title)
-                    return json.dumps({"ref": selected["verified_passages"][0]["ref"], "kind":"选读", "primary":True})
+                    return json.dumps({"ref": selected["verified_passages"][0]["ref"], "kind":"选读", "primary":True,
+                                       "answers_question":True})
                 if "quote" in data:
                     case.assertEqual(articles[data["title"]],data["quote"])
                     return f"从《{data['title']}》的这个细节读起。"
@@ -79,7 +80,8 @@ class SurveyEditorialPriority(unittest.TestCase):
                 # keep their own survey snapshot even when the reader changes it.
                 def public_page(url,**kwargs):
                     page=next(r for r in results if r["url"]==url)
-                    return page["title"],[page["content"]],[]
+                    kwargs["metadata"]["license"]="https://creativecommons.org/licenses/by/4.0/"
+                    return page["title"],[page["title"],page["content"]],[]
                 with patch.object(editorial,"public_page",side_effect=public_page):
                     for issue,run,question,taste in jobs:
                         editorial.run_issue(issue,run,FixedEditor(),transaction=lambda:nullcontext(conn))

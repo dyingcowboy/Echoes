@@ -57,8 +57,16 @@ class Element:
     tei: bool = False
 
 
+def incomplete_text(value):
+    return bool(re.search(
+        r"subscribe to (?:continue|read|unlock)|(?:sign|log) in to (?:continue|read)|"
+        r"the rest of this (?:article|story) is|订阅后|登录后(?:方可|可|才能)?(?:继续)?(?:阅读|查看)|剩余内容|付费解锁|"
+        r"^(?:read more|read (?:the )?full (?:article|story|text)|continue reading|next page|load more|"
+        r"下一页|展开全文|继续阅读(?:全文)?|阅读全文|加载更多)\s*[→»…>.]*$", value.strip(), re.I))
+
+
 class ArticleHTML(HTMLParser):
-    hidden_tags = {"nav","footer","aside","script","style","noscript","form","dialog","template","button","svg"}
+    hidden_tags = {"nav","footer","aside","script","style","noscript","form","dialog","template","svg"}
     void = {"area","base","br","col","embed","hr","img","input","link","meta","param","source","track","wbr"}
 
     def __init__(self):
@@ -69,6 +77,9 @@ class ArticleHTML(HTMLParser):
         self.links = []
         self.meta = {}
         self.restricted = False
+        self.incomplete = False
+        self.articles = 0
+        self.body_rank = -1
         self.verse = False
         self.tei_roots = 0
         self.tei_editions = set()
@@ -80,11 +91,18 @@ class ArticleHTML(HTMLParser):
         classes = set((attrs.get("class") or "").split())
         parent = self.stack[-1] if self.stack else None
         hidden = ((parent and parent.hidden) or tag in self.hidden_tags or "hidden" in attrs or
+                  classes.intersection({"noprint","printfooter","social-share","related-posts","comments",
+                                        "ad","advertisement","ad-slot"}) or
                   attrs.get("aria-hidden") == "true" or "hidden" in classes or
                   re.search(r"display\s*:\s*none|visibility\s*:\s*hidden", attrs.get("style") or "", re.I) or
                   {"select-none","no-morph-link"}.issubset(classes))
         if parent and parent.tei and classes & {"tei-milestone","tei-note","tei-note-trigger","tei-pb"}:
             hidden = True
+        if (tag in ("link","a") and "next" in (attrs.get("rel") or "").lower().split()
+                or classes.intersection({"paywall","article-truncated","subscriber-only"})
+                or not hidden and (classes.intersection({"article-preview","post-excerpt"})
+                                   or attrs.get("aria-label") and incomplete_text(attrs["aria-label"]))):
+            self.incomplete = True
         if tag == "meta":
             name = (attrs.get("property") or attrs.get("name") or attrs.get("itemprop") or "").lower()
             content = (attrs.get("content") or "").strip()
@@ -97,9 +115,11 @@ class ArticleHTML(HTMLParser):
         if tag in self.void:
             return
         rank = parent.rank if parent else 0
-        if tag == "main":
+        if tag == "main" or attrs.get("role") == "main":
             rank = max(rank,1)
         if tag == "article":
+            if not hidden:
+                self.articles += 1
             rank = max(rank,2)
         if "rfcmarkup" in classes or "tei-elements" in classes or attrs.get("id") == "draft-content":
             rank = max(rank,3)
@@ -118,6 +138,8 @@ class ArticleHTML(HTMLParser):
                 kind = tag
             elif tag == "a" and attrs.get("href"):
                 kind = "link"
+            elif tag == "button" or attrs.get("role") == "button":
+                kind = "control"
             elif tei and (classes & {"tei-p","tei-ab","tei-l"} or tag == "p"):
                 # When an anonymous text block contains explicitly marked lines
                 # or paragraphs, preserve these individual published boundaries.
@@ -129,8 +151,19 @@ class ArticleHTML(HTMLParser):
             elif ("verse" in classes and tag in ("p","div","span") and
                   not any(e.kind in ("p","pre","verse") for e in self.stack)):
                 kind = "verse"
+            elif rank and tag in ("dt","dd","blockquote") and not tei:
+                # Interviews often put each question in a p and its answer in a dd.
+                kind = "response"
+            elif rank == 2 and tag in ("h2","h3","li") and not tei:
+                kind = "response"
             elif tag == "p" and not any(e.kind in ("pre","verse","tei-text","tei-container") for e in self.stack):
                 kind = "p"
+        if kind in ("p","response"):
+            # Do not count a nested paragraph twice or lose its introductory speaker.
+            for outer in self.stack:
+                if outer.kind == "response" and outer.text:
+                    self.finish(outer)
+                    outer.text.clear()
         if tag == "script" and (attrs.get("type") or "").lower() == "application/ld+json":
             kind = "schema"
         element = Element(tag, rank, bool(hidden), kind, [] if kind else None, tei)
@@ -146,9 +179,17 @@ class ArticleHTML(HTMLParser):
             return
         if self.stack[-1].hidden:
             return
-        for element in self.stack:
+        if self.stack[-1].tag in ("div","span") and incomplete_text(value):
+            self.incomplete = True
+        inside_block = False
+        for element in reversed(self.stack):
             if element.text is not None:
-                element.text.append(value)
+                if element.kind != "response" or not inside_block:
+                    element.text.append(value)
+                if element.kind == "control":
+                    break
+                if element.kind in ("p","response"):
+                    inside_block = True
 
     def handle_endtag(self, tag):
         for index in range(len(self.stack)-1,-1,-1):
@@ -160,8 +201,13 @@ class ArticleHTML(HTMLParser):
     def finish(self, element):
         if element.text is None:
             return
-        if element.kind == "link":
-            self.links.append((" ".join("".join(element.text[1:]).split()), element.text[0]))
+        if element.kind in ("link","control"):
+            link = element.kind == "link"
+            label = " ".join("".join(element.text[1:] if link else element.text).split())
+            if incomplete_text(label):
+                self.incomplete = True
+            if link:
+                self.links.append((label,element.text[0]))
             return
         raw = "".join(element.text)
         if element.kind == "schema":
@@ -171,6 +217,8 @@ class ArticleHTML(HTMLParser):
         value = " ".join(raw.split())
         if not value:
             return
+        if element.kind in ("p","pre","verse") or element.tag in ("dt","dd","blockquote"):
+            self.body_rank = max(self.body_rank,element.rank)
         if element.kind in ("title","h1"):
             previous = self.titles.get(element.kind)
             if not previous or previous[0] < element.rank:
@@ -189,6 +237,12 @@ class ArticleHTML(HTMLParser):
         while self.stack:
             self.finish(self.stack.pop())
         rank = max((r for r,_ in self.blocks),default=0)
+        # Headings and navigation alone, or paragraphs outside an empty article,
+        # must not be mistaken for the body of a publication.
+        if (self.articles and rank < 2) or (rank < 4 and self.body_rank < rank):
+            self.incomplete = True
+        if not rank and not self.verse and "h1" not in self.titles and "title" not in self.titles:
+            self.incomplete = True
         first = self.titles.get("title" if self.verse or self.tei_roots else "h1")
         title = (first or self.titles.get("title") or self.titles.get("h1") or (0,None))[1]
         gate = title and re.match(r"^(?:access denied|just a moment|403 forbidden|sign in|log in)(?:[.!…|: -]|$)",title,re.I)
@@ -280,6 +334,7 @@ class Credits(HTMLParser):
         super().__init__()
         self.values={}
         self.ld=False
+        self.license_notice=False
 
     def credit(self, key, value):
         if isinstance(value,list):
@@ -291,6 +346,11 @@ class Credits(HTMLParser):
 
     def handle_starttag(self,tag,attrs):
         a=dict(attrs)
+        if tag=="link" and "license" in (a.get("rel") or "").lower().split():
+            self.values["license"] = a.get("href") or ""
+        if tag=="a" and self.license_notice:
+            self.values["article_license"]=a.get("href") or ""
+        self.license_notice=False
         if tag=="script":
             self.ld=(a.get("type") or "").lower()=="application/ld+json"
         if tag=="meta":
@@ -306,6 +366,10 @@ class Credits(HTMLParser):
 
     def handle_data(self,data):
         if not self.ld:
+            # Archived articles can carry a different licence from the site today.
+            notice=" ".join(data.split()).lower()
+            self.license_notice=bool(re.fullmatch(
+                r"the text of this article is licensed under(?: the terms of)?(?: the)?",notice))
             return
         try:
             raw=json.loads(data)
@@ -321,12 +385,16 @@ class Credits(HTMLParser):
             if isinstance(kind,str) and (kind.endswith("Article") or kind in ("BlogPosting","VideoObject","AudioObject","PodcastEpisode","Report")):
                 self.credit("byline",rec.get("author") or rec.get("creator") or rec.get("productionCompany"))
                 self.credit("publisher",rec.get("publisher") or rec.get("partOfSeries"))
+                if (kind.endswith("Article") or kind=="BlogPosting") and isinstance(rec.get("license"),str):
+                    self.values.setdefault("article_license",rec["license"])
 
 
 def credits(content):
     page=Credits()
     page.feed(content)
     page.close()
+    if "article_license" in page.values:
+        page.values["license"] = page.values.pop("article_license")
     return page.values
 
 
@@ -335,6 +403,8 @@ def public_page(raw_url, *, include_links=False, metadata=None):
         url, mime, raw, charset = public_resource(raw_url, accept="text/html, text/plain;q=0.9",
             mime_types=("text/html","application/xhtml+xml","text/plain"), limit=2_000_000)
         content = decode_page(raw, mime, charset)
+        if metadata is not None:
+            metadata["resolved_url"] = url
         if mime == "text/plain":
             result = (None, text_blocks(content))
             return (*result, []) if include_links else result
@@ -344,6 +414,8 @@ def public_page(raw_url, *, include_links=False, metadata=None):
         page.feed(content)
         page.close()
         result = page.article()
+        if metadata is not None and (page.incomplete or page.articles>1):
+            metadata["incomplete"] = True
         if include_links:
             return (*result, [(label, urljoin(url, href)) for label, href in page.links])
         return result

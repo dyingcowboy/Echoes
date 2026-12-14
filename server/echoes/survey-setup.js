@@ -14,18 +14,73 @@ function setupSummary(first, detail, saved) {
   </div>`;
 }
 
+// Only explicit taps ask the model. Cancel a pending pick before changing the
+// draft, even if the remote response can no longer be interrupted.
+let cancelPairPick;
+
+function chooseSetupQuestion(button) {
+  const draft = view.setup;
+  const choice = draft.detail ? {subject:draft.first.id,detail:draft.detail.id} : null;
+  const body = {choice,mark:draft.mark};
+  const key = JSON.stringify(body);
+  const picks = draft.suggestions ??= new Map();
+
+  function show(subject) {
+    if (choice) {
+      const scenes = encoreScenes(draft);
+      draft.aiBonus = scenes.find(item=>item.id===subject);
+      draft.bonus = draft.aiBonus || scenes[0];
+    } else {
+      draft.aiOpening = draft.deck.find(group=>group[0].id===subject);
+      if (draft.aiOpening) draft.deck = [draft.aiOpening,...draft.deck.filter(g=>g!==draft.aiOpening)];
+      draft.group = 0;
+    }
+    setupScreen();
+  }
+
+  if (picks.has(key)) return show(picks.get(key));
+  picks.set(key,null);
+  const wait = document.createElement('div');
+  wait.className = 'pair-wait';
+  wait.innerHTML = '<span role="status">尤利西斯在挑题…</span><button type="button">直接看题 →</button>';
+  button.replaceWith(wait);
+  const controller = new AbortController();
+  const timer = setTimeout(()=>finish(null),3000);
+  function cancel() {
+    clearTimeout(timer);
+    controller.abort();
+    wait.replaceWith(button);
+    cancelPairPick = null;
+  }
+  function finish(subject) {
+    if (cancelPairPick!==cancel) return;
+    const current = wait.isConnected && view.setup===draft;
+    cancel();
+    if (!current) return;
+    picks.set(key,subject);
+    show(subject);
+  }
+  cancelPairPick = cancel;
+  const instant = wait.querySelector('button');
+  instant.onclick = ()=>finish(null);
+  instant.focus({preventScroll:true});
+  postVisit('select',body,controller.signal).then(result=>finish(result?.subject),()=>finish(null));
+}
+
 function changeSetupMark(mark) {
+  cancelPairPick?.();
   const draft = view.setup;
   const group = draft.deck[draft.group];
   draft.mark = mark;
+  draft.aiOpening = draft.aiBonus = null;
   draft.deck = pairDeck(mark);
   draft.group = draft.first ? draft.deck.indexOf(group) : 0;
   setupFields();
 }
 
-function encorePanel({encore}) {
+function encorePanel({encore,mark}) {
   if (!encore) return `<button type="button" class="encore-entry" data-setup="bonus">
-    <span>＋ 加映一题</span><small>换个场景，看看你的另一面</small>
+    <span>＋ AI 加映一题</span><small>${mark?'参考你的选择和豆瓣标记':'循着刚才的选择，换一幕'}</small>
   </button>`;
   return `<div class="encore-pick">
     ${pairArt(encore.detail.id)}
@@ -56,7 +111,8 @@ function setupFields() {
       <div class="shelf-status setup-error" role="alert"></div>
     </div>
     <div class="setup-buttons">
-      <button type="button" data-setup="save" class="visit-primary">${detail?'保存并查看文艺人格 →':mark?'参考这条标记出题 →':'去选两张卡 →'}</button>
+      ${!detail && mark ? '<button type="button" data-setup="aiStart" class="visit-primary">让 AI 根据这部作品挑题 →</button>' : ''}
+      <button type="button" data-setup="save" class="${!detail && mark?'':'visit-primary'}">${detail?'保存并查看文艺人格 →':mark?'直接开始':'去选两张卡 →'}</button>
       ${detail?'<button type="button" data-setup="revise">← 改改选择</button>':''}
     </div></section>`, 'narrow');
   focusVisit('.setup-page h1');
@@ -140,6 +196,7 @@ document.addEventListener('submit',async event=>{
   const form = event.target;
   if (!form.matches('.setup-import')) return;
   event.preventDefault();
+  cancelPairPick?.();
   const input = form.elements.account, account = input.value.trim();
   const status = form.querySelector('[role=status]');
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(account)) {
@@ -175,6 +232,7 @@ document.addEventListener('submit',async event=>{
 
 document.addEventListener('input',event=>{
   if (event.target.id==='setup-id') {
+    cancelPairPick?.();
     delete event.target.form.dataset.checked;
     event.target.closest('.setup-page').querySelector('.setup-error').textContent='';
     event.target.form.querySelector('.setup-shelf').replaceChildren();
@@ -185,6 +243,7 @@ document.addEventListener('input',event=>{
 document.addEventListener('click',event=>{
   const button = event.target.closest('.pair-screen [data-pick], [data-setup]');
   if (!button || button.disabled) return;
+  cancelPairPick?.();
   const draft = view.setup;
   if (button.hasAttribute('data-pick')) {
     const screen = button.closest('.pair-screen');
@@ -211,9 +270,10 @@ document.addEventListener('click',event=>{
   }
   switch(button.dataset.setup) {
     case 'swap': draft.group=(draft.group+1)%draft.deck.length; setupScreen(); break;
-    case 'bonus':
+    case 'aiStart': case 'bonus':
       if (unreadSetupId(button.closest('.setup-page'))) return;
-      draft.bonus = draft.encore?.first || encoreScenes(draft)[0];
+      if (!draft.encore) {chooseSetupQuestion(button); break;}
+      draft.bonus = draft.encore.first;
       setupScreen(); break;
     case 'swapBonus': {
       const scenes = encoreScenes(draft);
