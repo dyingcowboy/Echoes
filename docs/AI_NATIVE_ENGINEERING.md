@@ -105,6 +105,15 @@
 
 **验证。** 若源码已存在、原型占据绝大部分体积，用 [Linguist 路径规则](https://github.com/github-linguist/linguist/blob/main/docs/overrides.md)只排除原型 HTML，保留原件。用 `git check-attr linguist-detectable -- prototype/index.html web/index.html` 检查前者为 `unset`、后者为 `unspecified`。[回归测试](../server/tests/test_repository.py)还覆盖部署配置。若远端确实缺少模块，调整统计无济于事，须补齐源码并从干净提交重新验收。
 
+**切换默认分支后。** 回响切换到 `main` 后，GitHub 已能读取新版书架源码，语言接口却仍返回旧分支约 250 MB 的 HTML。GitHub 会在默认分支收到推送后重新统计。核对时先查默认分支，再查统计，保留两次结果供比较。
+
+```bash
+git ls-remote --symref origin HEAD
+gh api repos/dyingcowboy/Echoes/languages
+```
+
+若源码已经一致而统计仍旧，等默认分支的下一次正常推送后复查。不要为改变百分比删除原型、改写历史或排除正式代码。
+
 ## 没有匹配案例时
 
 按 [JYY 第 10 讲](https://jyywiki.cn/GSE/2026/lect10.md)的演化视角，从一个行为或符号追踪“当初的约束、第一次实现、后续修正”。示例从回响仓库根目录执行，只读本地 Harness 仓库。目录不同可替换变量。
