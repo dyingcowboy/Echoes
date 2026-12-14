@@ -117,6 +117,17 @@ class FullTextSelection(unittest.TestCase):
         pairs=editorial.article_quotes(["The interview",question,answer],"motivated write novels")
         self.assertEqual(pairs,{answer:question})
 
+    def test_interview_answers_survive_cross_language_keyword_ranking(self):
+        lead=[f"Novelist Doe discussed the original material in volume {n}." for n in range(8)]
+        question="What inspires you to write?"
+        answer="The stories began on our way to the railway station."
+        context="novelist Doe 这位作家的写作灵感从哪里来"
+        self.assertNotIn(answer,editorial.passages("\n".join(lead+[question,answer]),context))
+        for opening in (lead,[]):
+            pairs=editorial.article_quotes(opening+[question,answer],context)
+            self.assertEqual(pairs[answer],question)
+            self.assertNotIn(question,pairs)
+
     @unittest.skipUnless(os.getenv("DATABASE_URL"),"requires PostgreSQL DATABASE_URL")
     def test_cloud_worker_respects_leases_and_only_clears_its_own_run(self):
         with db.transaction() as conn:
