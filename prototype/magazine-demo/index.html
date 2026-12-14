@@ -324,6 +324,45 @@ dialog{padding:28px 22px}
  .modes button,.in-work .contents,.in-work .brand i{font-size:13px}
  .toc button{font-size:16px;gap:6px;padding:14px 0}
 }
+.published .board{background:#e1e6dc;color:#1d303f}
+.published .spine{background:linear-gradient(90deg,#0d1f31,#4b6370 16%,#203c4e 65%,#405262 94%,#0d2231)}
+.published .picture{object-position:50% 53%}
+.published .base strong{letter-spacing:.12em}
+.published .toc .thread{margin-top:14px}
+.published .prompt p{color:var(--red);font-weight:600}
+.published .prompt{border-top:1px solid var(--line);margin-top:30px;padding-top:22px}
+.published .passage{overflow-wrap:anywhere}
+.published .passage p[lang=zh]{line-height:1.95}
+.published .passage[data-paragraph="0"] p{font:14px/1.55 var(--sans);color:var(--muted)}
+.published .passage p[lang=en]{hyphens:auto}
+.published .leaf .cross{font-size:15px;margin:18px 0 4px}
+.published .preface .cross{margin-top:24px}
+.published .toc button{padding-block:26px}
+.published .work-title .by{margin-top:16px}
+.published .work-title .by a{text-decoration:none}
+.published .work-title .by a:hover{text-decoration:underline}
+.published .modes button{min-height:42px}
+.published .references{margin-top:44px}
+@media(min-width:881px){
+ .published .textpage:has(.linear){width:min(88%,804px)}
+ .published .linear{display:block}
+ .published .linear .leaf{min-height:0;padding-inline:clamp(36px,5vw,81px);background:#fffbf1}
+ .published .linear .left{padding-bottom:0}
+ .published .linear .right{padding-top:0}
+ .published .linear .leaf:after,.published .linear .right .folio-line{display:none}
+ .published .linear p[lang=zh]{font-size:19px}
+ .published .linear p[lang=en]{font-size:22px;line-height:1.62}
+ .published.in-work .pager button{align-items:flex-start}
+ .published.in-work .pager button svg{position:sticky;top:48vh}
+ .published .preface .scene{margin-top:16px}
+}
+@media(max-width:880px){
+ .published .preface .cross{margin-top:14px}
+ .published .toc button{padding-block:20px}
+ .published .preface .question{line-height:1.55}
+ .published .catalogue{padding-top:16px}
+ .published .passage p[lang=en]{font-size:19px}
+}
 </style>
 <div id="viewport"><header>
 <button class="brand" data-go="cover" aria-label="合上杂志，回到封面">
@@ -342,7 +381,22 @@ dialog{padding:28px 22px}
 <script src="../roam-reading/stories.js"></script>
 <script>
 const page=document.querySelector('#page'), sheet=document.querySelector('#sheet'), inner=document.querySelector('#inner');
-const imagePath='../roam-reading/assets/cover.png';
+const issue=window.issue || {
+ number:'01',title:'第三台摄影机',subtitle:'The Third Camera',section:'电影手记',sectionEn:'FILM NOTES',
+ artAlt:'落日下，黑猫坐在导演椅上，隔着窗景与摄影机对望',
+ question:['拍一场谈话，从约访到剪辑，','导演怎样决定我们能看见什么？'],
+ opening:'拍《一切如你所见》之前，伊丽莎白·霍姆斯的故事已经写成了书，也拍成了剧集。这一次，她想让人拍下自己入狱前的日子。两位导演带着摄影机进了她家。'
+};
+const published=Boolean(window.issue);
+document.body.classList.toggle('published',published);
+if(published){
+ document.querySelector('.audiolink').hidden=true;
+ document.querySelector('.divider').hidden=true;
+}
+const imagePath=issue.art || '../roam-reading/assets/cover.png';
+function escapeText(value){
+ return String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+}
 const arrow='<svg width="20" height="16" viewBox="0 0 22 16" stroke="currentColor" stroke-width="1.4" fill="none" aria-hidden="true"><path d="M1 8H20M14 2L20 8L14 14"/></svg>';
 const entries=[
  {title:'两张脸之外',paper:'British GQ',type:'拍摄现场',credit:'Zack Hauptman 采访兰斯·奥本海姆',
@@ -373,7 +427,7 @@ const threads={
 const num=i=>String(i+1).padStart(2,'0');
 let mode='both';
 function ext(url,label,phrase=''){
- return '<a href="'+url+(phrase?'#:~:text='+encodeURIComponent(phrase):'')+'" rel="noopener noreferrer" target="_blank">'+label+' ↗</a>';
+ return '<a href="'+escapeText(url)+(phrase?'#:~:text='+encodeURIComponent(phrase):'')+'" rel="noopener noreferrer" target="_blank">'+escapeText(label)+' ↗</a>';
 }
 function source(i,label='打开原刊'){
  const item=entries[i];
@@ -387,29 +441,30 @@ function extract(i){
 
 function cover(){
  return `<figure class="jacket">
- <button class="book" data-go="index" aria-label="翻开《第三台摄影机》">
+ <button class="book" data-go="index" aria-label="翻开《${escapeText(issue.title)}》">
  <span class="volume">
  <span class="back"></span><span class="edge top"></span><span class="edge bottom"></span><span class="edge side"></span>
- <span class="spine" aria-hidden="true">01<b>第三台摄影机</b><i>The Third Camera</i>❦</span>
+ <span class="spine" aria-hidden="true">${issue.number}<b>${escapeText(issue.title)}</b><i>${escapeText(issue.subtitle)}</i>❦</span>
  <span class="endpaper"></span>
  <span class="lid"><span class="board">
- <span class="cap"><i>回 响</i><span>电影手记　 /　 FILM NOTES</span></span>
+ <span class="cap"><i>回 响</i><span>${escapeText(issue.section)}　 /　 ${escapeText(issue.sectionEn)}</span></span>
  <span class="name">Echoes</span>
- <img class="picture" src="${imagePath}" alt="落日下，黑猫坐在导演椅上，隔着窗景与摄影机对望">
- <span class="base"><span><strong>第三台摄影机</strong>The Third Camera</span><b>01</b></span>
+ <img class="picture" src="${imagePath}" alt="${escapeText(issue.artAlt)}">
+ <span class="base"><span><strong>${escapeText(issue.title)}</strong>${escapeText(issue.subtitle)}</span><b>${issue.number}</b></span>
  </span></span></span></button>
  </figure>`;
 }
 function contents(){
  const rows=works.map((work,i)=>`<button data-go="${i}"><em>${num(i)}</em>
-   <span>${work.title}<span class="thread">${threads[work.id]}</span></span>${arrow}</button>`);
+   <span>${escapeText(work.name||work.title)}<span class="thread">${escapeText(work.thread||threads[work.id])}</span></span>${arrow}</button>`);
  return `<div class="textpage"><article class="pages" data-index="-1" aria-label="本期目录">
   <section class="leaf left preface">
-   <div class="folio-line"><span>电影手记</span><i>Echoes　№ 01</i></div>
-   <figure class="plate"><img src="${imagePath}" alt="窗前的摄影机与导演椅上的黑猫相对而坐"></figure>
-   <h1>第三台摄影机</h1>
-   <p class="question"><span>拍一场谈话，从约访到剪辑，</span><span>导演怎样决定我们能看见什么？</span></p>
-   <p class="scene">拍《一切如你所见》之前，伊丽莎白·霍姆斯的故事已经写成了书，也拍成了剧集。这一次，她想让人拍下自己入狱前的日子。两位导演带着摄影机进了她家。</p>
+   <div class="folio-line"><span>${escapeText(issue.section)}</span><i>Echoes　№ ${issue.number}</i></div>
+   <figure class="plate"><img src="${imagePath}" alt="${escapeText(issue.artAlt)}"></figure>
+   <h1>${escapeText(issue.title)}</h1>
+   <p class="question">${issue.question.map(q=>'<span>'+escapeText(q)+'</span>').join('')}</p>
+   <p class="scene">${escapeText(issue.opening)}</p>
+   ${published?`<button class="textlink cross" data-answer="0">从这个问题读起 ${arrow}</button>`:''}
   </section>
   <section class="leaf right catalogue">
    <div class="folio-line"><i>Contents</i><span>本期目录</span></div>
@@ -424,23 +479,29 @@ function article(i){
   const lang=parallel?(right?'zh':'en'):mode;
   const start=parallel||!right?0:Math.ceil(size/2);
   const end=parallel||right?size:Math.ceil(size/2);
-  const heading=lang==='en'?`<h1 lang="en">${work.subtitle}</h1>`:`<h1>${work.title}</h1>`;
-  const author=lang==='en'?'Echoes':'回响';
-  const title=`<div class="work-title">${heading}${lang==='both'?`<i lang="en">${work.subtitle}</i>`:''}<div class="by">${author}</div></div>`;
+  const heading=lang==='en'?`<h1 lang="en">${escapeText(work.subtitle)}</h1>`:`<h1>${escapeText(work.title)}</h1>`;
+  const author=published?work.publisher:lang==='en'?'Echoes':'回响';
+  const title=`<div class="work-title">${heading}${lang==='both'?`<i lang="en">${escapeText(work.subtitle)}</i>`:''}<div class="by">${published?ext(work.url,author):escapeText(author)}</div></div>`;
   const body=work.paragraphs.slice(start,end).map((p,j)=>{
-   const para=l=>`<p lang="${l}">${p[l]}</p>`;
-   return `<div class="passage${p.quote?' quotation':''}" data-paragraph="${start+j}">
+   const para=l=>{
+    const value=p.prompt&&l==='en'?p.en.replace(/^\(\((Wikinews|WN)\)\)\s*:/,'$1:'):p[l];
+    return `<p lang="${l}">${escapeText(value)}</p>`;
+   };
+   const other=published&&works[1-i];
+   const compare=other&&start+j===work.focus+1&&(!parallel||right);
+   return `<div class="passage${p.quote?' quotation':p.prompt?' prompt':''}" data-paragraph="${start+j}">
     ${lang!=='zh'?para('en'):''}${lang!=='en'?para('zh'):''}
+    ${compare?`<button class="textlink cross" data-answer="${1-i}">读${escapeText(other.shortName)}的回答 ${arrow}</button>`:''}
     ${p.quote?`<div class="attribution">${ext(p.url,p.source,p.en)}</div>`:''}</div>`;
   }).join('');
-  const links=[...new Map(work.paragraphs.map(p=>[p.url,p.source.split(' · ').pop()]))].map(([url,s])=>ext(url,s)).join('　');
+  const links=published?ext(work.url,work.publisher)+'　'+ext(work.license,'CC BY 2.5'):[...new Map(work.paragraphs.map(p=>[p.url,p.source.split(' · ').pop()]))].map(([url,s])=>ext(url,s)).join('　');
   return `<section class="leaf ${right?'right':'left'}">
-   <div class="folio-line"><i>${right?'The Third Camera':'Echoes　№ 01'}</i><span>${right?'第三台摄影机':num(i)+'　电影手记'}</span></div>
+   <div class="folio-line"><i>${right?escapeText(issue.subtitle):'Echoes　№ '+issue.number}</i><span>${right?escapeText(issue.title):num(i)+'　'+escapeText(issue.section)}</span></div>
    ${!right||parallel?title:''}${body}
-   ${right?`<div class="references">参考资料　${links}</div>`:''}
+   ${right?`<div class="references">${published?'原刊':'参考资料'}　${links}</div>`:''}
   </section>`;
  };
- return `<div class="textpage"><article class="pages${parallel?' parallel':''}" style="--rows:${size+3}" data-index="${i}" aria-label="${work.title}">
+ return `<div class="textpage"><article class="pages${parallel?' parallel':published?' linear':''}" style="--rows:${size+3}" data-index="${i}" aria-label="${escapeText(work.title)}">
   ${leaf(false)}${leaf(true)}</article>
   <nav class="pager" aria-label="翻阅">
    <button aria-label="${i===0?'目录':'上一篇'}" data-go="${i===0?'index':i-1}">${arrow}${i===0?'目录':'上一篇'}</button><span>${num(i)} / ${num(works.length-1)}</span>
@@ -486,7 +547,12 @@ function lab(){
  <button class="action" data-go="1">为什么需要第三台摄影机？ ${arrow}</button></section></div>`;
 }
 function openPanel(mode){
- if(mode==='about')inner.innerHTML=`<div class="colophon"><h2 id="dialogName">出版信息</h2>
+ if(published&&mode==='about')inner.innerHTML=`<div class="colophon"><h2 id="dialogName">出版信息</h2>
+   <p>回响 · ${escapeText(issue.section)} ${issue.number}<br>${escapeText(issue.title)}</p>
+   <p>${works.map(w=>ext(w.url,w.subtitle)).join('<br>')}</p>
+   <p>${escapeText(issue.credit)} ${ext(works[0].license,'CC BY 2.5')}</p>
+   <p>封面与扉页选自 ${ext(issue.artUrl,issue.artCredit)}</p></div>`;
+ else if(mode==='about')inner.innerHTML=`<div class="colophon"><h2 id="dialogName">出版信息</h2>
   <p>回响 · 电影手记 01<br>第三台摄影机</p>
   <p>本期收录回响的三篇电影手记。中英双语稿由 AI 根据主创访谈与报道编写，每篇末尾列出参考资料。文中引语保留受访者原话与出处。</p>
   <p>引语由 AI 译成中文。导读采用 AI 合成语音。</p>
@@ -646,6 +712,7 @@ window.addEventListener('resize',settle);
 reduce.addEventListener('change',settle);
 narrow.addEventListener('change',()=>reflow(mode));
 function variant(){
+ if(published)return 'A';
  const v=new URL(location.href).searchParams.get('variant');
  return ['A','B','C'].includes(v)?v:'A';
 }
@@ -654,7 +721,8 @@ function render(){
  const old=snapshot();
  grip=null;
  if(sheet.open)sheet.close();
- const v=variant(), i=works.findIndex((_,k)=>location.hash==='#'+num(k));
+ const v=variant(), answer=published&&location.hash.endsWith('-answer');
+ const i=works.findIndex((_,k)=>location.hash==='#'+num(k)+(answer?'-answer':''));
  const index=v==='A'&&location.hash==='#index', reading=v==='A'&&i>=0;
  document.body.classList.toggle('dark',v==='C');
  document.body.classList.toggle('closed',v==='A'&&!index&&!reading);
@@ -665,16 +733,19 @@ function render(){
  document.querySelector('.modes').hidden=!reading;
  updateModes();
  page.innerHTML=v==='C'?lab():v==='B'?originals():index?contents():reading?article(i):cover();
- document.title=(v==='C'?'取景实验':v==='B'?'访谈短摘':reading?works[i].title:'第三台摄影机')+' · 回响';
+ document.title=(v==='C'?'取景实验':v==='B'?'访谈短摘':reading?works[i].title:issue.title)+' · 回响';
  const book=page.querySelector('.book');
  if(book)tilt(book);
  window.scrollTo(0,0);
- transition(old,snapshot());
+ if(answer&&reading){
+  const paragraph=page.querySelector('[data-paragraph="'+works[i].focus+'"]');
+  window.scrollBy(0,paragraph.getBoundingClientRect().top-document.querySelector('header').offsetHeight-16);
+ }else if(!old?.pages?.classList.contains('linear')&&!page.querySelector('.linear'))transition(old,snapshot());
 }
-function go(target,replace=false){
+function go(target,replace=false,answer=false){
  const url=new URL(location.href);
  if(target==='B'||target==='C'||variant()!=='A')url.searchParams.set('variant',target==='B'||target==='C'?target:'A');
- url.hash=target==='index'?'index':works[Number(target)]?num(+target):'';
+ url.hash=target==='index'?'index':works[Number(target)]?num(+target)+(answer?'-answer':''):'';
  if(url.href===location.href){render();return;}
  try{history[replace?'replaceState':'pushState'](null,'',url);render()}catch{location.assign(url.href)}
 }
@@ -690,6 +761,7 @@ document.addEventListener('click',e=>{
  const d=b.dataset;
  if('modal' in d)openPanel(d.modal);
  if('go' in d)go(d.go);
+ if('answer' in d)go(d.answer,false,true);
  if('mode' in d&&d.mode!==mode)reflow(d.mode);
  if('shot' in d){
   const i=+d.shot, frame=page.querySelector('.frame');

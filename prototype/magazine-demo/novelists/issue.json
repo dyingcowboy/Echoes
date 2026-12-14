@@ -1,0 +1,204 @@
+{
+  "number": "02",
+  "title": "动笔之前",
+  "subtitle": "Before the First Line",
+  "section": "作家访谈",
+  "sectionEn": "WRITERS IN CONVERSATION",
+  "question": [
+    "作家最初的创作冲动，",
+    "从哪里来？"
+  ],
+  "opening": "2008 年初，维基新闻先后问了两位惊悚小说家同一个问题。一个人想起了大海，另一个人想起了自己在外交部门的那些年。",
+  "artUrl": "https://commons.wikimedia.org/wiki/File:Vincent_van_Gogh_-_Piles_of_French_novels_-_Google_Art_Project.jpg",
+  "artAlt": "摊开的书页之间，层叠着一本本黄封面的小说",
+  "artCredit": "文森特·梵高《成堆的法国小说》，梵高博物馆藏，图源 Google Art Project / Wikimedia Commons。",
+  "credit": "原文由维基新闻贡献者（Contributors to Wikimedia projects）撰写。回响保留两篇访谈的正文和问答顺序，整理了排版和说话人标记，省略网页导航与外部链接列表。中文译文和卷首导读由 AI 编写。原文及中译采用",
+  "works": [
+    {
+      "title": "维基新闻专访小说家杰里米·罗宾逊",
+      "subtitle": "Wikinews interviews novelist Jeremy Robinson",
+      "name": "杰里米·罗宾逊",
+      "shortName": "罗宾逊",
+      "publisher": "Wikinews",
+      "url": "https://en.wikinews.org/wiki/Wikinews_interviews_novelist_Jeremy_Robinson",
+      "license": "https://creativecommons.org/licenses/by/2.5/",
+      "focus": 7,
+      "thread": "他画过漫画，也拍过电影。问他平日里靠什么找灵感，他说，出海一天就够他写上一个月。",
+      "paragraphs": [
+        {
+          "en": "Thursday, March 13, 2008",
+          "zh": "2008 年 3 月 13 日，星期四",
+          "prompt": false
+        },
+        {
+          "en": "Wikinews held an exclusive interview with Jeremy Robinson, the bestselling American author from Massachusetts who wrote the thrillers The Didymus Contingency, Raising the Past and Antarktos Rising.",
+          "zh": "维基新闻独家专访了来自美国马萨诸塞州的畅销书作家杰里米·罗宾逊。他是惊悚小说《The Didymus Contingency》《Raising the Past》和《Antarktos Rising》的作者。",
+          "prompt": false
+        },
+        {
+          "en": "Before deciding to take up the writing of fiction, Robinson was an artist and moviemaker. He says of his years before getting published, \"I lived well under the poverty line.....so I could write.\"",
+          "zh": "在决定写小说之前，罗宾逊是位艺术家，也拍电影。谈起作品得以出版前的那些年，他说：“我一直过着远在贫困线以下的日子……这样我才能写作。”",
+          "prompt": false
+        },
+        {
+          "en": "Although his first book, The Didymus Contingency, was self-published, the following two were released through a small press. Recently, he signed a three book deal with St. Martin's Press, a major publisher. He said that he was \"pretty excited\" about this.",
+          "zh": "罗宾逊的第一本书《The Didymus Contingency》是自己出版的，后两本则由一家小出版社发行。不久前，他与大型出版机构圣马丁出版社签下了三本书的合约。他说自己为此“挺激动的”。",
+          "prompt": false
+        },
+        {
+          "en": "Robinson is currently at work on two other novels.",
+          "zh": "眼下，罗宾逊还在写另外两部长篇小说。",
+          "prompt": false
+        },
+        {
+          "en": "((Wikinews)) : You've written three novels. Tell us about them.",
+          "zh": "维基新闻：您写了三部长篇小说，能给我们讲讲吗？",
+          "prompt": true
+        },
+        {
+          "en": "Mr. Robinson: I've actually written six novels, three of which are published, and they're all very different from each other. Focusing on the three published books; my first novel The Didymus Contingency is a time travel thriller where the main characters go back in time, one of them to disprove the story of Jesus, the other to stop him. My second novel, Raising the Past, is a straight forward sci-fi, arctic thriller that launches into action when a team of scientists discovers an alien artifact clutched in the arms of a woman...whose frozen inside the belly of a preserved mammoth. The newest of the three published, and my favorite, is Antarktos Rising. This story starts off with a global catastrophe as the Earth's crust shifts moving the North Pole to North Dakota and Antarctica (Antarktos) to the equator. 2.6 billion people die in the first few chapters and the ravaged world turns to Antarctica as a new promised land...but the continent has already been claimed by the Nephilim-bad guys straight out of the book of Genesis.",
+          "zh": "罗宾逊：其实我写了六部长篇，出版了三部，每部都很不一样。就说已经出版的这三部吧。我的第一部小说《The Didymus Contingency》是个穿越时空的惊悚故事。两位主人公回到过去，一个要证明耶稣的故事并不属实，另一个要阻止他。第二部《Raising the Past》是部地地道道的北极科幻惊悚小说。故事一上来，一队科学家发现，一个女人怀里紧紧抱着一件外星文明的遗物……而她整个人都冻在一头保存完好的猛犸象肚子里。三部里最新出版的，也是我个人最喜欢的，是《Antarktos Rising》。开篇就是一场全球性的灾难。地壳发生位移，北极点挪到了北达科他州，南极洲（Antarktos）则移到了赤道。头几章里就死了二十六亿人。满目疮痍的世界把目光投向南极洲，视它为新的应许之地……可那片大陆早就让巨人族占了。他们就是从《创世记》里走出来的那群反派。",
+          "prompt": false
+        },
+        {
+          "en": "((WN)) : What inspires you to write?",
+          "zh": "维基新闻：是什么给了您写作的灵感？",
+          "prompt": true
+        },
+        {
+          "en": "Mr. Robinson: I suppose I was born with an insatiable appetite for story telling. When I was younger I expressed this through art, and to an extent still do. I was an illustration major in college and began illustrating comics after college. But writing crept in and hooked me. It's a much satisfying way to flesh out a story and the world the characters live in-more than comics, more than movies (both of which I tried before making the final switch to novels). As far as day to day inspiration. I suppose I would say nature. The power and mysteriousness of it. Primarily the ocean. A day on the ocean can power a month of writing.",
+          "zh": "罗宾逊：我想，我大概天生就爱讲故事，怎么讲都不过瘾。小时候我靠画画来满足这股欲望，现在多少也还这样。大学里我学的是插画，毕业后就开始画漫画。可写作不知不觉地溜了进来，把我迷住了。要让一个故事、让人物生活的那个世界一点点有血有肉，写小说带给我的满足感，比画漫画、拍电影都大得多。彻底转向小说之前，这两样我都试过。至于平日里的灵感，我想，应该说是大自然吧。它的力量，它的神秘。尤其是大海。在海上待一天，就够我写上一个月。",
+          "prompt": false
+        },
+        {
+          "en": "((WN)) : What sets your books apart from the rest how are they different, unique?",
+          "zh": "维基新闻：您的书跟别人的有什么不同？独特之处在哪里？",
+          "prompt": true
+        },
+        {
+          "en": "Mr. Robinson: I would say my ability to tackle heavy, sometimes even controversial topics in a fun way. Didymus tackles the life, death and resurrection of Jesus. Antarktos covers creationism vs. evolution, a genetic cause for Noah's flood and the account of the Nephilim in Genesis. But because I'm not writing with the intent of convert people to any idea, philosophy or religion (because I don't necessarily agree with the viewpoints of my characters-they're their own people) they don't read as being preachy or antagonistic. So I'm able to handle religious topics in mainstream thrillers that are otherwise relegated to Christian fiction-meaning they're written for Christians. I chose to write this way because I can handle topics and concepts that are exciting while concentrating on making the pace breakneck, the plot twisting and the characters enjoyable. I don't get bogged down by trying to prove a personal point of view. In my upcoming series I do the same thing, but with mythology as opposed to Biblical topics...which leads to the next question.",
+          "zh": "罗宾逊：我想，可能在于我能把沉重的、有时甚至颇有争议的话题讲得很有趣。《The Didymus Contingency》写的是耶稣的生、死与复活。《Antarktos Rising》谈到神创论与进化论之争，从基因的角度解释挪亚时代那场大洪水的起因，还写到了《创世记》里关于巨人族的记载。我写小说，无意劝谁接受某种观念、哲学或宗教。书里的人物有他们自己的想法，我也未必赞同。所以这些书读起来没有说教味，也不会让人觉得我在跟谁过不去。这样一来，我就能在主流惊悚小说里谈一些宗教话题。换作平常，这类题材往往只在基督教小说里出现，也就是专写给基督徒看的那类小说。我选择这种写法，是因为我既能碰那些让我兴奋的题材和想法，又能把心思放在打磨故事上，让节奏快得令人喘不过气，让情节一波三折，让人物讨人喜欢。我不用为了证明自己的某个观点而陷进去，寸步难行。接下来要出的系列小说，我也打算这么写，只是这回从《圣经》题材换到了神话……这就说到下一个问题了。",
+          "prompt": false
+        },
+        {
+          "en": "((WN)) : Will you be writing another novel soon?",
+          "zh": "维基新闻：您近期还会写新小说吗？",
+          "prompt": true
+        },
+        {
+          "en": "Mr. Robinson: I am currently writing two novels (my seventh and eighth). The first, ACHE, deals with the subject of hell, but I'm keeping the story under wraps. Don't want to kill the surprise. The second novel I'm working on now, ROUSE, is the first book in a three book series that I've just signed on with St. Martins Press to write! This deal was actually just announced today, so I'm pretty excited. The series follows a team of Delta Force operatives known as the Chess Team: King, Queen, Knight, Rook, Bishop and their handler Deep Blue. In book one they battle a terrorist-friendly biopharmaceutical company working on human limb regeneration, whose experiments unleash the pinnacle of physical regeneration-the ancient creature known as the Hydra. This is James Rollins meets Matthew Reilly. Should be a ton of fun. The first book comes out Spring/Summer 2009.",
+          "zh": "罗宾逊：我手上正在写两部小说，是我的第七部和第八部。第一部《ACHE》写的是地狱，至于故事嘛，我先保密，免得坏了惊喜。另一部《ROUSE》是三部曲的第一部。我刚跟圣马丁出版社签约，要写的就是这套书！这桩签约其实今天才公布，所以我挺激动的。这个系列讲的是三角洲部队里一支绰号叫“棋队”的行动小组。队员们的代号是王、后、马、车、象，负责指挥他们的叫“深蓝”。第一部里，他们要对付一家跟恐怖分子有勾连的生物制药公司。这家公司在研究人体肢体再生，实验中竟放出了一种把再生能力发挥到极致的远古生物，九头蛇许德拉。你可以想象一下詹姆斯·罗林斯碰上马修·赖利。应该会非常好玩。第一部将在 2009 年春季或夏季出版。",
+          "prompt": false
+        },
+        {
+          "en": "((WN)) : Is there any advice you can give some of the authors reading this who are struggling with their writing?",
+          "zh": "维基新闻：有些读者也在写作，眼下可能正犯难。您能给他们一点建议吗？",
+          "prompt": true
+        },
+        {
+          "en": "Mr. Robinson: There is a lot of stereotypical advice for this question. Some say write a page a day. Some say to have someone other than your mother critique your work. It's all good advice. But my experience has taught me that a ridiculous amount of commitment can make big things happen. When I wrote my first fiction it was abysmal. Absolute garbage. That was ten years ago. Here's what I did in the past ten years to get to my St. Martin's deal. Wrote six novels. Wrote twenty-something short stories. Wrote thirteen screenplays. Interned at an agency. Self-published the first edition of Didymus Contingecy. Went with a small press for the next two. Rewrote the majority of all the previous writing several times. That's really an insane amount of work, the majority of it not making me a dime. I lived well under the poverty line for years so I could write. The point is, do not expect to write a novel, sell and hit the NY Times bestseller list. It's more likely you'll spend the next ten years trying...and that's if you spend 30 - 40 hours a week on your writing like I have. Could take fifteen years. But if you want it. If you really want it and can't imagine doing anything, you'll enjoy the process...though perhaps not the Ramen Noodles. My only other advice is to become a master at marketing and self-promotion. Publishers are really looking for authors who know how to build an audience and kick start word-of-mouth.",
+          "zh": "罗宾逊：说起这个，老生常谈的建议有一大堆。有人说，每天写一页。有人说，找个人评评你的作品，别光找你妈。这些建议都挺好。不过我自己的经历让我明白，肯下大得离谱的功夫，就真能干成点大事。我头一回写小说，写得惨不忍睹，简直是一堆垃圾。那是十年前的事了。为了走到和圣马丁签约这一步，过去十年里，我都做了些什么呢？写了六部长篇。二十多篇短篇。十三个电影剧本。在一家经纪公司实习过。自己出了《The Didymus Contingency》的第一版。接下来两本交给了一家小出版社。前面写的那些东西，绝大部分我都重写过好几遍。这工作量真是大得吓人，其中大半连一毛钱也没给我挣到。为了能写作，我有好几年过的日子都远在贫困线以下。我想说的是，别指望写完一本小说，卖出去，就能登上《纽约时报》畅销书榜。更有可能的是，接下来十年你都在为此努力……这还得是你像我一样，每周拿出三四十个小时来写作。也许得花十五年。可要是你想写，真心想写，想象不出自己还能干点别的什么，你就会享受这个过程……至于方便面，你大概就没那么喜欢了。最后就一条建议，练就一身营销和自我推介的本事。出版社如今特别想找的，是懂得怎么一点点聚起读者、让口碑传开的作家。",
+          "prompt": false
+        }
+      ]
+    },
+    {
+      "title": "维基新闻专访小说家詹姆斯·布鲁诺",
+      "subtitle": "Wikinews interviews novelist James Bruno",
+      "name": "詹姆斯·布鲁诺",
+      "shortName": "布鲁诺",
+      "publisher": "Wikinews",
+      "url": "https://en.wikinews.org/wiki/Wikinews_interviews_novelist_James_Bruno",
+      "license": "https://creativecommons.org/licenses/by/2.5/",
+      "focus": 9,
+      "thread": "做了二十五年国家安全工作，他常想，小说也写不过现实。后来他提前退休，写起了政治惊悚小说。",
+      "paragraphs": [
+        {
+          "en": "Saturday, February 23, 2008",
+          "zh": "2008 年 2 月 23 日，星期六",
+          "prompt": false
+        },
+        {
+          "en": "Wikinews held an exclusive e-mail interview with James Bruno, author of the political thrillers CHASM and Permanent Interests.",
+          "zh": "维基新闻通过电子邮件独家专访了詹姆斯·布鲁诺。他是两部政治惊悚小说《CHASM》和《Permanent Interests》的作者。",
+          "prompt": false
+        },
+        {
+          "en": "Bruno, a former diplomat with the U.S. Department of State, military intelligence officer and journalist, retired early to take up writing. He says that because of his experiences, his books \"possess an authenticity rarely matched in the political thriller genre.\"",
+          "zh": "布鲁诺曾任美国国务院外交官，也做过军事情报官和记者。为了写作，他提前退休了。他说，正是这些经历，让他的作品有了“同类政治惊悚小说鲜能企及的真实感”。",
+          "prompt": false
+        },
+        {
+          "en": "When asked about what inspires him to write he replied, \"During twenty-five years of working on national security in the federal government, I regularly faced situations which made me say, 'Fiction can't rival this.'\"",
+          "zh": "问起是什么激发了他写作的念头，他答道：“我在联邦政府做了二十五年国家安全工作，常常碰到一些事，让我忍不住感叹，‘小说也写不过现实啊。’”",
+          "prompt": false
+        },
+        {
+          "en": "Bruno holds M.A. degrees from the U.S. Naval War College and Columbia University as well as a B.A. from George Washington University.",
+          "zh": "布鲁诺拥有美国海军战争学院和哥伦比亚大学的两个硕士学位，以及乔治·华盛顿大学的学士学位。",
+          "prompt": false
+        },
+        {
+          "en": "His books are currently available on Amazon.com and Lulu.com.",
+          "zh": "他的作品目前可在 Amazon.com 和 Lulu.com 购得。",
+          "prompt": false
+        },
+        {
+          "en": "((WN)) : You've written two political thrillers. Tell us about them.",
+          "zh": "维基新闻：您写过两部政治惊悚小说。能给我们讲讲吗？",
+          "prompt": true
+        },
+        {
+          "en": "Mr. Bruno: CHASM is about Washington powerholders, who, in pursuit of their own ambitions, take actions which trample on the little guy. But one average citizen, a victim of their policies, embarks on a quest to expose the hypocrisy and lies. It also demonstrates how malicious policies can overwhelm their implementers, dragging them into hellish behavior and self-destruction.",
+          "zh": "布鲁诺：《CHASM》写的是华盛顿那些手握大权的人。他们为了实现自己的野心，肆意践踏小人物的利益。可有个普通人，自己就是这些政策的受害者，决心把其中的虚伪和谎言揭露出来。书里还写到，一项用心险恶的政策，怎么会反过来吞噬执行者，逼得他们干出魔鬼般的勾当，最终走向自我毁灭。",
+          "prompt": false
+        },
+        {
+          "en": "Permanent Interests is about a nexus between senior government officials and organized crime. The story authentically captures political intrigue, greed and treachery in the highest levels of government. And it all comes crashing down in face of relentless pursuit of the truth by the system's would-be victims.",
+          "zh": "《Permanent Interests》写的是政府高官与有组织犯罪集团之间的勾连。故事如实描绘了政府最高层的权谋、贪婪与背叛。那些原本眼看就要沦为这套体制牺牲品的人，紧追着真相不放。到头来，这一切都轰然崩塌了。",
+          "prompt": false
+        },
+        {
+          "en": "((WN)) : What inspires you to write?",
+          "zh": "维基新闻：是什么给了您写作的灵感？",
+          "prompt": true
+        },
+        {
+          "en": "Mr. Bruno: During twenty-five years of working on national security in the federal government, I regularly faced situations which made me say, \"Fiction can't rival this.\" Senior White House officials who leak classified information to the press, a Cuban spy who gave up our secrets in real time to Castro, CIA agents with Keystone Kops skills, incompetent ambassadors, our early lethal aid to the progenitors of the Taliban all made me wonder sometimes how we ever did anything right in our foreign policy. Our debacle in Iraq, the Valerie Plame case, bin-Laden's escape, distorting intelligence for political ends and condoning of torture only reconfirm my sentiment. So, I cut short my diplomatic career to have more fun writing stories which encompass the chicanery and fecklessness of government. I am legally required to have all of my books vetted by State Department censors prior to publishing. So far, they've posed no objections.",
+          "zh": "布鲁诺：我在联邦政府做了二十五年国家安全工作，常常碰到一些事，让我忍不住感叹，“小说也写不过现实啊。”白宫高官向媒体泄露机密，有个古巴间谍一拿到我们的秘密就转手交给卡斯特罗，还有些中情局特工，身手活像默片里那群滑稽警察（Keystone Kops）。再加上那些不称职的大使，还有我们早年给塔利班前身提供的军火援助，想起这些，我有时真纳闷，我们的外交政策居然还有做对的时候？后来，我们在伊拉克的惨败、瓦莱丽·普莱姆事件、本·拉登的逃脱，以及为了政治目的歪曲情报、纵容酷刑的种种做法，更让我认定了这一点。所以我提前结束了外交生涯，去做件更有意思的事，把政府里那些尔虞我诈和不负责任的行径写进故事。按照法律规定，我每本书出版前都得交给国务院的审查人员过目。到目前为止，他们还没提过异议。",
+          "prompt": false
+        },
+        {
+          "en": "((WN)) : What sets your books apart from all the rest? How are they unique, different?",
+          "zh": "维基新闻：跟其他人的作品相比，您的书有什么与众不同的地方？独特在哪里？",
+          "prompt": true
+        },
+        {
+          "en": "Mr. Bruno: I have spent ample time at the White House and have worked shoulder-to-shoulder with the Secret Service on presidential security overseas. I also know the Pentagon, CIA and other national security agencies well. Based on these experiences, my stories possess an authenticity rarely matched in the political thriller genre. My background as a news reporter gives me an eye for detail as well as a honed sense of suspense-filled action.",
+          "zh": "布鲁诺：我在白宫待过很长时间。总统出访时，我也曾和特勤局的同事并肩工作，一同负责总统在海外的安全。五角大楼、中情局和其他国家安全机构，我都很熟悉。这些经历让我的故事有了同类政治惊悚小说鲜能企及的真实感。当新闻记者的经历也让我善于捕捉细节，磨出了把握紧张悬疑场面的敏锐直觉。",
+          "prompt": false
+        },
+        {
+          "en": "((WN)) : Will you be writing another novel soon?",
+          "zh": "维基新闻：您近期还会写新小说吗？",
+          "prompt": true
+        },
+        {
+          "en": "Mr. Bruno: I am completing a thriller about a CIA officer who gets in the way of a huge Caspian Sea oil deal. In doing so, he becomes the target of his superiors in Washington. The characters in this story will be more multifaceted and nuanced; the plot will underscore the lack of black and white solutions to problems and the fact that there are no pure heroes or pure villains among those who implement our national security goals. Strong women play prominent roles in this story. I hope to have the book out on the shelves this year.",
+          "zh": "布鲁诺：我手头有部惊悚小说快写完了。书里有个中情局官员，挡了一笔数额巨大的里海石油交易的路，结果成了华盛顿那帮上司的眼中钉。这回的人物会有更多面貌，刻画也会更细腻。通过情节，我想让人看到，解决问题很难有非黑即白的办法，而在那些负责落实我国国家安全目标的人中间，也找不出十足的英雄或彻头彻尾的恶棍。几位坚强的女性在这个故事里挑大梁。我希望这本书今年就能上架。",
+          "prompt": false
+        },
+        {
+          "en": "((WN)) : Is there any advice you can give some of the authors reading this who are struggling with their writing?",
+          "zh": "维基新闻：有些读者也在写作，眼下可能正犯难。您能给他们一点建议吗？",
+          "prompt": true
+        },
+        {
+          "en": "Mr. Bruno: There are no magic bullets to becoming a successful published writer. There are two essential ingredients: a) hone your writing skills till you're satisfied they are of a professional caliber; and b) persevere, persevere, persevere. With the conglomeratization of the publishing industry and the bottom-line-driven motive to stick with a few proven authors, it is harder than ever to land an agent and to get published in fiction. But somebody has to succeed and you must believe you are that somebody.",
+          "zh": "布鲁诺：要让自己的作品出版，成为一名成功的作家，没什么灵丹妙药。有两样东西少不了。头一条，反复打磨自己的笔头，直到你确信自己已经达到了专业水准。第二条，坚持，坚持，再坚持。出版业日益集中到几家大集团手里。出于盈利考虑，出版社只愿意跟少数几位销量有保证的作家合作。如今，写小说的人想找到经纪人、把书出版，比以往任何时候都难。可总会有人成功，你得相信那个人就是你。",
+          "prompt": false
+        }
+      ]
+    }
+  ]
+}
