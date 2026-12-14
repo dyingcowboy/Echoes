@@ -8,6 +8,24 @@ const template = execFileSync('.venv/bin/python', ['-c',
 ], {env:{...process.env, PYTHONPATH:'server'}, encoding:'utf8', maxBuffer:8*1024*1024});
 const marks = [{title:'一部想看的电影', medium:'movie', status:'想看'}];
 
+function returnFromPortrait(portrait) {
+  const html = template.replace('__READER_CARDS__', JSON.stringify({portrait, portraitHistory18:[]}));
+  const messages = [];
+  const dom = new JSDOM(html, {url:'https://echoes.test/initial-visit.html?start=portrait',
+    runScripts:'dangerously', pretendToBeVisual:true, beforeParse(win) {
+      win.scrollTo = win.HTMLElement.prototype.scrollIntoView = () => {};
+      win.parent = {postMessage:message=>messages.push(message)};
+    }});
+  try {
+    const main = dom.window.document.querySelector('main');
+    assert.doesNotMatch(main.textContent,/文化地图/);
+    const back = [...main.querySelectorAll('button')].find(button=>button.textContent.includes('书房'));
+    assert.ok(back);
+    back.click();
+    assert.equal(messages[0]?.path,'study');
+  } finally {dom.window.close();}
+}
+
 async function journey({fromShelf, startWithWords, switchAt}) {
   const old = fromShelf ? {source:'douban', title:'旧名片', entries:marks} : null;
   const submissions = [], followUps = [];
@@ -253,6 +271,8 @@ async function personalVisits() {
 }
 
 (async () => {
+  returnFromPortrait(null);
+  returnFromPortrait({source:'conversation', trait:'form', title:'形式玩家'});
   await personalVisits();
   for (const fromShelf of [true,false]) await journey({fromShelf, startWithWords:false});
   for (const switchAt of [0,1,2]) await journey({fromShelf:true, startWithWords:true, switchAt});

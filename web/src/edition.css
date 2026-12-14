@@ -70,7 +70,6 @@ html:has(dialog[open]) {overflow:hidden}
 .room-panel .room-menu {counter-reset:entry}
 .room-panel .room-menu a:after {content:"→";margin-left:auto}
 .room-panel .room-menu a:last-child {border:0}
-.room-panel .private-search {border-top:0;margin-top:8px}
 .study-archive .room-menu {display:flex;align-items:center;gap:24px;border-block:1px solid var(--ink);margin-bottom:20px}
 .study-archive .room-menu a {color:var(--ink);padding:0;display:flex;align-items:center;min-height:48px;text-decoration:none}
 .study-archive .room-menu a[aria-current] {background:none;color:var(--rust);box-shadow:inset 0 -2px var(--rust)}

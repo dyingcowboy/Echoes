@@ -17,7 +17,7 @@ export function Portrait({ firstVisit, refresh, run }: {
           const prefix = invitedPreview ? 'talk?intro=1&q=' : 'talk?q=';
           go(prefix + encodeURIComponent('我们初次见面聊到的那件事，我也想听听你的看法。'));
         } else {
-          go(path === 'study/map' ? 'study/map' : 'roam');
+          go(path === 'study' ? 'study' : 'roam');
         }
       });
     }

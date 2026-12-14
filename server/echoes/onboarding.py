@@ -213,6 +213,10 @@ def survey_template():
     end = source.index("addEventListener('popstate'", start)
     bridge = Path(__file__).with_name("survey-bridge.js").read_text()
     source = source[:start] + bridge + "\n" + source[end:]
+    # Portrait revisits also use the released empty state and older card layouts.
+    source = source.replace("action('wiki','← 文化地图'", "action('study','← 书房'")
+    source = source.replace("action('wiki','回到文化地图'", "action('study','回到书房'")
+    source = source.replace("存入文化地图", "保存文化画像")
     # Replace the prototype's clipboard import with the live first-visit screen.
     start = source.index("function doubanEntry19(){")
     end = source.index("function selectedFilters20", start)

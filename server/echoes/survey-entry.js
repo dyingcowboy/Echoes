@@ -12,7 +12,7 @@ function byUlysses(note='') {
 }
 
 function leaveVisit() {
-  return visitButton('leave',view.welcome21?'先去漫游':'回到文化地图');
+  return visitButton('leave',view.welcome21?'先去漫游':'回到书房');
 }
 
 function chooseReplyMode() {
@@ -250,7 +250,7 @@ function showCultureCard(card) {
       <span class="cat-letter"><img src="/ulysses.png" alt=""><strong>给刚认识的你</strong><span>${esc(greeting)}</span><i>尤利西斯</i></span></span>
     </span></button><p class="flip-hint" aria-live="polite">${sealed?'轻触卡片揭晓':'翻到背面，有一句话写给你'}</p>
     <div class="visit-actions card-actions" ${sealed?'hidden':''}>
-      ${action(view.welcome21?'home':'wiki',view.welcome21?'开始漫游 →':'回到文化地图','visit-primary')}
+      ${action(view.welcome21?'home':'study',view.welcome21?'开始漫游 →':'回到书房','visit-primary')}
       ${card.conversation ? visitButton('talk','和尤利西斯接着聊') : ''}
       ${visitButton('share','预览分享卡面')}
       ${card.source==='douban' && card.entries?.length ? visitButton('continueShelf','从这些作品接着聊') : ''}
@@ -345,7 +345,7 @@ document.addEventListener('click', event => {
         delete view.replyMode; delete view.manualTitle; delete view.survey18;
       }
       delete view.chat; view.stage='works'; meet(); break;
-    case 'leave': go(view.welcome21?'home':'wiki'); break;
+    case 'leave': go(view.welcome21?'home':'study'); break;
   }
 });
 

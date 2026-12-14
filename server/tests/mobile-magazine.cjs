@@ -7,11 +7,14 @@ const index=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const bundle=fs.readFileSync(path.join(root,index.match(/src="(\/assets\/[^"]+\.js)"/)[1]),'utf8');
 const w=new JSDOM(index,{url:'https://echoes.test/#/roam',runScripts:'outside-only',pretendToBeVisual:true}).window;
 const d=w.document,find=sel=>d.querySelector(sel);
-const library={profile:{onboarding_complete:true,taste:'帕特森'},visits:[],media:[],placements:[],notes:[],turns:[],
+const library={profile:{onboarding_complete:true,taste:'帕特森'},media:[],placements:[],notes:[],turns:[],
+  visits:[{id:'p1',revision:'essay',title:'读过的访谈',url:'https://example.org/essay',ordinal:0,questions:[]}],
   issues:[{id:'unread',title:'旧刊名',question:'旧问题',state:'ready'}]};
 let saved,exported,question;
 const issues=[], searches=[];
 w.scrollTo=()=>{};
+w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
+w.HTMLDialogElement.prototype.close=function(){this.open=false;};
 w.Blob=Blob;
 w.URL.createObjectURL=blob=>{exported=blob;return 'blob:test';};
 w.URL.revokeObjectURL=()=>{};
@@ -21,6 +24,7 @@ w.fetch=async (route,options)=>{
   const item=options.body&&JSON.parse(options.body);
   let data;
   if(route==='/api/library')data=library;
+  else if(route==='/api/study/topics'||route==='/api/wiki')data=[];
   else if(route==='/api/issues'){issues.push(item);question=item.question;data={id:'new'};}
   else if(route==='/api/roam/search'){searches.push(item.query);data=[];}
   else if(route==='/api/issues/new')data={id:'new',state:'ready',title:'专题',question,sources:[]};
@@ -207,6 +211,32 @@ function swipe(x,y){
   w.location.hash='#/media/clip';
   await wait(()=>find('.cue p'));
   assert.equal(find('.cue p').textContent,'一');
+  w.location.hash='#/study';
+  await wait(()=>find('.room-stage'));
+  assert.doesNotMatch(find('.print-sheet').textContent,/文化地图/);
+  button('档案').click();
+  await wait(()=>find('.room-panel[open]'));
+  const panel=find('.room-panel');
+  assert.deepEqual([...panel.querySelectorAll('a')].map(a=>[a.textContent,a.hash]),
+    [['重逢','#/study/reunion'],['公开设置','#/study/settings']]);
+  assert.equal(panel.querySelector('form, input'),null);
+  panel.querySelector('a').click();
+  await wait(()=>find('.shelf-book'));
+  assert.match(find('.shelf-book').textContent,/读过的访谈/);
+  find('.room-menu a[href="#/study/media"]').click();
+  await wait(()=>find('.study-collection')?.textContent.includes('Archive'));
+  find('.room-menu a[href="#/study/issues"]').click();
+  await wait(()=>find('.study-collection')?.textContent.includes('旧刊名'));
+  for(const route of ['#/study/map','#/study?q=访谈']){
+    w.location.hash=route;
+    await wait(()=>find('.room-stage'));
+    assert.doesNotMatch(d.body.textContent,/文化地图|查书房/);
+    w.location.hash='#/study/settings';
+    await wait(()=>find('a[href="#/portrait"]'));
+  }
+  w.location.hash='#/study/wiki';
+  await wait(()=>find('.study-archive h1')?.textContent==='知识条目');
+  assert.equal(find('.study-archive a').hash,'#/study');
   console.log('OK: prompt, links, direct submit, focus, origin, skip, swipe, keyboard, source credits, bilingual exports, saved media, unread issue.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());
 

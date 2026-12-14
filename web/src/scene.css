@@ -46,7 +46,7 @@ main.page:has(.room-stage){width:100%;max-width:1600px;margin:0 auto}
 .room-panel label:focus-within{outline:2px solid #9d462b}
 .room-panel .decor-save{margin:.55rem 0;border-radius:7px;padding:.48rem 1rem}
 .room-collection{border-top:1px solid #d8cdb8;padding-top:.6rem;margin-top:.6rem}
-.room-panel .room-columns{display:block}.room-panel .private-search{margin-top:1rem}
+.room-panel .room-columns{display:block}
 @media(max-width:680px) and (orientation:portrait){
  .room-stage{height:calc(100svh - 60px);min-height:360px}
  .room-world{width:max(100cqw,66.667cqh);aspect-ratio:2/3;left:35%;transform:translate(-35%,-50%)}
