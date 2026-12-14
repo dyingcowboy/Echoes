@@ -2,6 +2,8 @@
 
 **让一次好奇有下文。**
 
+[echoesroom.vercel.app](https://echoesroom.vercel.app/) · 邀请制试用，暂未开放尤里卡
+
 在回响，你有一间私人书房，也有一位陪你阅读和思考的 AI 伙伴——尤利西斯（Ulysses）。
 
 一个转眼就会忘记的问题，可以成为一期文化杂志。第一次来，尤利西斯帮你找到值得读的第一篇。相处久了，我们希望它能懂得你的兴趣和审美，把散落在不同年月里的阅读和思考联系起来，帮你看见自己一直在追问什么。
@@ -37,10 +39,13 @@
 
 **[3] AI Native 开发**　人和编码 Agent 一起设计、实现和验证回响。[自动测试](server/tests/test_study.py)检查程序能否拦下虚构的引文。联想是否有启发，留给读者判断。
 
-## 从哪里读源码
+## 技术栈与工程设计
 
-[React + TypeScript](web/src/main.tsx) · [Python + FastAPI](server/echoes/api.py) · [PostgreSQL](server/echoes/schema.sql) · [DeepSeek](server/echoes/provider.py)
+模型和选材策略可以换，一条手记仍要能带你回到当时读过的那句话。
 
-[漫游选材](server/echoes/editorial.py) · [对谈与尤里卡](server/echoes/dialogue.py) · [书房](web/src/study.tsx) · [思想轨迹](web/src/thoughtTrail.tsx)
-
-[本地运行](docs/WORKFLOW.md#本地开发和版本管理) · [技术选型](docs/ARCHITECTURE.md) · [工程指南](docs/AI_NATIVE_ENGINEERING.md) · [部署](deploy/README.md) · [邀请版试用](https://echoesroom.vercel.app/)（暂未开放尤里卡）
+| 技术栈 | 设计取舍 |
+| --- | --- |
+| React、TypeScript、Vite | 漫游和书房共用阅读器。原文和译文共用段落定位，切换语言时保留阅读位置。 |
+| Python、FastAPI | 编刊、对谈和书房各有独立模块，放在同一个服务里运行，减少部署和维护成本。 |
+| PostgreSQL | 保存文章版本，给每段原文分配稳定的标识。摘录、手记和对谈都能引用同一段文字。 |
+| DeepSeek | 搜索提供候选材料，模型负责选句和解读，程序按编号从原文取句，保留出处。 |
