@@ -27,9 +27,20 @@ async function api(page,method,path,data,status=200) {
     await page.addInitScript(()=>localStorage.setItem('echoes.reader.mode','原文'));
     const library=()=>api(page,'GET','library');
     const before=await library();
+    const completed=async id=>{
+      for(let i=0;i<80;i++){
+        const job=await api(page,'GET','issues/'+id);
+        if(job.state!=='running')return job;
+        await new Promise(resolve=>setTimeout(resolve,100));
+      }
+      throw new Error('Editorial job did not finish');
+    };
     assert.equal(before.profile.onboarding_complete,true);
     assert.equal(before.issues.length,0);
     const first=await api(page,'POST','roam/search',{query:'雨天',edition:true});
+    const edition=await completed(first.id);
+    assert.equal(edition.state,'ready',edition.error);
+    assert.equal((await api(page,'POST','roam/search',{query:'雨天',edition:true})).id,first.id);
     assert.equal((await library()).issues[0].saved,false);
     await api(page,'PUT','issues/'+first.id+'/shelf');
     assert.deepEqual((await library()).visits,before.visits);
@@ -43,8 +54,10 @@ async function api(page,method,path,data,status=200) {
     await fits();
     const question='火车经过站台时，诗人想起的都是哪些地方？';
     await page.locator('#cloud-query').fill(question);
+    const resumed=page.waitForResponse(r=>r.url().endsWith('/advance') && r.request().method()==='POST');
     await page.locator('#topic-form button').click();
-    await page.locator('.magazine .source-card').first().waitFor();
+    assert.equal((await resumed).status(),200);
+    await page.locator('.magazine-contents a').first().waitFor();
     await fits();
     assert.equal(await page.locator('.issue-front h1').textContent(),question);
     assert.equal(await page.locator('.issue-front .issue-question').count(),0);
@@ -56,10 +69,22 @@ async function api(page,method,path,data,status=200) {
     assert.equal(book.number,2);
     assert.equal(book.saved,false);
     assert.equal(book.sources.length,2);
+    for(const source of book.sources){
+      assert.equal(source.coverage,'full');
+      assert.notEqual(source.first_paragraph,source.paragraph_id);
+      const article=await api(page,'GET','articles/'+source.revision);
+      assert.equal(article.paragraphs.length,3);
+      assert.equal(article.paragraphs[0].original,'First line.');
+      assert.match(article.paragraphs[2].original,/^Last line/);
+      assert.equal(article.paragraphs[1].original,source.quote);
+      assert.doesNotMatch(JSON.stringify(article),/misleading|Only the index/);
+      assert.match(article.notice,/creativecommons/);
+    }
+    for(const op of ['pause','resume','advance'])await api(host,'POST',issue+'/'+op,undefined,404);
     await api(host,'GET',issue,undefined,404);
     await api(host,'PUT',issue+'/shelf',undefined,404);
     await api(host,'GET','articles/'+book.sources[0].revision,undefined,404);
-    await page.locator('.source-card h2 a').first().click();
+    await page.locator('.magazine-contents a').first().click();
     await page.locator('.reader-page .shelf-control button').click();
     await page.getByText('已保存到书架',{exact:true}).waitFor();
     assert.equal(await page.locator('.folio-spread,.page-turns,.shelf-control a').count(),0);
@@ -68,13 +93,13 @@ async function api(page,method,path,data,status=200) {
     await page.getByLabel('打开书架',{exact:true}).tap();
     assert.equal(await page.locator('.folio-current .folio-print').evaluate(el=>getComputedStyle(el).backgroundPosition),print);
     await page.locator('.folio-current[data-binding="'+id+'"] a').tap();
-    await page.locator('.issue-opening .issue-contents a').first().tap();
+    await page.locator('.issue-opening .magazine-contents a').first().tap();
     await page.locator('.folio-spread').waitFor();
-    assert(page.url().includes(book.sources[0].paragraph_id));
-    const progress=page.waitForResponse(r=>r.url().endsWith('/api/visits/'+book.sources[1].paragraph_id));
+    assert(page.url().includes(book.sources[0].first_paragraph));
+    const progress=page.waitForResponse(r=>r.url().endsWith('/api/visits/'+book.sources[1].first_paragraph));
     await page.getByLabel('下一页',{exact:true}).click();
     assert.equal((await progress).status(),200);
-    const paragraph=book.sources[1].paragraph_id;
+    const paragraph=book.sources[1].first_paragraph;
     assert.equal((await api(page,'GET',issue)).resume_paragraph,paragraph);
     await api(page,'PUT','marks/'+paragraph);
     const note=randomUUID();
@@ -162,6 +187,12 @@ async function api(page,method,path,data,status=200) {
     assert(page.url().includes(poems.sources[1].first_paragraph));
     await page.getByText('已保存到书架',{exact:true}).waitFor();
     assert((await library()).issues.find(i=>i.id===featured).saved);
+    const missing=await api(page,'POST','roam/search',{query:'只有摘要',edition:true});
+    const empty=await completed(missing.id);
+    assert.equal(empty.state,'empty');
+    assert.deepEqual(empty.sources,[]);
+    await api(page,'POST','issues/'+missing.id+'/resume');
+    assert.equal((await completed(missing.id)).state,'empty');
     console.log('Invited edition, shelf, page turn, re-login, trail, archive, recommendations, removal and isolation passed.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

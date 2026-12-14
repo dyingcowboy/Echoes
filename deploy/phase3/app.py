@@ -3,6 +3,7 @@ import json
 import os
 from uuid import uuid4
 
+from fastapi import BackgroundTasks
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -10,7 +11,7 @@ from pydantic import BaseModel, Field
 os.environ["ECHOES_TEST_DATABASE_URL"] = os.getenv("ECHOES_AI_DATABASE_URL", "")
 
 from base import allowed, app
-from cloud import LIMIT, TOKENS, PreviewAI, meter, totals
+from cloud import INVITED_LIMIT, LIMIT, TOKENS, PreviewAI, meter, totals
 from echoes import db, dialogue, editorial
 
 allowed["GET"] += r"|/api/(ai/usage|dialogue/[a-f0-9]{32})"
@@ -151,15 +152,11 @@ NIGHT_VOYAGE = [
 ]
 
 
-def search_edition(query, rows, featured=False):
-    """Keep search extracts distinct from the complete poems in the featured issue."""
-    issue = db.stable_id("night-voyage-v1")[:32] if featured else uuid4().hex
-    title = query if len(query) <= 18 else query[:17] + "…"
-    if featured:
-        query = "同一轮月，怎么照见三条不同的船？"
-        intro = "AI 编选 · 从李白的江水，到张继的钟声，再到王安石的归期。三首诗依维基文库所录版本转为简体。"
-    else:
-        intro = f"从「{query}」出发，选取了 {len(rows)} 份公开资料。检索节选仅供选读，完整内容请以原刊为准。"
+def featured_edition(rows):
+    issue = db.stable_id("night-voyage-v1")[:32]
+    title = "夜航三帖"
+    query = "同一轮月，怎么照见三条不同的船？"
+    intro = "AI 编选 · 从李白的江水，到张继的钟声，再到王安石的归期。三首诗依维基文库所录版本转为简体。"
     with db.transaction() as c:
         inserted = c.execute("""INSERT INTO editions(id,question,title,introduction,created_at)
                      VALUES(%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING RETURNING id""",
@@ -169,36 +166,37 @@ def search_edition(query, rows, featured=False):
         c.execute("""INSERT INTO jobs(id,state,run,taste,error)
                      VALUES(%s,'ready',%s,'','')""", (issue, uuid4().hex))
         for n, row in enumerate(rows):
-            paragraph = None
-            if row["excerpt"]:
-                text = row["lines"] if featured else [row["excerpt"]]
-                rev = db.store_article(c, row["url"], row["title"], text, "full" if featured else "search", row)
-                paragraph = db.stable_id(rev, 0)
+            rev = db.store_article(c, row["url"], row["title"], row["lines"], "full", row)
+            paragraph = db.stable_id(rev, 0)
             c.execute("""INSERT INTO edition_sources(edition_id,ordinal,url,title,excerpt,reason,
                          publisher,source_date,kind,paragraph_id,byline)
                          VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                      (issue, n, row["url"], row["title"], row["excerpt"], row["reason"] if featured else "",
-                       row["publisher"], row["date"], "古诗" if featured else "检索节选", paragraph, row["byline"]))
+                      (issue, n, row["url"], row["title"], row["excerpt"], row["reason"],
+                       row["publisher"], row["date"], "古诗", paragraph, row["byline"]))
     return {"id": issue}
 
 
 @app.post("/api/roam/search")
-def search(body: Search):
+def search(body: Search, tasks: BackgroundTasks):
     query = body.query.strip()
     if len(query) < 2:
         raise db.Problem("请写下想查的主题。")
     step = {"query": query, "sites": [], "medium": "text", "primary": True}
-    step["search_edition"] = body.edition and db.invited() and db.reading_tables_enabled()
+    edition = body.edition and db.invited() and db.reading_tables_enabled()
     if body.featured:
-        if not step["search_edition"] or query != "夜航三帖":
+        if not edition or query != "夜航三帖":
             raise db.Problem("这期推荐暂不可用。", 404)
         rows = [dict(url="https://zh.wikisource.org/wiki/" + slug, title=title, byline=author,
                      publisher="维基文库", date="", excerpt=first, lines=[first, last], reason=reason)
                 for slug, title, author, first, last, reason in NIGHT_VOYAGE]
-        return search_edition(query, rows, featured=True)
+        return featured_edition(rows)
+    if edition:
+        with db.transaction() as c:
+            issue, run = editorial.create(c, query)
+        if run:
+            tasks.add_task(editorial.run_cloud_issue, db.room.get(), issue, ai)
+        return {"id": issue}
     rows = editorial.search_candidates(step, ai, set())
-    if step["search_edition"] and rows:
-        return search_edition(query, rows)
     return [{"title": r["title"], "url": r["url"], "publisher": r["publisher"]} for r in rows]
 
 
@@ -217,4 +215,5 @@ def usage():
     with meter() as c:
         data = totals(c)
         committed = db.one(c, "SELECT committed FROM budget WHERE id=1")["committed"]
-    return {**data, "token_limit": TOKENS, "upper_yuan": committed / 1e6, "limit_yuan": LIMIT / 1e6}
+    return {**data, "token_limit": None if db.invited() else TOKENS, "upper_yuan": committed / 1e6,
+            "limit_yuan": (INVITED_LIMIT if db.invited() else LIMIT) / 1e6}

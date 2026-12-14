@@ -118,6 +118,45 @@ class FullTextSelection(unittest.TestCase):
         self.assertEqual(pairs,{answer:question})
 
     @unittest.skipUnless(os.getenv("DATABASE_URL"),"requires PostgreSQL DATABASE_URL")
+    def test_cloud_worker_respects_leases_and_only_clears_its_own_run(self):
+        with db.transaction() as conn:
+            try:
+                schema="lease_"+uuid4().hex
+                conn.execute("CREATE SCHEMA "+schema)
+                conn.execute("SET LOCAL search_path TO "+schema)
+                db.migrate(conn)
+                conn.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS lease_until timestamptz")
+                issue,original=editorial.create(conn,"谁在编这期杂志？")
+                def job():
+                    return db.one(conn,"SELECT run,lease_until FROM jobs WHERE id=%s",(issue,))
+                def take_over(issue,run,provider,**kwargs):
+                    self.assertEqual(db.room.get(),2)
+                    self.assertTrue(editorial.active(conn,issue,run))
+                    self.assertNotEqual(run,original)
+                    # A newer worker takes over before the old worker reaches its finally block.
+                    conn.execute("""UPDATE jobs SET run='new',lease_until=now()+interval '1 minute'
+                                    WHERE id=%s""",(issue,))
+                    self.assertFalse(editorial.active(conn,issue,run))
+                with patch.object(db,"transaction",lambda:nullcontext(conn)),patch.object(editorial,"run_issue") as work:
+                    conn.execute("UPDATE jobs SET lease_until=now()+interval '1 minute' WHERE id=%s",(issue,))
+                    editorial.run_cloud_issue(2,issue,None)
+                    work.assert_not_called()
+                    self.assertEqual(job()["run"],original)
+                    conn.execute("UPDATE jobs SET lease_until=now()-interval '1 second' WHERE id=%s",(issue,))
+                    work.side_effect=take_over
+                    editorial.run_cloud_issue(2,issue,None)
+                    work.assert_called_once()
+                    self.assertEqual(job()["run"],"new")
+                    self.assertIsNotNone(job()["lease_until"])
+                    conn.execute("UPDATE jobs SET lease_until=NULL WHERE id=%s",(issue,))
+                    work.side_effect=None
+                    editorial.run_cloud_issue(2,issue,None)
+                    self.assertEqual(work.call_count,2)
+                    self.assertIsNone(job()["lease_until"])
+            finally:
+                conn.rollback()
+
+    @unittest.skipUnless(os.getenv("DATABASE_URL"),"requires PostgreSQL DATABASE_URL")
     def test_retry_looks_for_open_copy_without_changing_the_question(self):
         with db.transaction() as conn:
             try:

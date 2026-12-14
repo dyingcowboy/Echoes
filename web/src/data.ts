@@ -12,7 +12,7 @@ export type Link = {url:string; title:string; excerpt:string; reason:string; quo
 export type IssueSummary = {id:string;question:string;title?:string;state:string;number?:number;
   lead_title?:string|null;saved?:boolean;saved_at?:string|null;resume_revision?:string|null;resume_paragraph?:string|null};
 export type Issue = IssueSummary & { title:string; introduction:string; error:string; sources:Link[]; from_subscription?:boolean;
-  origin:string|null; origin_revision:string|null; previous_question:string; total_sources:number; search_query:string};
+  origin:string|null; origin_revision:string|null; previous_question:string; total_sources:number; search_query:string; needs_worker?:boolean};
 export type Turn = {id:string; question:string; answer:string; paragraphs:{id:string; revision:string; original:string; title:string}[]; notes:{id:string; body:string}[]; saved_note:string|null};
 export type RoomDecor = {light:'sun'|'rain'|'dusk';print:'none'|'cat'|'window';spot:'desk'|'shelf'};
 export type Medium = 'audio'|'video';

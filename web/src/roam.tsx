@@ -161,7 +161,7 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
   const [pending, setPending] = useState(false), [scope, setScope] = useState('全部');
   useEffect(() => {setIssue(null);setScope('全部');}, [id]);
   useEffect(() => {
-    let live = true, timer = 0;
+    let live = true, timer = 0, advancing = false, wasRunning = false;
     async function poll() {
       try {
         const value = await api<Issue>('issues/' + id);
@@ -172,7 +172,18 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
           if(href){location.replace(href);return;}
         }
         setError(''); setIssue(value);
-        if (value.state === 'running') timer = window.setTimeout(poll, 400);
+        if (value.state === 'running') {
+          wasRunning = true;
+          if (invitedPreview && value.needs_worker && !advancing) {
+            advancing = true;
+            void api('issues/' + id + '/advance','POST')
+              .catch(e=>{if(live)setError((e as Error).message);})
+              .finally(()=>{advancing=false;});
+          }
+          timer = window.setTimeout(poll, invitedPreview ? 2200 : 400);
+        } else if (wasRunning && invitedPreview) {
+          await refresh();
+        }
       } catch (e) { if (live) setError((e as Error).message); }
     }
     void poll(); return () => {live = false;clearTimeout(timer);};
@@ -186,7 +197,7 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
   const onShelf=canOpen && physicalEditions && (from==='study' || (from==='shelf' && issue.saved));
   const stateLabel = issue && !programCount && (issue.state === 'partial' || issue.state === 'ready') && !readableCount
     ? issue.sources.some(s => s.excerpt) ? '仅有来源预览' : '仅有原刊链接'
-    : issue?.state==='empty' && !cloudTest ? '未找到可阅读全文的文章' : issue && labels[issue.state];
+    : issue?.state==='empty' ? '未找到回应这个问题的可用全文' : issue && labels[issue.state];
   const subset = issue?.sources.filter(s => scope === '全部' || (scope==='文章'?!['视频','音频'].includes(s.kind):scope==='视频'||scope==='音频'?s.kind===scope:scope === '已读' ? s.visited : !s.visited)) || [];
   const articles=canOpen ? issue.sources.filter(s=>s.coverage==='full' && s.revision && s.first_paragraph && s.paragraph_id) : [];
   const contents=issue && articles.length>0 ? <nav className="magazine-contents" aria-label="本期目录">
@@ -219,7 +230,7 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
         (issue.previous_question ? '?q=' + encodeURIComponent(issue.previous_question) : '')}>回到起点原段</a>
         {issue.previous_question && '　原问题 · ' + issue.previous_question}</p>}
       <div className="issue-progress"><span role="status">{issue.state === 'running'
-        ? issue.total_sources ? '正在核对原刊' : issue.search_query ? '正在查找与编排材料' : '正在整理检索词'
+        ? issue.total_sources ? '正在编排本期目录' : issue.search_query ? '正在查找并核对原刊全文' : '正在梳理本期问题'
         : invitedPreview && issue.sources.some(s=>s.kind==='检索节选') ? '检索节选' : stateLabel}　·　{readableCount} 篇可读{programCount>0&&` · ${programCount} 则音视频`}</span>
         {canOpen && !onShelf && !contents && <SaveIssue issue={issue} refresh={refresh}/>}
         {issue.state !== 'ready' && <button className="quiet" disabled={pending} onClick={() => {
@@ -228,12 +239,12 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
             try { await api('issues/' + id + '/' + (issue.state === 'running' ? 'pause' : 'resume'), 'POST');
               setReload(n => n + 1); } finally {setPending(false);}
           });
-        }}>{issue.state === 'running' ? '停止研究' : issue.state === 'paused' ? '继续研究' : issue.state === 'partial' ? '继续查找缺少的材料' : '重试这一步'}</button>}</div>
+        }}>{issue.state === 'running' ? '暂停编选' : issue.state === 'paused' ? '继续编选' : issue.state === 'partial' ? '继续查找缺少的材料' : '重新查找'}</button>}</div>
       {issue.error && <p role="alert">{issue.error}</p>}
       {contents ? <details className="issue-sources" key={issue.id}>
         <summary>{programCount?'影音与出处':issue.introduction?'编者导语与出处':'引文与出处'}</summary>
         <IssueGuide issue={issue} onShelf={onShelf}/>
         {sources}
-      </details> : sources}
+      </details> : invitedPreview && issue.state==='running' ? null : sources}
     </>}</div>;
 }

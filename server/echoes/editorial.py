@@ -4,6 +4,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from itertools import groupby
 import re
+from time import monotonic
 import unicodedata
 from uuid import uuid4
 from urllib.parse import urljoin, urlsplit
@@ -27,7 +28,11 @@ def create(conn, question, origin=None, previous_question=""):
     conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (key,))
     existing = conn.execute("""SELECT e.id FROM editions e JOIN jobs j ON j.id=e.id
         WHERE e.question=%s AND e.origin IS NOT DISTINCT FROM %s AND e.previous_question=%s AND j.taste=%s
-        ORDER BY e.created_at DESC LIMIT 1""", (question, origin, previous_question, taste)).fetchone()
+        AND (NOT %s OR NOT EXISTS (
+          SELECT 1 FROM edition_sources s LEFT JOIN paragraphs p ON p.id=s.paragraph_id
+          LEFT JOIN revisions r ON r.id=p.revision_id
+          WHERE s.edition_id=e.id AND r.coverage IS DISTINCT FROM 'full'))
+        ORDER BY e.created_at DESC LIMIT 1""", (question, origin, previous_question, taste, db.invited())).fetchone()
     if existing:
         return existing["id"], None
     issue, run = uuid4().hex, uuid4().hex
@@ -91,7 +96,8 @@ def plan_research(info, provider):
         "一期只围绕 question 里读者真正好奇的一个问题。若读者补充了具体追问，以这个细节为主线，"
         "前情只用于辨认谈论对象。默认用 text 找可读完的文章，优先原作者、开放许可全文和公开访谈。"
         "每篇应从不同角度直接回答同一个问题，不要只围绕同一个人物、作品或意象凑篇数。"
-        "只有读者要求影音时才用 video 找单条视频、audio 找单集播客。"
+        + ("云端仅编文字全文。涉及电影、播客时找相关访谈或评论全文，medium 固定 text。"
+           if db.invited() else "只有读者要求影音时才用 video 找单条视频、audio 找单集播客。") +
         "按阅读顺序安排。第一步直奔读者追问的细节，随后寻找能补足现场、核对说法或提出不同看法的材料。"
         "在 goal 里写清每一步要查的具体问题。只有一个切口时可以只找一份。"
         "若用户限定材料或媒介，就尊重限定，不凑齐体裁。不要将文字专访当成音视频。"
@@ -109,6 +115,8 @@ def plan_research(info, provider):
         if not query:
             continue
         medium = row.get("medium") if row.get("medium") in ("video","audio") else "text"
+        if db.invited() and medium!="text":
+            continue
         if medium!="text":
             sites=["youtube.com","bilibili.com"] if medium=="video" else ["podcasts.apple.com","xiaoyuzhoufm.com"]
         steps.append({"medium":medium,"goal":clipped(row.get("goal"),200) or query, "query":query, "sites":sites[:2],
@@ -157,11 +165,6 @@ def search_candidates(step, provider, prior_urls):
             source["byline"]=source["excerpt"]=""
         elif step.get("medium","text")=="text" and not source["byline"]:
             source["byline"]=source_byline(row.get("content") or "")
-        if step.get("search_edition") and not article_only:
-            # The invited build has no background fetch. Reuse the same search response.
-            extracts = passages(clipped(row.get("content"), 12000), step["query"])
-            if extracts:
-                source["excerpt"] = extracts[0]
         source["names"], source["passages"] = [title], []
         source["image"], source["caption"] = article_image(url, row.get("content") or "")
         if medium_of(url)!="text":
@@ -644,10 +647,30 @@ def publish(conn, issue, source):
         source["image"],source["caption"],source.get("byline","")))
 
 
-def run_issue(issue, run, provider, transaction=db.transaction):
+def run_cloud_issue(slot, issue, provider):
+    """Claim a short-lived run in the authenticated room. Old workers cannot publish after takeover."""
+    scope=db.room.set(slot)
+    try:
+        run=uuid4().hex
+        with db.transaction() as conn:
+            claimed=conn.execute("""UPDATE jobs SET run=%s,lease_until=now()+interval '240 seconds'
+                WHERE id=%s AND state='running' AND (lease_until IS NULL OR lease_until<=now())
+                RETURNING id""",(run,issue)).fetchone()
+        if not claimed:
+            return
+        try:
+            run_issue(issue,run,provider,deadline=monotonic()+100)
+        finally:
+            with db.transaction() as conn:
+                conn.execute("UPDATE jobs SET lease_until=NULL WHERE id=%s AND run=%s",(issue,run))
+    finally:
+        db.room.reset(scope)
+
+
+def run_issue(issue, run, provider, transaction=db.transaction, *, deadline=None):
     token = current_issue.set(issue)
     try:
-        compile_issue(issue,run,provider,transaction)
+        compile_issue(issue,run,provider,transaction,deadline=deadline)
     finally:
         current_issue.reset(token)
 
@@ -687,7 +710,7 @@ def prepare_candidates(issue,run,candidates,step,provider,transaction,prior):
         pool.shutdown(wait=False,cancel_futures=True)
 
 
-def compile_issue(issue, run, provider, transaction):
+def compile_issue(issue, run, provider, transaction, *, deadline=None):
     try:
         with transaction() as conn:
             if not active(conn,issue,run):
@@ -705,6 +728,8 @@ def compile_issue(issue, run, provider, transaction):
                 conn.execute("UPDATE editions SET title=%s WHERE id=%s",(plan["title"],issue))
             info["candidates"] = None
         for idx in range(info["search_step"],len(plan["steps"])):
+            if deadline is not None and monotonic() >= deadline:
+                return  # Resume at the committed search_step in a fresh invocation.
             step = dict(plan["steps"][idx],full_text=True)
             with transaction() as conn:
                 if not active(conn,issue,run,lock=True):
@@ -729,7 +754,11 @@ def compile_issue(issue, run, provider, transaction):
             chosen=media_source(info,step,candidates,provider) if program else None
             checked_previous=False
             for attempt in range(0 if program else 2):
+                if deadline is not None and monotonic() >= deadline:
+                    return
                 if not prepare_candidates(issue,run,candidates,step,provider,transaction,prior):
+                    return
+                if deadline is not None and monotonic() >= deadline:
                     return
                 with transaction() as conn:
                     if not active(conn,issue,run):
@@ -745,8 +774,10 @@ def compile_issue(issue, run, provider, transaction):
                             return
                         chosen=select_source(info,step,previous,provider)
                     checked_previous=True
-                if chosen or attempt or any(c.get("expanded") for c in candidates):
+                if chosen or attempt or step.get("expanded") or any(c.get("expanded") for c in candidates):
                     break
+                if deadline is not None and monotonic() >= deadline:
+                    return
                 if step["primary"]:
                     lookup=model_json(provider,"本次尚未选到合适的原刊全文。围绕读者原问题重新定位原作的开放版本。给出原语言的准确作品短题名、"
                         "作者全名以及具体章节（如有）的简短查询词，题名和章节可分别加引号。不输出网页地址。"
@@ -768,14 +799,15 @@ def compile_issue(issue, run, provider, transaction):
                         chosen=select_source(info,step,matching,provider)
                         if chosen and chosen["quote"]:
                             break
-                candidates=search_candidates(dict(step,query=other),provider,prior | {c["url"] for c in candidates})
-                for source in candidates:
-                    source["expanded"]=True
+                step.update(query=other,expanded=True)
+                candidates=search_candidates(step,provider,prior | {c["url"] for c in candidates})
+                # A resumed search must check the same work and aliases, even for an empty result.
+                plan["steps"][idx]={k:v for k,v in step.items() if k!="full_text"}
                 with transaction() as conn:
                     if not active(conn,issue,run,lock=True):
                         return
-                    conn.execute("UPDATE jobs SET candidates=%s::jsonb,search_query=%s WHERE id=%s",
-                                 (json.dumps(candidates),other,issue))
+                    conn.execute("UPDATE jobs SET candidates=%s::jsonb,search_query=%s,research_plan=%s::jsonb WHERE id=%s",
+                                 (json.dumps(candidates),other,json.dumps(plan),issue))
             with transaction() as conn:
                 if not active(conn,issue,run,lock=True):
                     return
@@ -784,6 +816,8 @@ def compile_issue(issue, run, provider, transaction):
                 if not chosen:
                     conn.execute("UPDATE jobs SET gaps=array_append(gaps,%s) WHERE id=%s",(step["goal"],issue))
                 conn.execute("UPDATE jobs SET search_step=%s,candidates=NULL WHERE id=%s",(idx+1,issue))
+        if deadline is not None and monotonic() >= deadline:
+            return
         with transaction() as conn:
             if not active(conn,issue,run):
                 return

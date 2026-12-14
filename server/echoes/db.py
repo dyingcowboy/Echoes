@@ -126,9 +126,15 @@ def store_article(conn, url, title, paragraphs, coverage, metadata=None):
     inserted = conn.execute("INSERT INTO revisions VALUES(%s,%s,%s,%s,%s) ON CONFLICT DO NOTHING RETURNING id",
                             (rev,article,title,coverage,now())).fetchone()
     if inserted:
-        for i,p in enumerate(paragraphs):
-            conn.execute("INSERT INTO paragraphs(id,revision_id,ordinal,original) VALUES(%s,%s,%s,%s)",
-                         (stable_id(rev,i),rev,i,p))
+        sql="INSERT INTO paragraphs(id,revision_id,ordinal,original) VALUES(%s,%s,%s,%s)"
+        rows=((stable_id(rev,i),rev,i,p) for i,p in enumerate(paragraphs))
+        if invited():
+            # Pipeline the article in one network round trip to the remote database.
+            with conn.cursor() as cur:
+                cur.executemany(sql,rows)
+        else:
+            for row in rows:
+                conn.execute(sql,row)
     return rev
 
 

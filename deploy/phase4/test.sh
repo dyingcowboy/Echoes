@@ -61,18 +61,8 @@ def fake_stream(*args, **kwargs):
     yield '测试'
     yield '回答'
 phase3.ai.stream=fake_stream
-phase3.ai.search=lambda query: [
-    dict(url='https://example.org/essay/'+str(i),title=query+str(i),
-         snippet='A short extract from the station essay '+str(i)) for i in range(2)]
-def fake_generate(instruction, user_text, **kwargs):
-    payload = json.loads(user_text)
-    if "候选" in payload:
-        assert "sample_reader" not in user_text and "未选的作品" not in user_text
-        key = "starry" if "已选" in payload["线索"] else "chungking"
-        assert key in payload["候选"]
-        return json.dumps({"subject": key})
-    return json.dumps(dict(character=2,greeting="测试问候"))
-phase3.ai.generate=fake_generate
+import runpy
+runpy.run_path("server/tests/invited_publications.py")
 async def local(scope,receive,send):
     if scope["type"]=="http" and not (scope["path"].startswith('/api/') or scope["path"] in ("/initial-visit.html","/health")):
         return await static(scope,receive,send)
