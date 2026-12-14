@@ -1,0 +1,76 @@
+"""No external calls. Verify the invited reader's shared editorial ledger."""
+from contextlib import nullcontext
+from io import BytesIO
+import json
+import unittest
+from unittest.mock import Mock, patch
+from uuid import uuid4
+
+from deploy.phase3 import cloud
+from echoes import db, editorial
+from echoes.provider import current_issue
+
+
+def reply(text, finish="stop"):
+    chunk = {"choices": [{"delta": {"content": text}, "finish_reason": finish}],
+             "usage": {"prompt_tokens": 11, "completion_tokens": 3}}
+    return BytesIO(b"data: " + json.dumps(chunk).encode() + b"\n\ndata: [DONE]\n")
+
+
+class InvitedMeterTests(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(db, "invited", return_value=True))
+        self.c = Mock()
+        self.enterContext(patch.object(db, "shared", return_value=nullcontext(self.c)))
+        self.enterContext(patch.object(db, "transaction", side_effect=AssertionError("private ledger")))
+        self.reserve = self.enterContext(patch.object(db, "reserve", return_value="request"))
+        self.settle = self.enterContext(patch.object(db, "settle"))
+        self.ai = cloud.PreviewAI()
+        self.ai.config = {"DEEPSEEK_API_KEY": uuid4().hex}
+        self.send = self.enterContext(patch.object(self.ai, "open_api"))
+
+    def test_invited_search_uses_shared_spend_limit_only(self):
+        self.addCleanup(current_issue.reset, current_issue.set("guest-issue"))
+        self.send.return_value = BytesIO(b'{"results":[]}')
+        with patch.object(cloud, "totals", side_effect=AssertionError("trial quotas")):
+            self.assertEqual(self.ai.search("book"), [])
+        self.assertIs(self.send.call_args.args[1]["need_content"], False)
+        self.reserve.assert_called_once_with(self.c, "search", 5000, 20_000_000)
+        self.settle.assert_called_once_with(self.c, "request", 5000, "accounted")
+        self.reserve.side_effect = db.Problem("insufficient", 409)
+        with self.assertRaises(db.Problem):
+            self.ai.search("book")
+        self.send.assert_called_once()
+
+    def test_editorial_json_and_prose_preserve_requested_length_and_record_usage(self):
+        self.addCleanup(current_issue.reset, current_issue.set("guest-issue"))
+        self.send.side_effect = [reply('{"ref":1}'), reply("入选理由")]
+        self.assertEqual(editorial.model_json(self.ai, "JSON", {"passages": "稿" * 5000}, deep=True),
+                         {"ref": 1})
+        data = self.send.call_args.args[1]
+        self.assertEqual(data["max_tokens"], 1500)
+        self.assertEqual(data["response_format"], {"type": "json_object"})
+        self.assertGreater(self.reserve.call_args.args[2], cloud.INPUT * 2 + 1500 * 8)
+        self.assertEqual(self.reserve.call_args.args[1], "editorial")
+        self.settle.assert_called_once_with(self.c, "request", 46, "usage_upper_bound")
+        self.assertEqual(self.ai.generate("简述", "原句", max_tokens=180), "入选理由")
+        self.assertNotIn("response_format", self.send.call_args.args[1])
+        self.assertEqual(self.send.call_args.args[1]["max_tokens"], 180)
+        for call in self.c.execute.call_args_list:
+            self.assertNotIn("edition_id", call.args[0])
+
+    def test_translation_discards_truncation_and_keeps_reservation(self):
+        self.send.return_value = reply("不完整", finish="length")
+        with self.assertRaises(db.Problem):
+            self.ai.generate("翻译", "source", max_tokens=1700)
+        self.assertEqual(self.send.call_args.args[1]["max_tokens"], 1700)
+        self.settle.assert_called_once_with(self.c, "request", self.reserve.call_args.args[2], "uncertain")
+
+    def test_editorial_limits_do_not_expand_chat(self):
+        with self.assertRaises(db.Problem):
+            list(self.ai.stream("talk", "字" * 3000))
+        self.addCleanup(current_issue.reset, current_issue.set("guest-issue"))
+        with self.assertRaises(db.Problem):
+            self.ai.generate("编选", "a" * cloud.EDITOR_INPUT)
+        self.send.assert_not_called()
+        self.reserve.assert_not_called()
