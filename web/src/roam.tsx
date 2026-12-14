@@ -7,6 +7,7 @@ import {detectMedia,mediaLink} from './links';
 import { Glyph } from './print';
 import {isPreview} from './preview';
 import './roam.css';
+import {focusedQuery, TopicFocus} from './topicFocus';
 
 export function ImportForm({url, issue, question, run}: {url: string; issue?: string; question?: string; run: Run}) {
   const [full, setFull] = useState(false), [pasted, setPasted] = useState(false);
@@ -45,13 +46,29 @@ export function Roam({library, run, refresh}: {library: Library; run: Run; refre
   const params = new URLSearchParams(location.hash.split('?')[1]);
   const initial = params.get('q') || '';
   const [q, setQ] = useState(initial), [url, setUrl] = useState(''), [pending, setPending] = useState(false);
+  const [detail, setDetail] = useState<string|null>(null);
   const value=q.trim();
   const isLink=/^https?:\/\//i.test(value);
   const medium=isLink?detectMedia(value):undefined;
-  useEffect(() => { setQ(initial); setUrl(''); }, [initial]);
+  React.useLayoutEffect(() => { setQ(initial); setUrl(''); setDetail(null); }, [initial]);
+
+  function compile(question: string) {
+    if (!question || pending) return;
+    setPending(true);
+    run(async () => {
+      try {
+        if (Array.from(question).length > 500) throw new Error('请将问题缩短到 500 字以内。');
+        const out = await api<{id: string}>('issues', 'POST', {question, origin:params.get('origin'),
+          previous_question:params.get('previous_question') || ''});
+        go('issue/' + out.id);
+        await refresh();
+      } finally { setPending(false); }
+    });
+  }
+
   return <div className="roam-page">
-    <label className="roam-motto" htmlFor="roam-query">每一次好奇，都有回响</label>
-    {!isPreview && <><form className="roam-search" role="search" onSubmit={e => {
+    <label className="roam-motto" htmlFor="roam-query">让每一次好奇都有回响</label>
+    {!isPreview && <><form id="topic-form" className="roam-search" role="search" onSubmit={e => {
       e.preventDefault();
       if (!value || pending) return;
       if (isLink) {
@@ -59,27 +76,20 @@ export function Roam({library, run, refresh}: {library: Library; run: Run; refre
         else setUrl(value);
         return;
       }
-      setPending(true);
-      run(async () => {
-        try {
-          if (value.length > 500) throw new Error('请将问题缩短到 500 字以内。');
-          const out = await api<{id: string}>('issues', 'POST', {question:value, origin:params.get('origin'),
-            previous_question:params.get('previous_question') || ''});
-          go('issue/' + out.id);
-          await refresh();
-        } finally { setPending(false); }
-      });
+      if (detail===null || detail.trim()) compile(focusedQuery(value,detail));
     }}>
       <Glyph name="search"/>
       <div className="roam-field">
         <input id="roam-query" type="search" aria-label="漫游提问" placeholder={searchHint.join('')} enterKeyHint="go" maxLength={2500} value={q}
-          onChange={e=>{setQ(e.target.value);setUrl('');}} readOnly={pending} required/>
+          onChange={e=>{setQ(e.target.value);setUrl('');setDetail(null);}} readOnly={pending} required/>
         {!q && <span aria-hidden="true">{searchHint.map(part => <span key={part}>{part}</span>)}</span>}
       </div>
-      {value&&<button type="submit" disabled={pending} aria-label={pending?'正在编选':medium?'打开音视频':isLink?'导入文章':'提交问题'}>
-        {pending?'…':<Glyph name="arrow"/>}
+      {value && detail===null && <button type="submit" className={isLink?'':'compile-direct'} disabled={pending}
+        aria-label={pending?'正在编选':medium?'打开音视频':isLink?'导入文章':'直接编一期'}>
+        {pending?'…':<>{!isLink && '直接编一期'}<Glyph name="arrow"/></>}
       </button>}
     </form>
+    {value && !isLink && <TopicFocus topic={value} busy={pending} detail={detail} change={setDetail} submit={compile}/>}
     {(!value||(isLink&&!medium))&&<a className="roam-media" href={isLink?mediaLink(value,'video'):'#/media'}>
       {isLink?'作为音视频打开':'粘贴音视频链接，提取字幕'}<Glyph name="arrow"/>
     </a>}

@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {api,type Run} from './data';
 import type {Conversation} from './talk';
+import {focusedQuery, TopicFocus} from './topicFocus';
 
 export async function streamReply(body:{question:string;anchor:string|null;previous:string|null},
   update:(text:string)=>void):Promise<Conversation>{
@@ -39,19 +40,34 @@ export function CloudSearch({run}:{run:Run}){
   const [query,setQuery]=useState(''),[busy,setBusy]=useState(false);
   const [results,setResults]=useState<Result[]|null>(null);
   const [usage,setUsage]=useState<Usage|null>(null);
+  const [detail,setDetail]=useState<string|null>(null);
+  const topic=query.trim();
+  const length=Array.from(topic).length;
+  const ready=length>=2 && length<=120;
+
+  function search(value: string){
+    if(busy || !ready || Array.from(value).length>120)return;
+    setBusy(true);setResults(null);setUsage(null);
+    if(value===topic)setDetail(null);
+    run(async()=>{try{setResults(await api<Result[]>('roam/search','POST',{query:value}));}
+      finally{setBusy(false);}});
+  }
+
   return <section>
     <h2>查找公开资料</h2>
-    <form onSubmit={e=>{
+    <label htmlFor="cloud-query" className="roam-motto">让每一次好奇都有回响</label>
+    <form id="topic-form" className="cloud-search" role="search" onSubmit={e=>{
       e.preventDefault();
-      if(busy || query.trim().length<2)return;
-      setBusy(true);setResults(null);setUsage(null);
-      run(async()=>{try{setResults(await api<Result[]>('roam/search','POST',{query:query.trim()}));}
-        finally{setBusy(false);}});
+      if (detail===null || detail.trim()) search(focusedQuery(topic,detail,true));
     }}>
-      <label>主题 <input type="search" value={query} onChange={e=>setQuery(e.target.value)} maxLength={120}
-        placeholder="例如，诗歌与火车站" required/></label>
-      <button disabled={busy||query.trim().length<2}>{busy?'正在检索…':'检索'}</button>
+      <input type="search" id="cloud-query" aria-label="检索主题" value={query} readOnly={busy}
+        onChange={e=>{setQuery(e.target.value);setDetail(null);setResults(null);}} aria-invalid={length>120}
+        placeholder="例如，诗歌与火车站" required/>
+      {detail===null && <button disabled={busy||!ready}>{busy?'正在检索…':'检索'}</button>}
     </form>
+    {length>120 && <p role="alert">检索主题最多 120 字，请再精简 {length-120} 字。</p>}
+    {ready && <TopicFocus search topic={topic} busy={busy} detail={detail}
+      change={text=>{setDetail(text);setResults(null);}} submit={search}/>}
     {results?.length===0&&<p>没有找到可核对的来源。</p>}
     {results?.map(row=><p key={row.url}><a href={row.url} target="_blank" rel="noreferrer">{row.title} ↗</a>
       <br/><small>{row.publisher}</small></p>)}
