@@ -7,7 +7,7 @@ import {detectMedia,mediaLink} from './links';
 import { Glyph } from './print';
 import {cloudTest, invitedPreview, isPreview, physicalEditions} from './preview';
 import {bindingStyle,periodical} from './folio';
-import {IssueOpening, OpenIssue, openingUrl, SaveIssue, sourceUrl} from './issueShelf';
+import {IssueGuide, IssueOpening, OpenIssue, openingUrl, SaveIssue, sourceUrl} from './issueShelf';
 import './roam.css';
 import {focusedQuery, TopicFocus} from './topicFocus';
 
@@ -186,7 +186,7 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
     {issue && <>
       {onShelf ? <IssueOpening issue={issue} from={from} refresh={refresh}/> :
         canOpen ? <IssueFront issue={issue}/> : <h1>{issue.title || issue.question}</h1>}
-      {!onShelf && issue.introduction && !invitedPreview && <p className="intro"><small>编者导语</small>{issue.introduction}</p>}
+      {!onShelf && !invitedPreview && <IssueGuide issue={issue}/>}
       {issue.origin && <p>沿段追问　<a href={'#/read/' + issue.origin_revision + '/' + issue.origin +
         (issue.previous_question ? '?q=' + encodeURIComponent(issue.previous_question) : '')}>回到起点原段</a>
         {issue.previous_question && '　原问题 · ' + issue.previous_question}</p>}

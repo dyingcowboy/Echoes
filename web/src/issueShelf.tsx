@@ -1,6 +1,7 @@
 import React, {useEffect, useState} from 'react';
 import {api, type Issue, type IssueSummary, type Link, type Note} from './data';
 import {mediaLink, youtubeId} from './links';
+import {cloudTest} from './preview';
 import './issueShelf.css';
 
 import {notebook, periodical, Rack, Volume} from './folio';
@@ -136,6 +137,13 @@ export function EditionNav({issue,revision,url,via,refresh,locked=false}:{issue:
   </nav>;
 }
 
+export function IssueGuide({issue,onShelf=false}:{issue:Issue;onShelf?:boolean}) {
+  if(!issue.introduction)return null;
+  return <p className={onShelf?'issue-letter':'intro'}>
+    <small>{cloudTest?'编者导语':'编者导语 · AI 编选'}</small>{issue.introduction}
+  </p>;
+}
+
 export function IssueOpening({issue,from,refresh}:{issue:Issue;from:string;refresh:Refresh}) {
   const href=openingUrl(issue,from);
   const book=periodical(issue);
@@ -146,7 +154,7 @@ export function IssueOpening({issue,from,refresh}:{issue:Issue;from:string;refre
       <small>回响文化杂志　／　№ {book.number}</small>
       <h1>{book.title}</h1>
       {issue.title && issue.title!==issue.question && <p className="issue-question">{issue.question}</p>}
-      {issue.introduction && <p className="issue-letter"><small>编者导语</small>{issue.introduction}</p>}
+      <IssueGuide issue={issue} onShelf/>
       <div className="issue-tools">
         {href ? <a className="read-issue" href={href}>{issue.resume_paragraph?'接着读':'翻开阅读'} →</a> :
           <small>本期仅有来源预览或链接，请从下方目录访问原刊。</small>}

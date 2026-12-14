@@ -6,7 +6,8 @@ const root=path.resolve(process.argv[2]||'web/dist');
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const bundle=fs.readFileSync(path.join(root,html.match(/src="(\/assets\/[^"]+\.js)"/)[1]),'utf8');
 const url='https://example.org/interview';
-const issue={id:'film',number:4,title:'城堡里的魔术',question:'为什么是这座城堡？',state:'ready',saved:false};
+const issue={id:'film',number:4,title:'城堡里的魔术',question:'为什么是这座城堡？',state:'ready',saved:false,
+  introduction:'魔术师请观众说出一个名字。\n\n1 条来源仅提供预览或原刊链接。'};
 const other={...issue,id:'reading',title:'另一册',number:8,saved:true,saved_at:'2026-12-10'};
 const library={profile:{onboarding_complete:true},issues:[other,issue],visits:[],turns:[],notes:[],placements:[]};
 const paragraphs=['first','end'].map((id,ordinal)=>({id,ordinal,original:'段落 '+id,translation:'译文',marked:false}));
@@ -56,6 +57,9 @@ async function until(test) {
   open('#/issue/film');
   await until(()=>find('.source-card h2 a'));
   assert.match(find('.magazine .eyeline').textContent,/№ 04/);
+  assert.match(find('.intro small').textContent,/AI 编选/);
+  assert.ok(find('.intro').textContent.endsWith(issue.introduction));
+  assert.equal(find('.source-quote blockquote').textContent,source.quote);
   const printStyle=find('.issue-front').style;
   assert.equal(find('.issue-cover,.folio-volume,.issue-binding'),null);
   find('.source-card h2 a').click();
@@ -101,6 +105,8 @@ async function until(test) {
   find('.reader-back').click();
   await until(()=>find('.magazine .issue-cover'));
   assert.equal(find('.issue-cover').outerHTML,cover);
+  assert.match(find('.issue-letter small').textContent,/AI 编选/);
+  assert.ok(find('.issue-letter').textContent.endsWith(issue.introduction));
   assert.match(find('.read-issue').hash,/essay\/end/);
   find('.magazine>a').click();
   await until(()=>find('.saved-issues button:not([aria-label])'));

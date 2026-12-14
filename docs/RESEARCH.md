@@ -144,6 +144,18 @@
 
 **编选检查**　把第二篇换成同题的另一篇，如果那句过渡照样成立，说明还没写清这两篇的关系。材料不足时允许只推荐一篇。读者要视频时仍按要求找视频。
 
+### 本地编刊实验 · 换掉第二篇（2026-12-14）
+
+读者问「摄影机转过去时，错过了什么？」首篇说，镜头刚转过去，听的人已经笑过了。第二篇写广角拍下了整个房间。导语可以接一句「换成能收下整间屋子的广角，还会错过那个笑容吗？」换成谈收音的文章，这一问就该撤掉。以上为[合成回放](../server/tests/test_editorial.py)，不作下方电影试刊的主创引文。
+
+| 查过的源码与许可 | 用在回响的哪一步 |
+| --- | --- |
+| [声渡的跨节目片段](https://github.com/joeseesun/subcast/blob/062213847f1decbd14e874d0a30c87dbe8a59c53/src/lib/ai.ts#L788-L821)保留编号、节目名和可选时间，[渲染器](https://github.com/joeseesun/subcast/blob/062213847f1decbd14e874d0a30c87dbe8a59c53/src/components/Markdown.tsx#L26-L56)分开处理来源与时间。[AGPL-3.0-only，Tauri 与 React](https://github.com/joeseesun/subcast/blob/062213847f1decbd14e874d0a30c87dbe8a59c53/package.json#L1-L26)。 | 借用逐处核对的思路。导语从首篇的具体细节写起，每句过渡交回前后两篇各自独有的原文短语，程序按篇序逐一核对。影音简介只标检索预览。 |
+| [乔木 AI RSS](https://github.com/joeseesun/qiaomu-ai-rss/blob/2070cae22af9992aca40666b32b7e44522e1ed36/src/api.ts#L155-L197)先交可读原文，改写和翻译可以单独失败。[摘录定位](https://github.com/joeseesun/qiaomu-ai-rss/blob/2070cae22af9992aca40666b32b7e44522e1ed36/src/excerpt-anchor.ts#L80-L93)遇到歧义放弃跳转。[GPL-3.0-only，Obsidian 插件](https://github.com/joeseesun/qiaomu-ai-rss/blob/2070cae22af9992aca40666b32b7e44522e1ed36/package.json#L1-L39)。 | 保留已核原段。两篇共有的短语不能单独支撑过渡。导语服务暂不可用时可凭篇名继续读，预算错误照常报告。 |
+| 新看了 [Lenny 知识库的检索与回读](https://github.com/joeseesun/lennys-podcast-newsletter/blob/a0e29023ac165f0300cd81d6eb7059dec1385bc6/SKILL.md#L90-L95)。[Python 脚本](https://github.com/joeseesun/lennys-podcast-newsletter/blob/a0e29023ac165f0300cd81d6eb7059dec1385bc6/scripts/lenny_search.py#L87-L151)区分命中片段与按行读取的原文，附截断标志。[脚本为 MIT](https://github.com/joeseesun/lennys-podcast-newsletter/blob/a0e29023ac165f0300cd81d6eb7059dec1385bc6/LICENSE)，[完整档案另有使用限制](https://github.com/joeseesun/lennys-podcast-newsletter/blob/a0e29023ac165f0300cd81d6eb7059dec1385bc6/references/01-start-here/LICENSE.md#L9-L25)。 | 现有原刊核对流程已能提供短摘。只向导语传入读者问题、篇名与已核原句，剔除检索摘要和 AI 推荐语。未引入检索脚本或档案。 |
+
+[本地实现](../server/echoes/editorial.py)只为第一组连续且信息足够的原句调用一次导语模型。短句、影音和链接保留在原位。沿用原有检索、原段入口和书架数据，独立实现，未移植外部代码或增加依赖。原文匹配可以发现错引，无法保证 AI 对材料关系的解释准确。真实试读仍需判断这句话是否让人想翻到下一篇。
+
 ### 编刊前，先聊一句还是直接开始？
 
 [D-127](../PRODUCT_CONTEXT.md) 确认两种走法。试读时建议沿用同一个输入框，提供「直接编一期」和「先聊一句」，让读者用自己的话说，不必先给话题分类。具体文案和位置待试。

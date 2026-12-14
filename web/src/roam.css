@@ -129,6 +129,7 @@ a.byline:hover {text-decoration:underline}
 .import-form textarea,.import-form input:not([type=checkbox]) { width:100% }
 .magazine h1 { font-size:clamp(2rem,5vw,3.4rem); line-height:1.25; margin:.45em 0 }
 .magazine .eyeline { margin:1.6rem 0 .6rem; color:var(--accent); letter-spacing:.12em }
+.magazine .intro,.magazine .issue-letter { white-space:pre-line; overflow-wrap:anywhere }
 .magazine .intro { font:1.12rem/1.8 Georgia,'Songti SC',serif; padding:1rem 0; border-block:1px solid var(--rule) }
 .magazine .intro small,.source-quote small,.source-preview small { display:block; font: .76rem/1.5 system-ui,sans-serif; color:var(--accent) }
 .issue-question { color:#605c52; font-size:.94rem }
