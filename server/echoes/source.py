@@ -283,13 +283,17 @@ def decode_page(raw, mime, declared):
     return raw.decode(charset or "utf-8")
 
 
-def public_resource(raw_url, *, accept, mime_types, limit):
+def public_resource(raw_url, *, accept, mime_types, limit, https_only=False):
     url = db.public_url(raw_url)
+    origin = urlsplit(url).hostname
     try:
         for _ in range(4):
             address = urlsplit(url)
             host = address.hostname
             port = address.port or (443 if address.scheme == "https" else 80)
+            # A feed grant covers only its configured HTTPS origin, including redirects.
+            if https_only and (address.scheme != "https" or port != 443 or host != origin):
+                raise db.Problem("订阅源须使用已授权域名的 HTTPS 地址。", 422)
             answers = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
             ips = [ip_address(answer[4][0]) for answer in answers]
             # Pin the connection to a checked result, including on each redirect.
