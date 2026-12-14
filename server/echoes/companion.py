@@ -35,13 +35,19 @@ _BASE = (
 
 def conversation_guidance(profile: Mapping | None) -> str:
     """Keep free text in the dialogue's data payload, never in its instructions."""
-    card = profile.get("portrait") if profile else None
+    if not profile:
+        return _BASE
+    initial = profile.get("初访选择")
+    draft = initial.get("portrait") if isinstance(initial, Mapping) else None
+    card = profile.get("portrait") or draft
     if not isinstance(card, Mapping):
         return _BASE
 
     visit = card.get("conversation")
     replies = visit.get("replies") if isinstance(visit, Mapping) else None
     guidance = _BASE
+    if draft:
+        guidance += "初访选择里的 portrait 是回响的初步推测，不能当成读者自述。"
     if isinstance(replies, list):
         for reply in reversed(replies):
             if not isinstance(reply, Mapping):

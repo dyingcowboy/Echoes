@@ -20,10 +20,25 @@ async function checkSetup(browser,template) {
     if (path==='/api/onboarding/setup') {
       const value = route.request().postDataJSON();
       requests.push(value);
-      return route.fulfill({json:{initial:{...value,name:'重庆森林',focus:'那盘磁带'}}});
+      return route.fulfill({json:{initial:{...value,name:'重庆森林',focus:'那盘磁带',interest:'听一首歌里的心事',
+        portrait:{title:'余韵收藏家',lead:'找那些让一首歌替人说出心事的电影。'}}}});
     }
     return route.abort();
   });
+  const checkLayout = async ()=>{
+    await phone.evaluate(async()=>{
+      await Promise.all([...document.querySelectorAll('.pick img')].map(img=>img.decode()));
+      const cards = document.querySelectorAll('.pick');
+      if (cards.length!==2) throw Error('Expected exactly two cards');
+      for (const card of cards) {
+        const cue = card.querySelector('.pair-cue').getBoundingClientRect();
+        const art = card.querySelector('.pair-art').getBoundingClientRect();
+        const scene = card.querySelector('.pair-scene')?.getBoundingClientRect();
+        if (!cue.height || cue.right>art.left || (scene && cue.bottom>scene.top) || art.bottom>innerHeight)
+          throw Error('Overlapping or clipped card: '+card.textContent.trim());
+      }
+    });
+  };
   const snap = async name=>{
     await phone.evaluate(async()=>{
       await Promise.all([...document.querySelectorAll('main img')].map(img=>img.decode()));
@@ -36,7 +51,18 @@ async function checkSetup(browser,template) {
     await phone.goto('https://echoes.test/initial-visit.html?start=onboarding');
     await phone.locator('.pair-screen').waitFor();
     await snap('open-'+width);
-    assert.equal(await phone.locator('.pick').count(),2);
+    if (width===320 || width===390) {
+      for (let group=0; group<4; group++) {
+        await checkLayout();
+        for (const choice of [0,1]) {
+          await phone.locator('.pick').nth(choice).tap();
+          await phone.locator('.pair-crumb').waitFor();
+          await checkLayout();
+          await phone.locator('[data-setup=back]').tap();
+        }
+        await phone.locator('[data-setup=swap]').tap();
+      }
+    }
     await phone.locator('.pick').first().tap();
     await phone.locator('.pair-crumb').waitFor();
     await snap('choice-'+width);
@@ -48,7 +74,7 @@ async function checkSetup(browser,template) {
   await phone.locator('[data-setup=save]').tap();
   await phone.locator('.setup-saved').waitFor();
   await snap('saved');
-  assert.deepEqual(requests,[{subject:'chungking',detail:'tape',tags:[],mark:null}]);
+  assert.deepEqual(requests,[{subject:'chungking',detail:'tape',mark:null}]);
   assert.deepEqual(errors,[]);
   await phone.close();
 }

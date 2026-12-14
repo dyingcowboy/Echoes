@@ -11,10 +11,23 @@ import unittest
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from echoes import api, db, dialogue
+from echoes import api, companion, db, dialogue
 
 
 class ReplyChecks(unittest.TestCase):
+    def test_initial_angle_before_issuing_a_card_respects_later_answers(self):
+        initial = {"portrait": {"trait": "echo", "lead": "外部推荐文字"}, "interest": "读者选择"}
+        profile = {"portrait": None, "初访选择": initial}
+        guidance = companion.conversation_guidance(profile)
+        self.assertIn("留意它后来怎样回响", guidance)
+        self.assertIn("不能当成读者自述", guidance)
+        self.assertNotIn("外部推荐文字", guidance)
+        self.assertNotIn("读者选择", guidance)
+        profile["portrait"] = {"trait": "form"}
+        revised = companion.conversation_guidance(profile)
+        self.assertIn("剪接或措辞", revised)
+        self.assertNotIn("留意它后来怎样回响", revised)
+
     def test_recall_only_relevant_distinct_questions_outside_current_context(self):
         rows = [{"id":str(i),"question":q} for i,q in enumerate(
             ["为什么总是空镜头？","门外的脚步","怎么拍空镜头？","怎么拍空镜头？","茶叶怎么泡"])]

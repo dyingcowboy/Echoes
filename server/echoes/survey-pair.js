@@ -40,6 +40,7 @@ function pairCard(item, index) {
       <svg class="pair-stroke" aria-hidden="true" viewBox="0 0 120 13">
         <path d="M1 9C25 3 88 -1 119 5C94 5 48 7 39 10Q63 6 88 9L29 13L28 10L42 7L3 12Z"/>
       </svg>
+      <span class="pair-cue">${esc(item.scene || item.interest)}</span>
     </span>${pairArt(item.id)}
   </button>`;
 }
@@ -50,11 +51,12 @@ function pairScreen(group, first) {
   const actions = first
     ? '<button type="button" data-setup="back">← 上一题</button>'
     : `<button type="button" data-setup="swap">↻ 换一组</button>
-       <button type="button" data-setup="extras">豆瓣 ID · 兴趣标签（选填）</button>`;
+       <button type="button" data-setup="extras">从豆瓣带来一部作品（选填）</button>`;
   return `<section class="pair-visit pair-screen">
     <div class="pair-intro">
-      <div class="pair-progress">${previous}<span>0${first ? 2 : 1} / 02</span></div>
+      <div class="pair-progress">${previous || '<span class="pair-edition">回响　文艺 MBTI</span>'}<span>0${first ? 2 : 1} / 02</span></div>
       <h1 tabindex="-1">${esc(pairQuestion(group,first))}</h1>
+      ${first ? '' : '<p class="pair-goal">凭直觉选两次，看看你的文艺人格。</p>'}
     </div>
     <div class="pair-choices${choices[0].film ? ' pair-films' : ''}">${choices.map(pairCard).join('')}</div>
     <div class="pair-actions">${actions}</div>

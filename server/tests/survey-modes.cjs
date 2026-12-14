@@ -285,7 +285,8 @@ async function requiredSetup() {
         if (path.endsWith('douban')) value=count===1 ? {detail:'这个主页没有公开标记'} : {entries:[
           {medium:'book',title:'不应外发',status:'读过'},{medium:'movie',title:'合成电影',status:'想看'}]};
         else if (path.endsWith('setup')) value=count===1 ? {detail:'保存失败'} :
-          {initial:{...body,name:'重庆森林',focus:'凤梨罐头'}};
+          {initial:{...body,name:'重庆森林',focus:'凤梨罐头',interest:'追问过期那天的结局',
+            portrait:{title:'故事追踪者',lead:'找那些把倒计时藏在日常小物里的故事。'}}};
         else if (path.endsWith('finish')) value=count===1 ? {detail:'暂时不能写卡'} : sampleCard(body);
         return {ok:!value.detail,json:async()=>value};
       };
@@ -297,6 +298,8 @@ async function requiredSetup() {
     const pick=i=>find('[data-pick="'+i+'"]').click();
     assert.equal(doc.querySelectorAll('.pair-screen .pick').length,2);
     assert(!find('.taste-form20,[data-visit=leave]'));
+    assert.match(find('.pair-intro').textContent,/文艺 MBTI.*文艺人格/s);
+    assert.match(find('[data-pick="0"]').textContent,/在霓虹下擦肩而过/);
     click('swap'); assert.match(find('.pair-screen').textContent,/王家卫/);
     pick(0); click('back');
     for(let i=0;i<3;i++) click('swap');
@@ -311,19 +314,23 @@ async function requiredSetup() {
     find('.setup-import').requestSubmit(); await nextTurn();
     assert.deepEqual(calls[1].body,{account:'reader-88'});
     find('[data-mark="1"]').click();
-    find('#setup-tags').value='  爵士乐，诗歌, 爵士乐  ';
-    click('save'); pick(0); pick(0);
+    assert(!find('[name=tags]'));
+    click('save'); pick(0);
+    assert.match(find('[data-pick="0"]').textContent,/听一首歌里的心事/);
+    assert.match(find('[data-pick="1"]').textContent,/追问过期那天的结局/);
+    pick(0);
     assert.match(find('.setup-review h1').textContent,/单曲循环/);
     click('revise'); pick(1);
-    assert.equal(find('#setup-tags').value,'爵士乐，诗歌');
+    assert(!find('[name=tags]'));
     assert.match(find('.setup-mark').textContent,/合成电影/);
     click('save');click('save'); await nextTurn();
     assert.equal(calls.length,3);
     assert.match(find('.setup-error').textContent,/保存失败/);
     click('save'); await nextTurn();
     assert.deepEqual(calls[3],{path:'/api/onboarding/setup',body:{
-      subject:'chungking',detail:'pineapple',tags:['爵士乐','诗歌'],mark:{title:'合成电影',status:'想看'}}});
-    assert.match(find('.setup-saved').textContent,/过期日收藏家/);
+      subject:'chungking',detail:'pineapple',mark:{title:'合成电影',status:'想看'}}});
+    assert.equal(find('.setup-saved h1').textContent,'故事追踪者');
+    assert.match(find('.setup-saved').textContent,/初始画像.*追问过期那天的结局.*倒计时/s);
     click('card'); await nextTurn();
     assert(find('[data-setup=enter]:not(:disabled)'));
     click('card'); await nextTurn();
@@ -331,7 +338,7 @@ async function requiredSetup() {
     assert.deepEqual(calls[5].body.replies.map(r=>r.choice),['重庆森林','凤梨罐头']);
     assert.doesNotMatch(JSON.stringify(calls.slice(2)),/reader-88|不应外发|单曲循环|过期日收藏家/);
     assert(find('.culture-flip'));
-    console.log('Required pairs, edits, optional tags, selective Douban import, retry and deferred card passed.');
+    console.log('Required pairs, personality, edits, selective Douban import, retry and deferred card passed.');
   } finally {dom.window.close();}
 }
 

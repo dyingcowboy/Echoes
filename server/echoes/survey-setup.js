@@ -1,44 +1,40 @@
-// The draft is private to this iframe. Only two confirmed picks, optional tags
-// and a single selected mark cross the setup boundary.
+// Submit just the two IDs and the one public mark the reader confirmed.
 function setupScreen() {
-  const draft = view.setup ??= {group:0, first:null, detail:null, tags:'', mark:null};
+  const draft = view.setup ??= {group:0, first:null, detail:null, mark:null};
   shell(pairScreen(pairGroups[draft.group], draft.first), 'narrow');
   focusVisit('.pair-screen h1');
 }
 
-function setupSummary(first, detail) {
+function setupSummary(first, detail, saved) {
   return `<div class="setup-print">
     <div>${pairArt(first.id)}${pairArt(detail.id)}</div>
     <span>${esc(pairTitle(first))}　×　${esc(detail.name)}</span>
-    <h1 tabindex="-1">${esc(detail.title)}</h1>
-    <p>${esc(detail.line)}</p>
+    <h1 tabindex="-1">${esc(saved?.portrait?.title || detail.title)}</h1>
+    <p>${saved?.portrait ? '你选了「'+esc(saved.interest)+'」。' : esc(detail.line)}</p>
   </div>`;
 }
 
 function setupFields() {
-  const {first,detail,tags,mark} = view.setup;
+  const {first,detail,mark} = view.setup;
   shell(`<section class="setup-page setup-review">
-    ${detail ? setupSummary(first,detail) : '<h1 tabindex="-1">还有什么让你着迷？</h1>'}
+    <div class="pair-edition">文艺 MBTI　·　${detail?'给你的题词':'豆瓣书影音'}</div>
+    ${detail ? setupSummary(first,detail) : '<h1 tabindex="-1">带哪部作品来认识回响？</h1>'}
     <div class="setup-fields">
       <form class="setup-import">
         <label for="setup-id">豆瓣 ID <small>选填</small></label>
         <div class="visit-field"><input id="setup-id" name="account" maxlength="64" autocomplete="off"
           autocapitalize="none" spellcheck="false" placeholder="个人主页里的 ID">
           <button type="submit">读取公开标记</button></div>
-        <p>点读取后访问豆瓣。ID 只用来查询，书房只留下你选中的一部。</p>
+        <p>点读取后才会访问豆瓣。ID 只用于查询，你选中的一部作品会留在初始画像里。</p>
         <div class="shelf-status" role="status"></div>
         <div class="setup-shelf"></div>
       </form>
       <div class="setup-mark" ${mark?'':'hidden'}><span>${mark?esc(mark.status+' · '+mark.title):''}</span>
         <button type="button" data-setup="clear">移除</button></div>
-      <label for="setup-tags">兴趣标签 <small>选填</small></label>
-      <input id="setup-tags" name="tags" value="${esc(tags)}" maxlength="208" autocomplete="off"
-        placeholder="如 爵士乐，悬疑，城市散步">
-      <p>用逗号分开，最多 8 个。选择和标签会帮助尤利西斯了解你，也会用来写文艺卡。</p>
       <div class="shelf-status setup-error" role="alert"></div>
     </div>
     <div class="setup-buttons">
-      <button type="button" data-setup="save" class="visit-primary">${detail?'保存初访 →':'去选两张卡 →'}</button>
+      <button type="button" data-setup="save" class="visit-primary">${detail?'保存并查看文艺人格 →':'去选两张卡 →'}</button>
       ${detail?'<button type="button" data-setup="revise">← 改改选择</button>':''}
     </div></section>`, 'narrow');
   focusVisit('.setup-page h1');
@@ -49,23 +45,20 @@ function savedSetup() {
   const first = pairGroups.flat().find(item=>item.id===saved.subject);
   const detail = first.options.find(item=>item.id===saved.detail);
   const mark = saved.mark;
-  const extras = [...saved.tags, ...(mark ? [mark.status+'《'+mark.title+'》'] : [])];
+
   shell(`<section class="setup-page setup-saved">
-    ${setupSummary(first,detail)}
-    <p class="setup-ask">${esc(detail.ask)}</p>
-    ${extras.length?`<p class="setup-extras">${esc(extras.join(' · '))}</p>`:''}
-    <p>初访已保存。现在可以用这些线索请 AI 写一张文艺卡，也可以以后在书房里继续。</p>
+    <div class="pair-edition">文艺 MBTI　·　初始画像</div>
+    ${setupSummary(first,detail,saved)}
+    <p class="setup-ask">${saved.portrait ? '下次，一起'+esc(saved.portrait.lead) : esc(detail.ask)}</p>
+    ${mark?`<p class="setup-extras">豆瓣 · ${esc(mark.status)}《${esc(mark.title)}》</p>`:''}
+    <p>这份初印象已存入书房。再聊几句，尤利西斯可以根据你的回答调整画像。</p>
     <div class="shelf-status setup-error" role="alert"></div>
     <div class="setup-buttons">
-      <button type="button" data-setup="card" class="visit-primary">领取我的文艺卡 →</button>
+      <button type="button" data-setup="card" class="visit-primary">领取我的文艺人格卡 →</button>
       <button type="button" data-setup="more">想再聊几句</button>
       <button type="button" data-setup="enter">${view.welcome21?'开始漫游':'回到书房'}</button>
     </div></section>`, 'narrow');
   focusVisit('.setup-page h1');
-}
-
-function setupTags(value) {
-  return [...new Set(value.split(/[,，、;；\n]+/).map(t=>t.trim()).filter(Boolean))];
 }
 
 async function submitSetup(button) {
@@ -80,15 +73,8 @@ async function submitSetup(button) {
       error.textContent = '这个 ID 还没有读取。请先读取公开标记，或清空 ID 继续。';
       account.focus(); return;
     }
-    const input = page.querySelector('[name=tags]');
-    const tags = setupTags(input.value);
-    if (tags.length>8 || tags.some(t=>Array.from(t).length>24)) {
-      error.textContent = '最多写 8 个标签，每个不超过 24 个字。';
-      input.focus(); return;
-    }
-    draft.tags = tags.join('，');
     if (!draft.detail) {setupScreen(); return;}
-    body = {subject:draft.first.id,detail:draft.detail.id,tags,mark:draft.mark};
+    body = {subject:draft.first.id,detail:draft.detail.id,mark:draft.mark};
   }
   const controls = page.querySelectorAll('button,input');
   controls.forEach(item=>item.disabled=true);
@@ -98,7 +84,7 @@ async function submitSetup(button) {
       const saved = data.initial;
       const group = pairGroups.find(items=>items.some(item=>item.id===saved.subject));
       const first = group.find(item=>item.id===saved.subject);
-      const chat = view.chat = {route:'cards',work:first.name,picks:[first.name],tags:saved.tags};
+      const chat = view.chat = {route:'cards',work:first.name,picks:[first.name]};
       await issueCard(chat, [
         {question:pairQuestion(group,null),choice:first.name,text:''},
         {question:first.question,choice:saved.focus,text:''}
@@ -157,7 +143,6 @@ document.addEventListener('submit',async event=>{
 });
 
 document.addEventListener('input',event=>{
-  if (event.target.id==='setup-tags') view.setup.tags=event.target.value;
   if (event.target.id==='setup-id') {
     delete event.target.form.dataset.checked;
     event.target.closest('.setup-page').querySelector('.setup-error').textContent='';
