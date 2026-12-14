@@ -49,7 +49,13 @@ password = secrets.token_hex(16)
 os.environ['ECHOES_TEST_READER']='owner '+bcrypt.hashpw(password.encode(),bcrypt.gensalt(5)).decode()
 from app import app
 import phase3
+from echoes import douban
 from fastapi.staticfiles import StaticFiles
+def fake_marks(account):
+    assert account == 'sample_reader'
+    return [dict(title='未选的作品', status='看过', medium='movie'),
+            dict(title='测试唱片', status='想听', medium='music')]
+douban.public_marks=fake_marks
 static=StaticFiles(directory=root/'public',html=True)
 def fake_stream(*args, **kwargs):
     yield '测试'
@@ -58,7 +64,15 @@ phase3.ai.stream=fake_stream
 phase3.ai.search=lambda query: [
     dict(url='https://example.org/essay/'+str(i),title=query+str(i),
          snippet='A short extract from the station essay '+str(i)) for i in range(2)]
-phase3.ai.generate=lambda *args,**kwargs: json.dumps(dict(character=2,greeting="测试问候"))
+def fake_generate(instruction, user_text, **kwargs):
+    payload = json.loads(user_text)
+    if "候选" in payload:
+        assert "sample_reader" not in user_text and "未选的作品" not in user_text
+        key = "starry" if "已选" in payload["线索"] else "chungking"
+        assert key in payload["候选"]
+        return json.dumps({"subject": key})
+    return json.dumps(dict(character=2,greeting="测试问候"))
+phase3.ai.generate=fake_generate
 async def local(scope,receive,send):
     if scope["type"]=="http" and not (scope["path"].startswith('/api/') or scope["path"] in ("/initial-visit.html","/health")):
         return await static(scope,receive,send)

@@ -5,6 +5,10 @@ from unittest.mock import Mock, patch
 from echoes import db, onboarding
 
 
+EXISTING_READER = {"onboarding_complete": True, "portrait": None,
+                   "self_reported_mbti": None, "initial_preferences": None}
+
+
 class FollowUp(unittest.TestCase):
     def setUp(self):
         self.opening = onboarding.Opening(
@@ -46,12 +50,21 @@ class FollowUp(unittest.TestCase):
             onboarding.follow_up(self.opening, self.provider)
         self.provider.generate.assert_not_called()
 
+    def test_missing_or_unfinished_profile_cannot_issue_a_card(self):
+        body = onboarding.FirstConversation(route="manual", work="一部片", replies=[self.opening.reply])
+        for row in (None, {**EXISTING_READER, "onboarding_complete": False}):
+            with self.subTest(row=row), patch.object(db, "transaction") as transaction:
+                transaction.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = row
+                with self.assertRaises(db.Problem):
+                    onboarding.finish_conversation(body, self.provider)
+                self.provider.generate.assert_not_called()
+
     def test_reader_can_stop_after_one_real_answer(self):
         body = onboarding.FirstConversation(route="manual", work="一部片",
                                             replies=[self.opening.reply])
         self.provider.generate.return_value = json.dumps({"character": 4, "greeting": "下次再聊预告。"})
         with patch.object(db, "transaction") as transaction, patch.object(onboarding, "store_profile") as save:
-            transaction.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = None
+            transaction.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = EXISTING_READER.copy()
             card = onboarding.finish_conversation(body, self.provider)
             self.assertEqual(card["conversation"]["replies"], [self.opening.reply.model_dump()])
             self.assertIn("预告", save.call_args.args[1].taste)
@@ -67,7 +80,7 @@ class FollowUp(unittest.TestCase):
                                             marks=[other, selected], replies=[self.opening.reply])
         self.provider.generate.return_value = json.dumps({"character": 4, "greeting": "下次再聊预告。"})
         with patch.object(db, "transaction") as transaction, patch.object(onboarding, "store_profile") as save:
-            transaction.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = None
+            transaction.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = EXISTING_READER.copy()
             onboarding.finish_conversation(body, self.provider)
             stored = save.call_args.args[1].portrait["conversation"]
             self.assertEqual(stored["marks"], [selected])

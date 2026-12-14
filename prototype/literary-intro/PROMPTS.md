@@ -1,0 +1,13 @@
+# 初访 · 九格版画
+
+[cards.png](cards.png) 由内置 ImageGen 一次生成。九格为原创意象，供调研样张取景，不是剧照。下方保留完整提示词。
+
+```text
+Use case: illustration-story. One square collector's art print conceived as a nine-block linocut, for a Chinese humanities magazine about cinema, city life and late nights. True SQUARE canvas, edge to edge 3 by 3 Cartesian grid, all nine equal square cells exactly aligned at thirds. No borders, no margins, no gaps, no gutters; abrupt clean edges exactly at 1/3 and 2/3. Each square is an independent centred graphic with generous breathing room. Original sophisticated, tactile hand-cut woodblock and risograph print on warm rough paper, inky shadows with fine angular cutaway lines, vivid flat shapes, poetic lighting, striking bold compositions, beautifully imperfect ink texture. A cohesive limited palette across all nine: Prussian blue almost black, rich jade teal, cinnabar vermilion, golden ochre and unbleached ivory. Graphic boldness, precision, quiet sly humor and gentle warmth. Absolutely NO typography, no letters, no numbers, no logos, no labels, no signatures, no faces or people. No photographs or UI.
+TOP ROW left to right: (1) a glowing turquoise street snack bar at night in Hong Kong under a red striped awning, two empty red stools and a reflection on wet pavement. (2) a courtyard of a lively traditional Chinese timber inn, round red lanterns hanging from the eaves, a lit window, a small black cat asleep on a wooden bench. (3) a tiny ochre 1920s automobile with round glowing headlights on a cobbled Paris street, deep blue moonlit sky with a single cream moon and mansard rooftops.
+MIDDLE ROW left to right, each one object as a bold central emblem: (4) a tilted deep green compact audio cassette with ivory spools, ribbons unwinding in a fluid arc, orange ground. (5) a single cobalt blue and white porcelain soup bowl with chopsticks and thick ivory steam curling, glowing dark teal ground. (6) a very large ebony vinyl record with vermilion centre on a cream turntable, diagonal black tonearm, forest green ground.
+BOTTOM ROW left to right, each one object: (7) A single open tin can of pineapple slices with a bright graphic of a pineapple fruit on its label, golden yellow ground. (8) a diagonally arranged antique Chinese wooden Suanpan abacus with rows of vermilion and black beads on pale wheat ground. (9) a black fountain pen nib on diagonally overlapping blank cream manuscript paper, inky strokes without any letters, rich red ground.
+All nine squares must be the same size. Absolutely no text anywhere. An original editorial print, no exact film scenes.
+```
+
+黑猫沿用项目的 [尤利西斯](../../web/public/ulysses.png)。界面不联网，不从书房读取资料。

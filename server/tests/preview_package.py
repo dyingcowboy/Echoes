@@ -10,15 +10,36 @@ import sys
 from unittest.mock import Mock, patch
 
 
+def check_selection_budget():
+    from echoes import db, onboarding
+    import phase3
+
+    # Drive the packaged prompt-size guard with the longest allowed work title.
+    # Stop at budget admission, before any provider traffic or accounting.
+    mark = {"title": "🎞" * 180, "status": "想看"}
+    paths = [None] + [{"subject": subject["id"], "detail": option["id"]}
+                      for group in onboarding.pair_groups() for subject in group for option in subject["options"]]
+    conn = Mock()
+    conn.execute.return_value.fetchone.return_value = None
+    with patch.object(db, "transaction", return_value=nullcontext(conn)), \
+            patch.object(phase3.ai, "begin", side_effect=db.Problem("quota", 429)) as begin:
+        for choice in paths:
+            body = onboarding.QuestionSelection(mark=mark, choice=choice)
+            assert onboarding.select_question(body, phase3.ai) == {"subject": None}
+        assert begin.call_count == len(paths)
+        assert all(call.args[0] == "onboarding" for call in begin.call_args_list)
+
+
 def check_first_visit(root):
     from echoes import db
     import phase3
 
     html = (root / "echoes/initial.html").read_text()
-    assert html.count("__READER_CARDS__") == 1 and '<details class="douban-start">' not in html
+    assert html.count("__READER_CARDS__") == 1 and 'data-setup="save"' in html
+    assert '/api/profile/skip' not in html and '豆瓣 ID' in html
     assets = re.findall(r"/initial-art/[0-9a-f]{24}\.(?:jpg|png)", html)
     assert assets and len(assets) == html.count("/initial-art/")
-    for name in assets + ["/first-visit.css", "/culture-characters.webp"]:
+    for name in assets + ["/first-visit.css", "/first-pair.css", "/culture-characters.webp"]:
         assert (root / "public" / name[1:]).stat().st_size > 0, name
 
     # Exercise the packaged handler with a synthetic room and no provider calls.
@@ -75,6 +96,7 @@ async def check(root, phase4):
     assert ("talk?intro=1" in script) == phase4, "Unexpected first-visit handoff"
     if phase4:
         check_first_visit(root)
+        check_selection_budget()
 
     async def status(host, path, method="GET", origin=None):
         headers = [(b"host", host.encode())]
@@ -102,10 +124,10 @@ async def check(root, phase4):
         assert await status(host, "/api/session", "POST", "https://other.invalid") == 403
         assert await status(host, "/api/issues", "POST") == 403
         assert await status(host, "/initial-visit.html") == (401 if phase4 else 403)
-        for path in ("invitations", "profile/skip", "onboarding/finish", "onboarding/follow-up"):
+        for path in ("invitations", "onboarding/setup", "onboarding/douban", "onboarding/select", "onboarding/finish", "onboarding/follow-up"):
             assert await status(host, "/api/" + path, "POST") == (401 if phase4 else 403)
         assert await status(host, "/api/register", "POST") == (422 if phase4 else 403)
-        assert await status(host, "/api/onboarding/douban", "POST") == 403
+        assert await status(host, "/api/profile/skip", "POST") == 403
         for method in ("GET", "POST"):
             assert await status(host, "/api/thoughts/00000000-0000-4000-8000-000000000000/trail", method) == (401 if phase4 else 403)
         for method, suffix in (("GET", ""), ("PUT", "/shelf"), ("DELETE", "/shelf")):

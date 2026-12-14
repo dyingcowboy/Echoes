@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="zh-CN" data-variant="A">
+<!-- 只供试读。用同两题比较票根、放映厅和对页，?variant=A/B/C。 -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>夜还长 · 回响初访问卷试读</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#152a2a;--red:#b5361c;--paper:#faf5e8;--quiet:#534f43;--rule:#27393155;
+  --serif:"Songti SC","STSong","Noto Serif CJK SC","Source Han Serif SC",serif}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.55 var(--serif);
+  background-image:radial-gradient(#98551c08 .7px,transparent .8px);background-size:4px 4px}
+button{border:0;padding:0;background:none;color:inherit;font:inherit;cursor:pointer;touch-action:manipulation}
+button:focus-visible{outline:3px solid var(--red);outline-offset:3px}
+header,main{width:min(92%,980px);margin:auto}
+header,.actions,.brand,.edition{display:flex;align-items:center;justify-content:space-between}
+header{padding:18px 0 11px;border-bottom:3px double currentColor}
+.brand{font-size:23px;font-weight:bold;line-height:1;gap:8px}
+.brand i{font:italic 21px/1 Georgia,serif;letter-spacing:-.04em}
+.cat{height:37px;mix-blend-mode:multiply}
+.edition,.label{font:12px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;letter-spacing:.1em}
+.edition{gap:12px}
+.edition span{color:var(--red);font:italic 19px Georgia,serif}
+body{padding-bottom:78px}
+main{display:grid;grid-template-columns: 36% 1fr;column-gap:6%;padding:clamp(28px,6vh,72px) 0 24px}
+.intro{align-self:center}
+.label{color:var(--red);font-weight:600;display:flex;align-items:center;gap:10px}
+h1,h2,p{margin:0}
+h1{font-size:clamp(36px,4vw,50px);letter-spacing:-.025em;line-height:1.3;margin:20px 0 16px;text-wrap:balance;outline:0}
+.letter p{color:var(--quiet);line-height:1.8;text-wrap:pretty}
+/* 同一张图在选项、上题角标和题词页沿用同一种印色。 */
+[data-ink]{--type:#172d34}
+[data-ink=teal]{--paint:#9be0d5;--accent:#08535c}
+[data-ink=red]{--paint:#ffb287;--accent:#9d2f16;--type:#46211f}
+[data-ink=blue]{--paint:#a5c2fc;--accent:#2b4693}
+[data-ink=gold]{--paint:#ffcf55;--accent:#92361e;--type:#42261a}
+[data-ink=plum]{--paint:#ceb4ef;--accent:#61327d}
+[data-ink=peach]{--paint:#ffa99a;--accent:#862340;--type:#411830}
+[data-ink=jade]{--paint:#90d3af;--accent:#10513b}
+[data-ink=lime]{--paint:#c1de84;--accent:#365b37;--type:#1c3421}
+.choices{display:grid;gap:18px}
+.movies{--poster-width:clamp(136px,20vh,194px)}
+.pick{position:relative;display:grid;grid-template-columns:minmax(0,1fr) var(--poster-width,clamp(162px,26vh,244px));align-items:center;
+  padding:12px;background:var(--paint);color:var(--type);border-radius:7px 4px 6px 3px;isolation:isolate}
+/* 轮廓线在速写纸的四边内侧，向外补齐留白。 */
+.pencil,.scene{position:absolute;pointer-events:none}
+.pencil{left:-1.4%;top:-2.3%;width:102.8%;height:104.6%;z-index:-1}
+.pick:nth-child(even) .pencil{transform:rotate(180deg)}
+.scene{left:-7px;bottom:-7px;width:calc(100% + 10px);height:33%;object-fit:contain;object-position:center bottom}
+.pick .art{z-index:1;border:3px solid #fffbee;background:#fffbee;box-shadow:1px 2px 0 #2c241e88;transform:rotate(1deg)}
+.pick:nth-child(even) .art{transform:rotate(-1deg)}
+.copy{position:relative;text-align:center;display:grid;place-items:center;align-self:stretch;
+  background:radial-gradient(ellipse 64% 50%,var(--paint) 42%,transparent 100%)}
+.copy strong{font-size:clamp(22px,2.65vw,36px);line-height:1.3}
+[data-variant=A] .movies .copy{padding-bottom:4%}
+.emblem,.stroke{position:absolute;pointer-events:none;color:var(--accent);overflow:visible}
+.emblem{width:clamp(52px,6vw,82px);bottom:calc(50% + 2em);fill:currentColor}
+.stroke{width:clamp(85px,48%,155px);top:calc(50% + 1.65em);fill:currentColor;transform:scaleX(.56)}
+.pick.chosen .stroke{transform:scaleX(1)}
+.pick.chosen{outline:2px solid var(--ink);outline-offset:3px}
+.art{display:block;position:relative;overflow:hidden;min-width:0;width:100%;aspect-ratio:1}
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.art.poster{aspect-ratio:3/4}
+.poster img{object-fit:contain}
+[data-photo="wong"] img,[data-photo="murakami"] img{object-position:50% 25%}
+[data-photo="chang"] img{object-position:50% 48%}
+[data-photo="wang"] img{object-position:25% 50%}
+.actions{margin:10px 0 0;grid-column:2;gap:10px}
+.actions button{font:14px/1.4 -apple-system,"PingFang SC",sans-serif;min-height:44px;color:var(--quiet)}
+.actions .again{color:var(--red)}
+nav{position:fixed;z-index:3;bottom:max(12px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  display:flex;align-items:center;background:#162522;color:#fff7e3;border:1px solid #ddd3b944;
+  border-radius:30px;box-shadow:0 4px 18px #112a2926;font:12px/1.4 -apple-system,"PingFang SC",sans-serif;white-space:nowrap}
+nav button{width:46px;min-height:44px;font:18px Georgia,serif}
+nav span{min-width:90px;text-align:center;letter-spacing:.06em}
+.crumb{display:flex;gap:10px;align-items:center;color:var(--red);font-size:15px}
+.crumb .art{width:40px;transform:rotate(-5deg);border:3px solid var(--paint);background:var(--paint)}
+.letter,.end{grid-column:1/-1;text-align:center;max-width:540px;margin:auto}
+.letter{background:#fffcf3;border:1px solid var(--rule);padding:28px clamp(20px,4vw,42px);box-shadow:0 4px 0 #6f59351a}
+.letter .label,.end .label{justify-content:center}
+.pair{display:flex;justify-content:center;align-items:center;margin:25px 0 14px}
+.pair .art{width:36%;border:5px solid var(--paint);background:var(--paint);box-shadow:0 3px 9px #1e1b1340;transform:rotate(-6deg)}
+.pair .poster{width:27%}
+.pair .art+.art{transform:rotate(7deg);margin-left:-5%}
+.letter h1{font-size:clamp(29px,4vw,42px);margin:12px 0}
+.letter .source{font-size:14px;color:var(--quiet);margin:18px 0 0}
+.letter .ask{padding-top:16px;margin-top:16px;border-top:1px dashed var(--rule);color:var(--ink);font-size:17px}
+.letter+.actions,.end+.actions{width:min(100%,540px);grid-column:1/-1;justify-self:center}
+.end{padding:10vh 0}
+.end img{height:90px}
+.stage{display:none}
+.stage .art{cursor:pointer}
+/* B 把画面放大成一排电影海报。 */
+[data-variant=B]{--ink:#fff3d5;--paper:#102724;--red:#ffae74;--quiet:#ded8bc;--rule:#dacfaa66}
+[data-variant=B] .cat,[data-variant=B] .end img{mix-blend-mode:screen;filter:grayscale(1) invert(1)}
+[data-variant=B] main{grid-template-columns:1fr;padding-top:4vh}
+[data-variant=B] .intro{padding:0 0 26px;text-align:center}
+[data-variant=B] .label,[data-variant=B] .crumb{justify-content:center}
+[data-variant=B] .intro h1{margin:10px 0 6px}
+[data-variant=B] .choices{grid-template-columns:repeat(var(--count),minmax(0,1fr));max-width:100%}
+[data-variant=B] .pick{display:flex;flex-direction:column-reverse;justify-content:flex-end}
+[data-variant=B] .copy{width:100%;padding:15px 0 23px}
+[data-variant=B] .choices{width:min(100%,86vh);justify-self:center}
+[data-variant=B] .actions{width:min(100%,86vh);justify-self:center}
+[data-variant=B] .actions{grid-column:1}
+@media(min-width:731px){
+  [data-variant=B] .movies,[data-variant=B] .movies+.actions{width:min(100%,68vh)}
+  [data-variant=B] .emblem,[data-variant=B] .scene{display:none}
+  [data-variant=B] .copy strong{font-size:clamp(20px,3.5vh,31px)}
+  [data-variant=B] .stroke{top:auto;bottom:6px}
+}
+[data-variant=B] .letter{background:#142f2c}
+
+/* C 左页试翻局部，右页是可以直接点的目录。 */
+[data-variant=C] main{grid-template-columns:42% 1fr}
+[data-variant=C] .stage{display:block;grid-column:1;grid-row:1/span 3;align-self:center;
+  padding:8px;border:1px solid var(--ink);box-shadow:-5px 5px 0 var(--paper),-6px 6px 0 var(--ink)}
+[data-variant=C] .intro{grid-column:2;padding:0 0 20px}
+[data-variant=C] .intro h1{font-size:clamp(32px,3.5vw,44px);margin:10px 0}
+[data-variant=C] .choices{grid-column:2;gap:10px}
+[data-variant=C] .pick{grid-template-columns:1fr 62px;padding:8px}
+[data-variant=C] .copy{justify-items:start;padding-left:17px;
+  background:radial-gradient(ellipse 63% 73% at 30% 50%,var(--paint) 47%,transparent 92%)}
+[data-variant=C] .emblem,[data-variant=C] .scene{display:none}
+[data-variant=C] .stroke{width:78px;left:22px;top:calc(50% + 1.2em);transform-origin:left}
+@media(hover:hover){
+  .pick:not(.chosen):hover .stroke{transform:scaleX(.82)}
+  .actions button:hover{color:var(--red)}
+}
+@media(max-width:730px){
+  header,main{width:min(91%,520px)}
+  header{padding:12px 0 9px}
+  .brand{font-size:19px;gap:6px}
+  .brand i{font-size:18px}
+  .cat{height:32px}
+  .edition{gap:8px;font-size:11px}
+  .edition span{font-size:16px}
+  main,[data-variant=B] main,[data-variant=C] main{display:block;padding:clamp(15px,4.5vh,44px) 0 6px}
+  .intro,[data-variant=B] .intro,[data-variant=C] .intro{padding:0 0 clamp(18px,3.8vh,36px)}
+  .intro h1,[data-variant=C] .intro h1{font-size:clamp(26px,7.6vw,36px);margin:8px 0 5px}
+  .choices{gap:16px}
+  .movies{--poster-width:min(39vw,17.6vh,190px)}
+  .pick{grid-template-columns:minmax(0,1fr) var(--poster-width,min(43vw,21vh,200px));padding:10px}
+  .copy strong{font-size:clamp(18px,6.35vw,30px)}
+  .emblem{width:clamp(42px,14vw,66px);bottom:calc(50% + 1.55em)}
+  .stroke{top:calc(50% + 1.3em)}
+  .actions{margin-top:10px}
+  .letter{padding:22px 17px}
+  .letter .ask{font-size:16px}
+  [data-variant=B] .choices{width:100%;grid-template-columns:1fr}
+  [data-variant=B] .pick{display:grid;grid-template-columns:var(--poster-width,min(43vw,21vh,200px)) minmax(0,1fr);gap:0}
+  [data-variant=B] .pick .art{grid-area:1/1}
+  [data-variant=B] .copy{padding:0}
+  [data-variant=B] .scene{left:1px;width:calc(100% + 6px)}
+  [data-variant=B] .movies .copy{padding-bottom:4%}
+  .movies .emblem{margin-bottom:.4em}
+  [data-variant=C] .stage{display:none}
+  [data-variant=C] .choices{grid-template-columns:repeat(2,minmax(0,1fr))}
+  [data-variant=C] .pick{display:flex;flex-direction:column-reverse;justify-content:flex-end;padding:8px}
+  [data-variant=C] .copy{padding:12px 0 9px;justify-items:center;
+    background:radial-gradient(ellipse 69% 52%,var(--paint) 56%,transparent 96%)}
+  [data-variant=C] .copy strong{font-size:clamp(17px,5vw,24px)}
+  [data-variant=C] .stroke{display:none}
+}
+@media(max-width:730px) and (max-height:620px){
+  [data-variant] main{padding-top:10px}
+  [data-variant] .intro{padding-bottom:9px}
+  .actions{margin-top:6px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .pick{transition:transform .2s ease}
+  .stroke{transition:transform .2s ease-out}
+  .emblem{animation:print .56s ease-out}
+  .scene{animation:sketch .72s ease-out}
+  @keyframes sketch{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+  .pick:nth-child(2) .emblem{animation-delay:.1s;animation-fill-mode:backwards}
+  @keyframes print{from{transform:translateY(6px) rotate(-12deg) scale(.75);opacity:0}65%{transform:rotate(4deg) scale(1.08)}}
+  .pick:active,.pick.chosen{transform:translateY(-3px) rotate(-.6deg)}
+  @media(hover:hover){
+    .pick:not(.chosen):hover{transform:translateY(-2px)}
+    .pick:hover .emblem{rotate:-6deg}
+    .emblem{transition:rotate .2s ease-out}
+  }
+  .intro,.letter,.end{animation:unfold .32s ease-out}
+  .crumb .art,.pair{animation:keep .38s ease-out}
+  .cat{transform-origin:50% 95%;animation:listen .65s ease-out .4s}
+  .pick .art:not(.poster) img{animation:settle 3s ease-out}
+  .pick .poster img{animation:develop .55s ease-out}
+  @keyframes develop{from{opacity:.6;transform:scale(.965)}}
+  @keyframes unfold{from{opacity:.4;transform:translateY(7px)}}
+  @keyframes keep{from{opacity:.3;transform:translateY(14px) rotate(4deg)}}
+  @keyframes listen{35%{transform:rotate(7deg)}72%{transform:rotate(-3deg)}}
+  @keyframes settle{from{transform:scale(1.045)}to{transform:scale(1)}}
+}
+</style>
+<header>
+  <div class="brand"><img class="cat" src="../../web/public/ulysses.png" alt="尤利西斯">回响 <i>Echoes</i></div>
+  <div class="edition"><span id="count"></span></div>
+</header>
+<main></main>
+<nav aria-label="比较样张">
+  <button aria-label="上一版" data-move="-1">←</button>
+  <span aria-live="polite"></span>
+  <button aria-label="下一版" data-move="1">→</button>
+</nav>
+<script>
+const films = [
+  {image:'chungking', name:'重庆森林', question:'只能带走一样，选哪件？',
+    options:[
+      ['tape','那盘磁带','单曲循环的共犯','店员还没按下播放键，你已经替她把带子倒好了。','一首歌反复放，听到第几遍，才开始替人说话？'],
+      ['pineapple','凤梨罐头','过期日收藏家','你给失恋找了个截止日期，还顺手带走了夜宵。','要是罐头上没印日期，那个人还得等多久？']
+    ]},
+  {image:'wulin', name:'武林外传', question:'打烊后，还想听哪一声？',
+    options:[
+      ['bowl','碗筷碰响','散场后的常客','江湖大事可以明天再说。那张桌子，你倒是已经挪出一个空位了。','为什么电视剧里的一桌人，能把屏幕外的人也叫去吃饭？'],
+      ['abacus','算盘一拨','江湖会计','有人来客栈打听武林秘籍，你想先查查消失的两文钱。','大侠开始操心房钱的时候，武侠怎么就成了喜剧？']
+    ]},
+  {image:'paris', name:'午夜巴黎', question:'天亮前，想留下哪一样？',
+    options:[
+      ['vinyl','一张爵士唱片','借宿在 B 面的人','都穿越到巴黎了，你还惦记着把那张唱片翻个面。','旧唱片上的沙沙声，修掉以后，巴黎还是那座巴黎吗？'],
+      ['draft','一页手稿','删节号侦探','名作就在桌上摊着。你偏要看看墨迹底下那一句。','要是能读到作家删掉的一页，你会先翻谁的废纸篓？']
+    ]},
+  {image:'diner', name:'深夜食堂', question:'等菜时，想听谁聊聊？',
+    options:[
+      ['seats','迟到的客人','隔壁桌编剧','菜还没上，隔壁桌的身世你已经编好了三版。','如果他只是在等人，那个人会走进来吗？'],
+      ['ledger','记账的老板','人情账本保管员','你翻开一本账，先数的是哪几个人好久没出现了。','一间小店是从什么时候开始，变成一个人的老地方的？']
+    ]}
+]
+const guests = [
+  {image:'wong', name:'王家卫', question:'镜头对准哪里？',
+    options:[
+      ['seats','空凳子','空镜头钉子户','镜头里一个人都没有，你还是愿意多等十秒。','一把空凳子拍多久，才像有人刚刚离开？'],
+      ['tape','旧磁带','替夜色配音的人','我问你拍什么，你倒先把耳朵凑了过去。','如果画面一直不变，光凭声音，能让人听出十年过去了吗？']
+    ]},
+  {image:'wang', name:'汪曾祺', question:'这顿夜宵，记哪一笔？',
+    options:[
+      ['bench','门前长凳','街坊特派员','把菜谱递给你，你却在旁边画了一只占座的猫。','写一家熟悉的小店，第一句话里要有人，还是有猫？'],
+      ['abacus','赊账的零头','零头观察员','吃一顿夜宵，你记下了老板少收的那几毛钱。','一座小城的人情，能不能从一本账里读出来？']
+    ]},
+  {image:'murakami', name:'村上春树', question:'今晚的小说从哪儿起笔？',
+    options:[
+      ['taxi','午夜来车','深夜搭车客','咖啡还没凉，故事已经把你接走了。','一个普通的夜晚，从哪一个字开始变得不对劲？'],
+      ['letter','一封空信','留白鉴定师','没有一句正文，你已经把信封翻过来看了两次。','如果只能留下寄件人和邮戳，能写出一封情书吗？']
+    ]},
+  {image:'chang', name:'张爱玲', question:'这场相亲，哪里露了馅？',
+    options:[
+      ['ledger','一笔细账','客气话翻译官','一句「别客气」刚说完，你就听见算盘响了。','一顿饭怎么结账，能写出两个人怎样的关系？'],
+      ['taxi','一辆空车','迟迟不走的旁白','该散场了，你又给这桌人多留了一盏茶。','两个人都不肯先走的时候，谁在等谁开口？']
+    ]}
+]
+const pairs = [films.slice(0,2),guests.slice(0,2),films.slice(2),guests.slice(2)]
+const star = '<path d="M44 1Q45 15 59 16Q44 18 43 31Q42 19 28 18Q42 16 44 1M15 9Q15 15 22 16Q15 17 14 24Q13 17 7 16Q14 15 15 9M65 1Q66 6 71 7Q66 8 65 13Q64 8 59 7Q64 6 65 1"/><path d="M6 34Q18 24 37 23Q18 26 6 34M21 33Q26 28 36 26Q29 29 21 33"/>'
+const sun = '<path d="M21 29C24 10 51 10 54 28ZM9 30Q31 29 66 30Q53 32 9 30M28 34Q39 32 57 34Q46 35 28 34"/><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" d="M14 25l-7 -2M19 17l-9 -6M27 12l-3 -7M37 10l1 -9M47 12l4 -7M56 17l8 -6M60 25l8 -3"/>'
+const moon = '<path d="M36 1C8 4 21 47 49 27C29 30 25 11 36 1M50 1Q51 10 59 11Q51 12 50 21Q49 12 41 11Q49 10 50 1M12 18l1 5 5 1-5 1-1 5-1-5-5-1 5-1Z"/>'
+const ribbon = '<path fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" d="M4 24C19 -9 34 36 49 14C59 -2 28 -6 29 18S64 38 72 12M6 30l4 -5M65 26l5 -5"/>'
+const leaves = '<path d="M37 35Q39 17 12 12Q15 21 37 35M37 27Q43 9 30 1Q26 17 37 27M40 27Q41 10 57 6Q55 18 40 27M40 35Q55 19 68 21Q57 33 40 35M31 35Q19 24 8 27Q13 34 31 35"/>'
+const pen = '<path d="M11 34Q22 26 29 25Q38 9 66 1L59 12L49 15L56 16Q47 26 26 28L14 36ZM26 26L56 9Q38 17 26 26" fill-rule="evenodd"/><path d="M36 34Q51 30 65 33L61 35Z"/>'
+const prints = {
+  chungking:['teal',star], wulin:['red',sun], paris:['blue',star], diner:['gold',moon],
+  wong:['plum',moon], wang:['lime',leaves], murakami:['jade',ribbon], chang:['peach',pen],
+  tape:['blue',ribbon], pineapple:['gold',leaves], bowl:['peach',sun], abacus:['teal',star],
+  vinyl:['plum',ribbon], draft:['lime',pen], seats:['jade',moon], ledger:['red',pen],
+  bench:['gold',sun], taxi:['blue',moon], letter:['peach',pen]
+}
+const main = document.querySelector('main')
+const count = document.querySelector('#count')
+const versions = {A:'票根',B:'放映厅',C:'对页'}
+let variant = new URLSearchParams(location.search).get('variant')
+if (!Object.hasOwn(versions,variant)) variant = 'A'
+let round = 0, first, last, skipped = false, pending
+function art(key){
+  const poster = films.some(film => film.image === key)
+  const src = (poster ? 'posters/' : 'photos/') + key + '.jpg'
+  return `<span class="art${poster ? ' poster' : ''}" data-photo="${key}" data-ink="${prints[key][0]}"><img src="${src}" alt=""></span>`
+}
+const title = item => films.includes(item) ? '《'+item.name+'》' : item.name
+const action = (id,text) => `<button data-action="${id}" class="${id}">${text}</button>`
+const actions = (a,b) => `<div class="actions">${a}${b}</div>`
+const back = action('back','← 上一题')
+const again = action('again','再试一次 ↗')
+function lettering(name,key,movies){
+  const scene = movies ? `<img class="scene" src="sketch/${key}.svg" alt="">` : ''
+  return `<span class="copy">${scene}<svg class="emblem" aria-hidden="true" viewBox="0 0 76 36">${prints[key][1]}</svg>
+    <strong>${name}</strong><svg class="stroke" aria-hidden="true" viewBox="0 0 120 13">
+    <path d="M1 9C25 3 88 -1 119 5C94 5 48 7 39 10Q63 6 88 9L29 13L28 10L42 7L3 12Z"/></svg></span>`
+}
+function question(){
+  const deck = pairs[round]
+  const choices = first ? first.options : deck.map(item => [item.image,title(item)])
+  const movies = !first && films.includes(deck[0])
+  const prompt = first ? first.question : movies ? '今晚，想看哪一部？' : '想和谁吃顿夜宵？'
+  const intro = first ? `<div class="crumb">${art(first.image)}${title(first)}</div>` : ''
+  return `<div class="stage" aria-hidden="true"></div>
+    <section class="intro">${intro}<h1 tabindex="-1">${prompt}</h1></section>
+    <div class="choices${movies ? ' movies' : ''}" style="--count:${choices.length}">${choices.map(([i,name],n)=>
+      `<button class="pick" data-pick="${n}" data-ink="${prints[i][0]}"><img class="pencil" src="sketch/paper.svg" alt="">
+        ${lettering(name,i,movies)}${art(i)}</button>`).join('')}</div>
+    ${actions(first ? back : action('swap','↻ 换一组'), action('skip','先跳过 →'))}`
+}
+function result(){
+  const [image,name,nickname,line,ask] = last
+  return `<section class="letter"><div class="label">尤利西斯给你的题词</div>
+    <div class="pair">${art(first.image)}${art(image)}</div>
+    <div class="source">${title(first)}　×　${name}</div>
+    <h1 tabindex="-1">${nickname}</h1><p>${line}</p>
+    <p class="ask">${ask}</p></section>${actions(back,again)}`
+}
+function render(focus=true){
+  count.textContent = skipped ? '—' : last ? 'Fin.' : first ? '02 / 02' : '01 / 02'
+  main.innerHTML = skipped ? `<section class="end"><img src="../../web/public/ulysses.png" alt="">
+    <h1 tabindex="-1">改天再逛。</h1><p>试读到这里。这次不留答案，也不写题词。</p></section>${actions('',again)}`
+    : last ? result() : question()
+  if(focus){
+    main.querySelector('h1').focus({preventScroll:true})
+    window.scrollTo(0,0)
+  }
+  preview()
+}
+function preview(){
+  const stage = main.querySelector('.stage')
+  if (!stage || variant !== 'C' || matchMedia('(max-width:730px)').matches) return
+  const picks = [...main.querySelectorAll('.pick')]
+  function show(pick){
+    const picture = pick.querySelector('.art').cloneNode(true)
+    picture.onclick = () => pick.click()
+    stage.replaceChildren(picture)
+  }
+  show(picks[0])
+  picks.forEach(pick => {
+    pick.onpointerenter = pick.onfocus = () => show(pick)
+  })
+}
+main.addEventListener('click', event => {
+  const button = event.target.closest('button')
+  if(!button || pending) return
+  if(button.hasAttribute('data-pick')){
+    const index = Number(button.dataset.pick)
+    button.classList.add('chosen')
+    pending = setTimeout(() => {
+      pending = null
+      if(first) last = first.options[index]
+      else first = pairs[round][index]
+      render()
+    }, matchMedia('(prefers-reduced-motion:reduce)').matches ? 0 : 240)
+    return
+  }
+  switch(button.dataset.action){
+    case 'swap': round = (round + 1) % pairs.length; break
+    case 'back': if(last) last = null; else first = null; break
+    case 'skip': case 'again':
+      skipped = button.dataset.action === 'skip'
+      first = last = null
+      round = 0
+  }
+  render()
+})
+function switchTo(step){
+  const keys = Object.keys(versions)
+  variant = keys[(keys.indexOf(variant)+step+keys.length)%keys.length]
+  document.documentElement.dataset.variant = variant
+  document.querySelector('nav span').textContent = '样张 '+variant+' · '+versions[variant]
+  if(step){
+    const url = new URL(location.href)
+    url.searchParams.set('variant',variant)
+    history.replaceState(null,'',url)
+    preview()
+  }
+}
+document.querySelectorAll('[data-move]').forEach(btn => btn.onclick = () => switchTo(+btn.dataset.move))
+addEventListener('keydown',event=>{
+  if(event.metaKey || event.altKey || event.ctrlKey || event.target.matches('input,textarea,[contenteditable]')) return
+  if(event.key === 'ArrowLeft' || event.key === 'ArrowRight'){
+    event.preventDefault()
+    switchTo(event.key === 'ArrowLeft' ? -1 : 1)
+  }
+})
+matchMedia('(max-width:730px)').addEventListener('change',preview)
+switchTo(0)
+render(false)
+</script>
+</html>

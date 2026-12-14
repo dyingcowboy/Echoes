@@ -3,9 +3,135 @@ const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 
+async function checkSetup(browser,template) {
+  const phone = await browser.newPage({viewport:{width:390,height:760},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
+  phone.setDefaultTimeout(5000);
+  const images = JSON.parse(template.match(/const pairGroups=.*?, pairImages=(\{[^\n]+\});/)[1]);
+  const requests = [], errors = [];
+  phone.on('pageerror',error=>errors.push(error.message));
+  await phone.route('**/*',route=>{
+    const path = new URL(route.request().url()).pathname;
+    if (path==='/initial-visit.html') return route.fulfill({contentType:'text/html;charset=utf-8',
+      body:template.replace('__READER_CARDS__',JSON.stringify({portrait:null,needsSetup:true}))});
+    if (['/first-visit.css','/first-pair.css','/ulysses.png'].includes(path))
+      return route.fulfill({path:'web/public'+path});
+    const id = Object.keys(images).find(key=>images[key]===path);
+    if (id) return route.fulfill({path:'prototype/literary-intro/'+(images[id+'-sketch']?'posters':'photos')+'/'+id+'.jpg'});
+    if (path==='/api/onboarding/douban') {
+      return route.fulfill({json:{entries:[{title:'盗梦空间',status:'看过'}]}});
+    }
+    if (path==='/api/onboarding/select') {
+      const body = route.request().postDataJSON();
+      return route.fulfill({json:{subject:body.choice?'starry':'interstellar'}});
+    }
+    if (path==='/api/onboarding/setup') {
+      const value = route.request().postDataJSON();
+      requests.push(value);
+      const initial = {...value,name:'重庆森林',focus:'那盘磁带',interest:'听一首歌里的心事',
+        portrait:{trait:'echo',title:'余韵收藏家',lead:'找那些让一首歌替人说出心事的电影。'}};
+      if (value.encore) initial.encore = {...value.encore,name:'星月夜',trait:'form',title:'形式玩家',interest:'看冷暖色怎样交锋'};
+      return route.fulfill({json:{initial}});
+    }
+    return route.abort();
+  });
+  const checkLayout = async ()=>{
+    await phone.evaluate(async()=>{
+      await Promise.all([...document.querySelectorAll('.pick img')].map(img=>img.decode()));
+      const cards = document.querySelectorAll('.pick');
+      if (cards.length!==2) throw Error('Expected exactly two cards');
+      if (cards[0].dataset.ink===cards[1].dataset.ink) throw Error('Identical card colors');
+      for (const card of cards) {
+        const cue = card.querySelector('.pair-cue').getBoundingClientRect();
+        const art = card.querySelector('.pair-art').getBoundingClientRect();
+        const scene = card.querySelector('.pair-scene')?.getBoundingClientRect();
+        if (!cue.height || cue.right>art.left || (scene && cue.bottom>scene.top) || art.bottom>innerHeight)
+          throw Error('Overlapping or clipped card: '+card.textContent.trim());
+      }
+    });
+  };
+  const snap = async name=>{
+    await phone.evaluate(async()=>{
+      await Promise.all([...document.querySelectorAll('main img')].map(img=>img.decode()));
+      if (document.documentElement.scrollWidth>innerWidth) throw Error('Horizontal overflow');
+    });
+    if (process.env.ECHOES_INTRO_SHOTS==='1') await phone.screenshot({path:'output/playwright/live-'+name+'.png',fullPage:true});
+  };
+  for(const [width,height] of [[320,510],[390,760],[1280,760]]){
+    await phone.setViewportSize({width,height});
+    await phone.goto('https://echoes.test/initial-visit.html?start=onboarding');
+    await phone.locator('.pair-screen').waitFor();
+
+    if (width===320 || width===390) {
+      const seen = new Set();
+      for (let group=0; group<12; group++) {
+        await checkLayout();
+        const id = await phone.locator('.pick .pair-art').first().getAttribute('data-photo');
+        seen.add(id);
+        if (width===390 && process.env.ECHOES_INTRO_SHOTS==='1') await snap('group-'+id);
+        for (const choice of [0,1]) {
+          await phone.locator('.pick').nth(choice).tap();
+          await phone.locator('.pair-crumb').waitFor();
+          await checkLayout();
+          await phone.locator('[data-setup=back]').tap();
+        }
+        await phone.locator('[data-setup=swap]').tap();
+      }
+      assert.equal(seen.size,12);
+    }
+    for(let i=0;i<12 && !await phone.locator('.pick [data-photo=chungking]').count();i++) {
+      await phone.locator('[data-setup=swap]').tap();
+    }
+    await snap('open-'+width);
+    await phone.locator('.pick').first().tap();
+    await phone.locator('.pair-crumb').waitFor();
+    await snap('choice-'+width);
+    await phone.locator('.pick').first().tap();
+    await phone.locator('.setup-review').waitFor();
+    await snap('review-'+width);
+    await phone.locator('[data-setup=bonus]').tap();
+    await phone.locator('.pair-crumb').waitFor();
+    assert.match(await phone.locator('.pair-progress').textContent(),/AI 加映/);
+    assert.equal(await phone.locator('.pair-crumb [data-photo=starry]').count(),1);
+    await checkLayout();
+    await snap('bonus-'+width);
+    await phone.locator('.pick').last().tap();
+    await phone.locator('.encore-pick').waitFor();
+    await snap('extra-'+width);
+    if (width!==1280) {
+      await phone.locator('[data-setup=save]').tap();
+      await phone.locator('.encore-note').waitFor();
+      assert.match(await phone.locator('.encore-note').textContent(),/形式玩家/);
+      await snap('encore-saved-'+width);
+      await phone.goto('https://echoes.test/initial-visit.html?start=onboarding');
+      await phone.locator('[data-setup=extras]').tap();
+      await phone.locator('#setup-id').fill('sample');
+      await phone.locator('.setup-import button').tap();
+      await phone.locator('[data-mark="0"]').tap();
+      await snap('ai-start-'+width);
+      await phone.locator('[data-setup=aiStart]').tap();
+      await phone.locator('.pair-source').waitFor();
+      assert.match(await phone.locator('.pair-source').textContent(),/AI 选题/);
+      await checkLayout();
+      assert.match(await phone.locator('.pair-source').textContent(),/盗梦空间/);
+      assert.match(await phone.locator('.pair-choices').textContent(),/星际穿越/);
+      await snap('personalized-'+width);
+    } else await phone.locator('[data-setup=dropBonus]').tap();
+  }
+  await phone.setViewportSize({width:390,height:760});
+  await phone.locator('[data-setup=save]').tap();
+  await phone.locator('.setup-saved').waitFor();
+  await snap('saved');
+  const base = {subject:'chungking',detail:'tape',mark:null};
+  const extra = {...base,encore:{subject:'starry',detail:'hong-kong'}};
+  assert.deepEqual(requests,[extra,extra,base]);
+  assert.deepEqual(errors,[]);
+  await phone.close();
+}
+
 module.exports = async function checkCards(template) {
   const browser = await chromium.launch({channel:'chrome'});
   try {
+    await checkSetup(browser,template);
     const page = await browser.newPage({viewport:{width:319,height:655},reducedMotion:'reduce'});
     page.setDefaultTimeout(5000);
     const portrait = {trait:'live',greeting:'私信',conversation:{work:'私人作品',replies:[{text:'私人回答'}]}};
