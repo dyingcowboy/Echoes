@@ -80,7 +80,7 @@ function App() {
     if (!library) return error ? <button onClick={() => run(refresh)}>重新连接</button> : <p>正在打开回响…</p>;
     if (invitedPreview && survey) return <Portrait firstVisit={firstVisit} {...props} />;
     if (cloudTest && page === 'roam') {
-      if (invitedPreview) return <section className="roam-page roam-invited"><CloudSearch {...props}/></section>;
+      if (invitedPreview) return <section className="roam-page roam-invited"><CloudSearch issues={library.issues} {...props}/></section>;
       const sample = library.visits.find(v=>v.url==='https://example.org/echoes/phase2') || library.visits[0];
       return <section className="roam-page">
         <h1>{sample && sample.title || '测试书房'}</h1>
@@ -114,7 +114,7 @@ function App() {
   const reader = Boolean(library && !survey && page==='read');
   const navigation = Boolean(library && !firstVisit && !reader);
   return <div className={navigation ? 'journal with-tabs' : 'journal'}>
-    {!reader && <Masthead active={active} navigate={navigation}/>}
+    {!reader && <Masthead active={active} navigate={navigation} visiting={invitedPreview && page==='roam'}/>}
     {isPreview && !reader && <p style={{textAlign:'center',fontSize:13,color:'#805332'}}>回响试读版 · 仅供浏览，未连接私人书房与 AI 服务</p>}
     <main className={survey ? 'page survey-page' : 'page'}>{error && !signedOut && <p role="alert">{error}</p>}<OpenIssue.Provider value={catalog}>{content()}</OpenIssue.Provider></main>
   </div>;

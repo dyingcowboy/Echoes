@@ -114,7 +114,9 @@ _ISSUES="""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,o.revision_id
 def _issue_list(c):
     if not db.reading_tables_enabled():
         return db.rows(c,"SELECT e.id,e.question,e.title,j.state FROM editions e JOIN jobs j ON j.id=e.id ORDER BY e.created_at DESC")
-    return db.rows(c,f"""SELECT id,question,title,state,number,saved,saved_at,resume_revision,resume_paragraph
+    lead = """, (SELECT title FROM edition_sources WHERE edition_id=i.id AND checked
+        AND paragraph_id IS NOT NULL ORDER BY ordinal LIMIT 1) AS lead_title""" if db.invited() else ""
+    return db.rows(c,f"""SELECT id,question,title,state,number,saved,saved_at,resume_revision,resume_paragraph{lead}
         FROM ({_ISSUES}) i ORDER BY number DESC""")
 
 

@@ -9,7 +9,7 @@ export type Note = {id:string; body:string; paragraph_id:string|null; revision:s
 export type Link = {url:string; title:string; excerpt:string; reason:string; quote:string; revision:string|null;
   paragraph_id:string|null; publisher:string; source_date:string; byline:string; kind:string; visited:boolean; image_url:string; image_caption:string};
 export type IssueSummary = {id:string;question:string;title?:string;state:string;number?:number;
-  saved?:boolean;saved_at?:string|null;resume_revision?:string|null;resume_paragraph?:string|null};
+  lead_title?:string|null;saved?:boolean;saved_at?:string|null;resume_revision?:string|null;resume_paragraph?:string|null};
 export type Issue = IssueSummary & { title:string; introduction:string; error:string; sources:Link[];
   origin:string|null; origin_revision:string|null; previous_question:string; total_sources:number; search_query:string};
 export type Turn = {id:string; question:string; answer:string; paragraphs:{id:string; revision:string; original:string; title:string}[]; notes:{id:string; body:string}[]; saved_note:string|null};
