@@ -46,6 +46,7 @@ if [[ "$mode" == check ]]; then
   NODE_PATH="$PWD/web/node_modules" node server/tests/issue-shelf.cjs "$check_build/dist"
   if [[ "${ECHOES_CHECK_BROWSER:-0}" == 1 ]]; then
     NODE_PATH="$PWD/web/node_modules" node server/tests/physical-editions.cjs "$check_build/dist"
+    NODE_PATH="$PWD/web/node_modules" node server/tests/preread.cjs "$check_build/dist"
     NODE_PATH="$PWD/web/node_modules" node server/tests/living-study.cjs "$check_build/dist"
   fi
   NODE_PATH="$PWD/web/node_modules" node server/tests/survey-modes.cjs

@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {api,go,sourceName,type Library,type Run} from './data';
 import {Glyph} from './print';
 import {TalkCompanion} from './talkCompanion';
+import {PreRead} from './preread';
 import {cloudAI,cloudTest,invitedPreview,isPreview,physicalEditions} from './preview';
 import {talkTurnLink,ThoughtEntryForm} from './thoughtTrail';
 import {streamReply} from './cloudAI';
@@ -231,6 +232,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
         }}/>
       <PartnerPicker/>
       <div className="partner-controls">
+        {!isPreview && !cloudTest && <PreRead/>}
         <details ref={options} className="partner-options" onBlur={e=>{
           if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false;
         }} onKeyDown={e=>{

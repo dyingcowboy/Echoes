@@ -1,0 +1,133 @@
+// Exercise the built client with a synthetic library. No API or external page is contacted.
+const assert=require('node:assert/strict');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const root=path.resolve(process.argv[2]||'web/dist');
+const origin='http://echoes.test';
+const library={profile:{onboarding_complete:true},visits:[],notes:[],placements:[],issues:[],turns:[]};
+const paragraphs=[{id:'p7',ordinal:7,original:'她问：“车一直没来，你在等谁？”'},
+  {id:'p8',ordinal:8,original:'他答：“等你问我这句话。”'}];
+const ready={status:'ready',revision:'r2',title:'在车站等一场雨',url:'https://example.org/interview',
+  byline:'林舟',steps:['核对收藏中的原段'],paragraphs};
+
+async function check(browser,mobile){
+  const context=await browser.newContext({hasTouch:mobile,isMobile:mobile,
+    viewport:mobile?{width:390,height:844}:{width:1440,height:900}});
+  const page=await context.newPage(),errors=[],calls=[];
+  page.setDefaultTimeout(5000);
+  page.on('pageerror',e=>errors.push(e.message));
+  let saved={preference:'神话改编',version:3},stale=false,release;
+  let result=new Promise(resolve=>{release=resolve;});
+  await context.route('**/*',async route=>{
+    const request=route.request(),url=new URL(request.url());
+    if(url.origin!==origin){errors.push(url.origin);return route.abort();}
+    if(!url.pathname.startsWith('/api/')){
+      const file=path.resolve(root,'.'+(url.pathname==='/'?'/index.html':url.pathname));
+      return file.startsWith(root+path.sep)?route.fulfill({path:file}):route.abort();
+    }
+    const key=request.method()+' '+url.pathname;
+    if(key==='GET /api/library')return route.fulfill({json:library});
+    const body=request.postDataJSON();
+    calls.push([key,body]);
+    if(key==='GET /api/pre-read')return route.fulfill({json:saved});
+    if(key==='PUT /api/pre-read'){
+      saved={preference:body.preference,version:saved.version+1};
+      return route.fulfill({json:saved});
+    }
+    if(key==='POST /api/pre-read')return route.fulfill({json:await result});
+    if(key==='POST /api/pre-read/source')return stale
+      ?route.fulfill({status:409,json:{detail:'收藏已更改，请重新挑选。'}})
+      :route.fulfill({json:{paragraphs:[{id:'p6',ordinal:6,original:'雨还没有停。'},...paragraphs]}});
+    errors.push(key);
+    return route.abort();
+  });
+  const button=name=>page.getByRole('button',{name,exact:true});
+  const open=()=>button('今晚读哪一段？').click(),close=()=>button('回到对谈').click();
+  const dialog=page.getByRole('dialog'),field=dialog.getByRole('textbox');
+  const fit=async stage=>{
+    assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
+    if(process.env.ECHOES_READ_SHOTS)await page.screenshot({path:'output/playwright/preread-'+(mobile?'mobile':'desktop')+'-'+stage+'.png'});
+  };
+  await page.goto(origin+'/#/talk');
+  await button('今晚读哪一段？').waitFor();
+  assert.deepEqual(calls,[]);
+  await open();
+  await dialog.getByText('平时的选法 · 神话改编').waitFor();
+  assert.deepEqual(calls.splice(0),[['GET /api/pre-read',null]]);
+  const preference='两人互相接话的幽默',focus='今晚只看车站';
+  await field.fill(preference);
+  await button('保存为平时的选法').click();
+  await dialog.getByText('已保存，以后按这个选。').waitFor();
+  await close();
+  await page.reload();
+  await open();
+  await dialog.getByText('平时的选法 · '+preference).waitFor();
+  assert.deepEqual(calls.splice(0),[['PUT /api/pre-read',{preference,version:3}],['GET /api/pre-read',null]]);
+  await field.fill(focus);
+  await fit('choose');
+  const pending=page.waitForRequest(r=>r.method()==='POST');
+  await button('挑一段').dblclick();
+  await pending;
+  await close();
+  await open();
+  await dialog.getByRole('status').waitFor();
+  assert(await button('挑一段').isDisabled());
+  release(ready);
+  await button('看原段').waitFor();
+  const {request_id}=calls[0][1];
+  assert.ok(request_id);
+  assert.deepEqual(calls.splice(0),[['POST /api/pre-read',{focus,version:4,request_id}]]);
+  await fit('pick');
+  await dialog.getByText('查看预读过程').click();
+  await dialog.getByText(ready.steps[0]).waitFor();
+  await dialog.getByText('查看预读过程').click();
+  await button('看原段').click();
+  await dialog.getByText('雨还没有停。').waitFor();
+  assert.deepEqual(await dialog.locator('mark').allTextContents(),paragraphs.map(p=>p.original));
+  assert.deepEqual(calls.splice(0),[['POST /api/pre-read/source',{request_id,version:4,revision:'r2',paragraph_ids:['p7','p8']}]]);
+  await fit('source');
+  await close();
+  await page.locator('dialog mark').first().waitFor({state:'detached'});
+  await open();
+  await dialog.getByText('平时的选法 · '+preference).waitFor();
+  assert.equal(await field.inputValue(),'');
+  stale=true;
+  await field.fill(focus);
+  await button('挑一段').click();
+  await button('看原段').click();
+  await dialog.getByRole('alert').filter({hasText:'收藏已更改，请重新挑选。'}).waitFor();
+  assert.ok(!(await dialog.innerText()).includes(paragraphs[0].original));
+  await button('重新读取选法').click();
+  assert.equal(await field.inputValue(),focus);
+  assert.deepEqual(calls.splice(0).map(([key])=>key),['GET /api/pre-read','POST /api/pre-read','POST /api/pre-read/source','GET /api/pre-read']);
+  await field.fill('');
+  const ids=new Set([request_id]);
+  for(const [data,caption] of [
+    [{status:'empty'},'还没有可预读的文字藏刊'],
+    [{status:'insufficient'},'还没找到合适的段落'],
+    [{status:'preview',preview:'车站旁的访谈摘要'},'车站旁的访谈摘要'],
+    [{status:'links',links:[{title:'只剩链接',url:ready.url}]},'只剩链接']
+  ]){
+    result={...data,steps:[]};
+    await button('挑一段').click();
+    await dialog.getByText(caption).waitFor();
+    assert.equal(await button('看原段').count(),0);
+    const id=calls[0][1].request_id;
+    assert.ok(id && !ids.has(id));
+    ids.add(id);
+    assert.deepEqual(calls.splice(0),[['POST /api/pre-read',{focus:'',version:4,request_id:id}]]);
+    await button('换一种选法').click();
+  }
+  await button('清除平时的选法').click();
+  await dialog.getByText('已清除平时的选法。').waitFor();
+  assert.deepEqual(calls,[['PUT /api/pre-read',{preference:'',version:4}]]);
+  await context.close();
+  assert.deepEqual(errors,[]);
+  console.log('OK',mobile?'touch':'desktop','pre-read on demand, correction, temporary focus, deduplication, source, stale and limited material');
+}
+
+(async()=>{
+  const browser=await chromium.launch({channel:'chrome'});
+  try{for(const mobile of [false,true])await check(browser,mobile);}
+  finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
