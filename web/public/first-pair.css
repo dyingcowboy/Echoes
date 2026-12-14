@@ -155,6 +155,13 @@ main.wrap.narrow:has(.setup-page) {width:min(91%,515px);max-width:none;margin:0 
   display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 12px;width:100%;margin:0 0 18px;
   background:#fbe6aa;color:#5b371c;border:1px solid #a56b32;border-radius:3px 7px 2px 6px;
 }
+.setup-page .pair-wait {
+  display:flex;align-items:center;justify-content:space-between;gap:4px;width:100%;min-height:46px;
+  padding:0 10px;background:#fbe6aa;border-radius:3px 7px 2px 6px;font-size:14px;color:#5b371c;
+}
+.setup-review>.pair-wait {margin-bottom:18px}
+.setup-buttons .pair-wait + [data-setup=save] {display:none}
+.setup-page .pair-wait button {text-decoration:underline;text-underline-offset:3px}
 .encore-entry small {font-weight:400;font-size:14px}
 .encore-pick,.encore-note {text-align:left;font-size:14px;line-height:1.5}
 .encore-pick .pair-art,.encore-note .pair-art {width:48px;flex:none;rotate:-4deg;border:2px solid white}

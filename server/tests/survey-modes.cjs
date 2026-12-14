@@ -272,7 +272,7 @@ async function personalVisits() {
 }
 
 async function personalizedSetup() {
-  const calls = [];
+  const calls = [], selections = [];
   const entries = [
     {title:'盗梦空间',status:'看过'}, {title:'变形记',status:'想读'},
     {title:'看不出风格的专辑',status:'想听'}, {title:'重庆森林',status:'想看'},
@@ -284,6 +284,10 @@ async function personalizedSetup() {
       win.scrollTo=win.HTMLElement.prototype.scrollIntoView=()=>{};
       win.fetch=async(path,options)=>{
         if(path.endsWith('douban')) return {ok:true,json:async()=>({entries})};
+        if(path.endsWith('select')) {
+          selections.push(JSON.parse(options.body));
+          return {ok:false,json:async()=>({detail:'额度不足'})};
+        }
         calls.push(JSON.parse(options.body));
         return {ok:false,json:async()=>({detail:'连接中断'})};
       };
@@ -311,7 +315,9 @@ async function personalizedSetup() {
     find('#setup-id').value='pending';
     click('bonus'); assert.match(find('.setup-error').textContent,/还没有读取/);
     await chooseMark(4);
-    click('bonus');
+    assert.equal(selections.length,0);
+    click('bonus'); await nextTurn();
+    assert.doesNotMatch(find('.pair-progress').textContent,/AI/);
     assert.match(find('.pair-crumb').textContent,/星月夜/);
     click('swapBonus');
     assert.doesNotMatch(find('.pair-crumb').textContent,/星月夜|重庆森林/);
@@ -322,12 +328,71 @@ async function personalizedSetup() {
     click('dropBonus'); assert(!find('.encore-pick'));
     click('bonus'); pick(1);
     click('save'); await nextTurn();
+    assert.deepEqual(selections,[{choice:{subject:'chungking',detail:'tape'},mark:entries[4]}]);
     assert.deepEqual(calls[0],{subject:'chungking',detail:'tape',mark:entries[4],
       encore:{subject:'starry',detail:'hong-kong'}});
     click('revise'); pick(1);
     assert(!find('.encore-pick'));
     click('clear'); click('save'); await nextTurn();
     assert.deepEqual(calls[1],{subject:'chungking',detail:'pineapple',mark:null});
+  } finally {dom.window.close();}
+}
+
+async function aiQuestionSelection() {
+  const requests=[], mark={title:'独立唱片',status:'想听'};
+  let timeout;
+  const dom=new JSDOM(template.replace('__READER_CARDS__',JSON.stringify({needsSetup:true})),{
+    url:'https://echoes.test/initial-visit.html',runScripts:'dangerously',beforeParse(win) {
+      win.scrollTo=win.HTMLElement.prototype.scrollIntoView=()=>{};
+      const timer=win.setTimeout;
+      win.setTimeout=(fn,ms,...args)=>ms===3000 ? (timeout=fn,0) : timer(fn,ms,...args);
+      win.fetch=async(path,options)=>{
+        if(path.endsWith('douban')) return {ok:true,json:async()=>({entries:[mark,{title:'未选书',status:'想读'}]})};
+        assert.equal(path,'/api/onboarding/select');
+        return new Promise(resolve=>requests.push({body:JSON.parse(options.body),signal:options.signal,
+          deliver:subject=>resolve({ok:true,json:async()=>({subject})})}));
+      };
+    }});
+  try {
+    const find=selector=>dom.window.document.querySelector(selector);
+    const click=key=>find('[data-setup="'+key+'"]').click();
+    const pick=i=>find('[data-pick="'+i+'"]').click();
+    click('extras');
+    find('#setup-id').value='private-reader';
+    find('.setup-import').requestSubmit(); await nextTurn();
+    find('[data-mark="0"]').click();
+    assert.equal(requests.length,0);
+    click('aiStart');
+    assert.deepEqual(requests[0].body,{choice:null,mark});
+    requests[0].deliver('chungking'); await nextTurn();
+    assert.match(find('.pair-source').textContent,/AI 选题.*独立唱片/);
+    assert.match(find('.pair-choices').textContent,/重庆森林/);
+    pick(0); pick(0);
+    click('bonus');
+    assert.deepEqual(requests[1].body,{choice:{subject:'chungking',detail:'tape'},mark});
+    click('revise');
+    assert(requests[1].signal.aborted);
+    pick(1);
+    click('bonus');
+    requests[1].deliver('starry'); await nextTurn();
+    assert(find('.pair-wait'));
+    requests[2].deliver('kafka'); await nextTurn();
+    assert.match(find('.pair-progress').textContent,/卡夫卡.*AI 加映/);
+    click('cancelBonus'); click('bonus');
+    assert.equal(requests.length,3);
+    assert.match(find('.pair-progress').textContent,/卡夫卡/);
+    click('cancelBonus'); click('clear'); click('bonus');
+    assert.equal(requests[3].body.mark,null);
+    find('.pair-wait button').click();
+    const fallback = find('.pair-progress').textContent;
+    assert.doesNotMatch(fallback,/AI/);
+    requests[3].deliver('kafka'); await nextTurn();
+    assert.equal(find('.pair-progress').textContent,fallback);
+    click('cancelBonus'); click('revise'); pick(0); click('bonus');
+    timeout();
+    assert(requests[4].signal.aborted);
+    assert.doesNotMatch(find('.pair-progress').textContent,/AI/);
+    console.log('AI opening, scoped selection, cancellation, memoization, manual and timeout fallbacks passed.');
   } finally {dom.window.close();}
 }
 
@@ -409,6 +474,7 @@ async function requiredSetup() {
 }
 
 (async () => {
+  await aiQuestionSelection();
   await personalizedSetup();
   await requiredSetup();
   returnFromPortrait(null);

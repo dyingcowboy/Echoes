@@ -20,6 +20,10 @@ async function checkSetup(browser,template) {
     if (path==='/api/onboarding/douban') {
       return route.fulfill({json:{entries:[{title:'盗梦空间',status:'看过'}]}});
     }
+    if (path==='/api/onboarding/select') {
+      const body = route.request().postDataJSON();
+      return route.fulfill({json:{subject:body.choice?'starry':'interstellar'}});
+    }
     if (path==='/api/onboarding/setup') {
       const value = route.request().postDataJSON();
       requests.push(value);
@@ -85,9 +89,8 @@ async function checkSetup(browser,template) {
     await phone.locator('.setup-review').waitFor();
     await snap('review-'+width);
     await phone.locator('[data-setup=bonus]').tap();
-    for(let i=0;i<4 && !await phone.locator('.pair-crumb [data-photo=starry]').count();i++) {
-      await phone.locator('[data-setup=swapBonus]').tap();
-    }
+    await phone.locator('.pair-crumb').waitFor();
+    assert.match(await phone.locator('.pair-progress').textContent(),/AI 加映/);
     assert.equal(await phone.locator('.pair-crumb [data-photo=starry]').count(),1);
     await checkLayout();
     await snap('bonus-'+width);
@@ -104,7 +107,10 @@ async function checkSetup(browser,template) {
       await phone.locator('#setup-id').fill('sample');
       await phone.locator('.setup-import button').tap();
       await phone.locator('[data-mark="0"]').tap();
-      await phone.locator('[data-setup=save]').tap();
+      await snap('ai-start-'+width);
+      await phone.locator('[data-setup=aiStart]').tap();
+      await phone.locator('.pair-source').waitFor();
+      assert.match(await phone.locator('.pair-source').textContent(),/AI 选题/);
       await checkLayout();
       assert.match(await phone.locator('.pair-source').textContent(),/盗梦空间/);
       assert.match(await phone.locator('.pair-choices').textContent(),/星际穿越/);

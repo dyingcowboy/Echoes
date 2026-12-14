@@ -10,6 +10,26 @@ import sys
 from unittest.mock import Mock, patch
 
 
+def check_selection_budget():
+    from echoes import db, onboarding
+    import phase3
+
+    # Drive the packaged prompt-size guard with the longest allowed work title.
+    # Stop at budget admission, before any provider traffic or accounting.
+    mark = {"title": "🎞" * 180, "status": "想看"}
+    paths = [None] + [{"subject": subject["id"], "detail": option["id"]}
+                      for group in onboarding.pair_groups() for subject in group for option in subject["options"]]
+    conn = Mock()
+    conn.execute.return_value.fetchone.return_value = None
+    with patch.object(db, "transaction", return_value=nullcontext(conn)), \
+            patch.object(phase3.ai, "begin", side_effect=db.Problem("quota", 429)) as begin:
+        for choice in paths:
+            body = onboarding.QuestionSelection(mark=mark, choice=choice)
+            assert onboarding.select_question(body, phase3.ai) == {"subject": None}
+        assert begin.call_count == len(paths)
+        assert all(call.args[0] == "onboarding" for call in begin.call_args_list)
+
+
 def check_first_visit(root):
     from echoes import db
     import phase3
@@ -76,6 +96,7 @@ async def check(root, phase4):
     assert ("talk?intro=1" in script) == phase4, "Unexpected first-visit handoff"
     if phase4:
         check_first_visit(root)
+        check_selection_budget()
 
     async def status(host, path, method="GET", origin=None):
         headers = [(b"host", host.encode())]
@@ -103,7 +124,7 @@ async def check(root, phase4):
         assert await status(host, "/api/session", "POST", "https://other.invalid") == 403
         assert await status(host, "/api/issues", "POST") == 403
         assert await status(host, "/initial-visit.html") == (401 if phase4 else 403)
-        for path in ("invitations", "onboarding/setup", "onboarding/douban", "onboarding/finish", "onboarding/follow-up"):
+        for path in ("invitations", "onboarding/setup", "onboarding/douban", "onboarding/select", "onboarding/finish", "onboarding/follow-up"):
             assert await status(host, "/api/" + path, "POST") == (401 if phase4 else 403)
         assert await status(host, "/api/register", "POST") == (422 if phase4 else 403)
         assert await status(host, "/api/profile/skip", "POST") == 403
