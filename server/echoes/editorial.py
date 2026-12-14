@@ -217,6 +217,8 @@ def passages(text, context):
                      r"verify (?:that )?you are human|验证码|订阅后|隐私政策|目录",line,re.I):
             continue
         for sentence in re.split(r"(?<=[。？！])|(?<=[.!?])\s+",line):
+            if sentence.casefold() == "there may be more files related to this item.":
+                continue
             if not re.search(r"""[。？！.!?]["'”’)]?$""",sentence):
                 continue
             if not (len(re.findall(r"[^\W\d_]+",sentence))>=6 or len(re.findall(r"[\u4e00-\u9fff]",sentence))>=15):
