@@ -13,6 +13,7 @@
 | [07 本地正常，预览白屏或缺功能](#07-交付环境) | 正在访问哪个构建，交付包里到底有什么 |
 | [08 新书房正常，老读者找不到原来的摘录](#08-数据演进) | 旧数据、迁移程序、实际交付包是否一起测过 |
 | [09 规则写了很多遍，同一种错误还在发生](#09-重复故障) | 能否让程序在错误发生处指出具体差异和修法 |
+| [10 GitHub 上几乎全是 HTML，正式代码在哪](#10-源码与仓库展示) | 用户打开的默认分支、实际加载的模块、占体积最大的文件 |
 
 **如何使用。** 写回响的 Codex 负责复现、修改和验证。产品里的尤利西斯负责提出解释、选材和联想。读完相关一节，先写下“在什么条件下，读者应看到什么，绝不能发生什么”。用同一个例子验证改动前后，报告未覆盖的环境。若成因不同，回到现场取证，别照搬案例。
 
@@ -96,12 +97,20 @@
 
 **验证。** 在临时副本故意漏掉一个依赖，确认检查失败且能据提示修复。若检查只比对目录清单，还需实际导入才能发现间接依赖。不要为通过检查自动扩充例外，也不要把主观的推荐质量压成格式校验。
 
+## 10 源码与仓库展示
+
+**案例。** 回响的[旧默认分支快照](https://github.com/dyingcowboy/Echoes/tree/ebe4ddca101ce60df0c7f7937f13e84f8b153c4b)中，15 份历史 HTML 约占 235 MB，加上原型目录后，HTML 占语言统计约 99.6%。同一提交的 [web/index.html](https://github.com/dyingcowboy/Echoes/blob/ebe4ddca101ce60df0c7f7937f13e84f8b153c4b/web/index.html) 只有 500 字节，却加载了 React 的 `main.tsx`。当时默认分支、`main` 和本地集成分支分别指向不同提交，查本地目录无法直接解释用户的页面。
+
+**排查。** 先从用户看到的入口取证。用 `git ls-remote --symref origin HEAD` 查明默认分支和提交，在同一提交沿入口追到业务模块。再用 `git ls-tree -rl <提交> | sort -k4rn | head` 找大文件。[GitHub 的语言统计](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-repository-languages)适合看文件构成。判断功能进度还要看能否构建、交互和回读。
+
+**验证。** 若源码已存在、原型占据绝大部分体积，用 [Linguist 路径规则](https://github.com/github-linguist/linguist/blob/main/docs/overrides.md)只排除原型 HTML，保留原件。用 `git check-attr linguist-detectable -- prototype/index.html web/index.html` 检查前者为 `unset`、后者为 `unspecified`。[回归测试](../server/tests/test_repository.py)还覆盖部署配置。若远端确实缺少模块，调整统计无济于事，须补齐源码并从干净提交重新验收。
+
 ## 没有匹配案例时
 
 按 [JYY 第 10 讲](https://jyywiki.cn/GSE/2026/lect10.md)的演化视角，从一个行为或符号追踪“当初的约束、第一次实现、后续修正”。示例从回响仓库根目录执行，只读本地 Harness 仓库。目录不同可替换变量。
 
 ```bash
-harness=/Users/xuanshi/Dev/Learning/deepseek-harness
+harness="$HOME/Dev/Learning/deepseek-harness"
 git -C "$harness" log 39163dd30f --no-merges --oneline --regexp-ignore-case --grep='llm-replay'
 git -C "$harness" show --stat 1a1ce734ba
 git -C "$harness" show 39c9bf3ef2

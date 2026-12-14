@@ -2,7 +2,14 @@
 
 ## Git 分支预览
 
-2026-12-14 · [当前邀请制版本](phase4/README.md) · [固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/) · [初访问卷](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/#/welcome)。多人版复测使用第四阶段的构建脚本。下文保留原单人部署记录。
+2026-12-14 · [当前邀请制版本](phase4/README.md) · [固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/) · [初访问卷](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/#/welcome)。多人版复测使用第四阶段的构建脚本。
+
+| 交付目标 | 生效的配置 | 验收依据 |
+| --- | --- | --- |
+| GitHub 默认源码 `main` | [根目录 vercel.json](../vercel.json) 关闭 Git 自动部署 | 远端默认分支和验收提交一致，Preview 和 Production 保持原版本 |
+| 邀请版 `codex/echoes-preview` | [打包脚本](phase4/build.sh) 单独复制[预览配置](phase2/vercel.json)，只允许该分支自动部署 | 核对部署包提交、Vercel 目标为 Preview 和固定入口实测结果 |
+
+Vercel 项目仍将 `main` 识别为生产分支。每次同步前，检查**待推送提交自身**的 [Git 部署规则](https://vercel.com/docs/project-configuration/git-configuration#gitdeploymentenabled)和项目设置。旧分支可能沿用不同配置。源码推送的授权不包含手动部署、提升到 Production 或变更访问保护。操作步骤见[开发工作流](../docs/WORKFLOW.md#并行开发与集成)。
 
 ### 原单人 Git 预览
 
@@ -12,8 +19,7 @@
 
 ### 发布边界
 
-- GitHub 私有仓库 `dyingcowboy/Echoes` 已连接 `echoes23/echoes`。部署分支只保存审核后的构建包，来源为 `ebe4ddc` 的干净构建及两处部署修正。只接受 Vercel 提供的本次部署域名与[分支域名](https://vercel.com/docs/environment-variables/system-environment-variables#vercel_branch_url)。保留三份旧 Preview，未同步开发工作区中的未提交功能。
-- 部署包的 [Git 部署规则](https://vercel.com/docs/project-configuration/git-configuration#gitdeploymentenabled)仅允许专用分支触发。其他分支按各自版本的配置执行。仓库根目录仍为第一阶段静态配置，开发分支的推送不会更新上述固定入口。不要把构建包合并进源码分支。Vercel 生产分支为 `main`，向它推送可能触发 [Production](https://vercel.com/docs/git#production-branch)，本次没有向它推送。
+- GitHub 仓库 `dyingcowboy/Echoes` 已连接 `echoes23/echoes`。原单人部署包来源为 `ebe4ddc` 的干净构建及两处部署修正。只接受 Vercel 提供的本次部署域名与[分支域名](https://vercel.com/docs/environment-variables/system-environment-variables#vercel_branch_url)。保留三份旧 Preview，未同步开发工作区中的未提交功能。
 - 现有四项机密都限定 Preview，仍可能被同项目其他可信度不足的 Preview 构建读取。[分支变量](https://vercel.com/docs/environment-variables#preview-environment-variables)支持按分支配置。开放协作前应将机密收窄到可信分支并验证其他分支无法读取。当前未调整原有变量和项目保护设置。
 
 ### 复测与更新
