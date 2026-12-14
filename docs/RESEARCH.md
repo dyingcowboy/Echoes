@@ -125,3 +125,99 @@
 **读者原有的习惯**　电影散场后，豆瓣能满足发现书影音、找同好讨论的兴趣。想读导演本人怎么说，现有的 ChatGPT 搜索可以给出处，Projects 可以把聊天和文件放在同一处接着用。发起人已经有「搜访谈、翻译、留文件」的习惯。做对照时应让读者用自己惯用的这一套。[豆瓣产品页](https://www.douban.com/doubanapp/) · [ChatGPT 搜索](https://help.openai.com/en/articles/9237897-searching-the-web-with-chatgpt) · [ChatGPT Projects](https://help.openai.com/en/articles/10169521-projects-in-chatgpt) · [发起人的现有流程](../PRODUCT_CONTEXT.md)
 
 **竞争判断，待验证**　回响值得争取的是两个时刻。第一次，读者只带来一个问题，回响能否挑到一篇让他愿意自己读下去的原文。第二次，当另一部作品让他想起上次的阅读，他能否在没有事先整理的情况下找回那句话，顺手补上一句新想法。可以让近期主动追读过的读者带自己的问题来，先观察选了哪篇、有没有接着读。隔几天再看回查，同时区分约定的复测与自发回访。两者分别检验选材质量和积累的价值。
+
+## 9. 向阳乔木的项目，哪些适合漫游（2026-12-14 查阅）
+
+**先试编排顺序，再试阅读器。** 读者从一个问题进来，第一篇要有一处让人想亲自读的原话，下一篇要让人看到刚才看不见的东西。最值得借的是声渡把导读和原声连起来的办法，以及乔木剪藏让读者随时搁笔、回来续写的细节。
+
+[项目页](https://www.qiaomu.ai/projects/)列出 131 项。通览目录后选看官网、单集和公开仓库，未逐款安装或实测播放。对照表左侧是公开资料，右侧是建议。试刊和建议均未写入产品决定。
+
+### 一本杂志怎么从问题长出来
+
+[回响的编选](../server/echoes/editorial.py#L83-L96)对开放问题优先找图文、视频、音频各一份，读者指定范围时以指定为准。已有[引文核对与导语](../server/echoes/editorial.py#L388-L473)，[专题页](../web/src/roam.tsx#L91-L174)按来源逐张列出入选理由和入口。现在容易看出每份材料有什么，较难看出为什么值得接着读下一份。
+
+| 参考项目与依据 | 回响可以怎么试 |
+| --- | --- |
+| [声渡的导读](https://github.com/joeseesun/subcast/blob/062213847f1decbd14e874d0a30c87dbe8a59c53/src/lib/ai.ts#L834-L854)挑具体话题和起点。[特稿](https://github.com/joeseesun/subcast/blob/062213847f1decbd14e874d0a30c87dbe8a59c53/src/lib/ai.ts#L481-L505)另从现场细节起笔，用小标题递进，引用保留说话人和时间。 | 借单集的编排法做多来源专题。先从已核过的片段挑开场，再找能让人亲眼验证或提出不同看法的下一份。AI 写两篇之间的一句引导，原作者的文字保留原貌。 |
+| [张小珺访谈第 157 期](https://zhangxiaojun.qiaomu.ai/ep/6afd12c6a4a79edf137afd61.html)分列节目 2 小时 44 分与精读 21 分钟，小标题旁标出原声时间。[Lex 第 506 期](https://lex.qiaomu.ai/ep/daniel-kokotajlo/)把中文改写与英文文稿分开。 | 在本期目录直接说清要花多久、能读到什么。把[声渡的可点击时间](https://github.com/joeseesun/subcast/blob/062213847f1decbd14e874d0a30c87dbe8a59c53/src/components/Markdown.tsx#L35-L57)用在尤利西斯的推荐和回答里。只取已核对的字幕起点，[播放器](../web/src/media.tsx#L47-L80)支持时才显示跳播。 |
+| [HackerURLs](https://hackerurls.qiaomu.ai/)把同一链接相隔一年以上多次登上首页当作筛选线索。[细品 Sip](https://sip.qiaomu.ai/)的随机漫步一次只带回一条收藏，可往回翻。 | 首次来访时，可把不同年代的访谈反复提到的同一作品列为候选，核对是否只是转载。已有收藏时，可从中选一段与本期有关的旧材料，说明联系。未读的标「收藏中」，预读不记足迹。 |
+
+**编选检查**　把第二篇换成同题的另一篇，如果那句过渡照样成立，说明还没写清这两篇的关系。材料不足时允许只推荐一篇。读者要视频时仍按要求找视频。
+
+### 编刊前，先聊一句还是直接开始？
+
+[D-127](../PRODUCT_CONTEXT.md) 确认两种走法。试读时建议沿用同一个输入框，提供「直接编一期」和「先聊一句」，让读者用自己的话说，不必先给话题分类。具体文案和位置待试。
+
+这次选题中，读者提到《一切如你所见》，再聊一句后说想了解电影制作的背景。于是试刊从讨论观众如何判断真相，转向两位导演如何相识、开拍和剪辑。如果读者一开始就问「《一切如你所见》是怎么拍出来的」，直接按这个问题编刊即可。
+
+下面是另外三组模拟对话，用来检查追问能否改变选材。末列是拟寻找的材料。
+
+| 读者先说 | 尤利西斯问 | 读者补充 | 优先找什么 |
+| --- | --- | --- | --- |
+| 刚看到一家公司试行每周四天工作制的新闻。 | 你最想听谁聊聊这件事？ | 客服。他们周五还得接电话吧？ | 这家公司的试行安排、客服排班和一线员工访谈 |
+| 想读点安史之乱的事。 | 怎么想起这段历史了？ | 重读《春望》，突然想知道那时候长安人怎么给家里捎信。 | 战乱中的家书、民间捎信的记载和唐代交通史研究 |
+| 最近对张爱玲有点好奇。 | 她哪一点让你好奇？ | 她给朋友写信，也像小说里那么冷吗？ | 她写给朋友的公开书信和小说片段，让读者自己比较语气 |
+
+**试读检查**　先聊后跳过，原话题应保留，能直接开始编刊。补充了具体兴趣，就比较前后两版的第一份材料，看读者能否从入选理由认出自己补充的那个细节。
+
+### 第一期试刊 · 《一切如你所见》是怎么拍出来的？
+
+*回响 · 电影制作手记。人工编选，2026-12-14。以下保留影片后半段的悬念，外部访谈全文含剧透。*
+
+两位导演找 A24 谈这部纪录片时，先争取到了一件事。如果拍着拍着发现没有电影可拍，他们可以停下来，不交成片。后来，他们带回了大约 700 小时的素材。[《TheWrap》映后报道](https://www.thewrap.com/creative-content/movies/nathan-fielder-needs-help-to-understand-elizabeth-holmes-doc/) · [A24 主创对谈全文](https://a24films.com/notes/2026/11/just-open-your-eyes-with-lance-oppenheim-cameron-crowe)
+
+**01　你还有四成没看完**
+
+2020 年，兰斯·奥本海姆从试映系统里发现，内森·菲尔德看他的第一部长片《Some Kind of Heaven》，进度停在了 60%。他给这位素未谋面的观众写了封邮件，打趣说后面还有 40%。菲尔德当天就回了信。两个人从打长电话聊到深夜泡酒吧，慢慢成了朋友，一直在找能一起拍的东西。[Vulture 对两人的采访，原文搜 `60 percent`](https://www.vulture.com/article/lance-oppenheim-you-can-see-everything-primetime-interview.html)
+
+**02　魔术师请观众随便说个名人**
+
+洛杉矶魔术城堡的近景魔术表演上，有人喊出了伊丽莎白·霍姆斯的名字。奥本海姆刚好听说，霍姆斯一方已经联系过 A24，希望有人拍下她入狱前的生活。关于她的报道、播客、剧集已经这么多了，奥本海姆好奇的是，她为什么偏偏在这时候想让摄影机进门？
+
+菲尔德打给 A24，约到了见面。奥本海姆记得，大约两周后，他们已经到了现场。此时离霍姆斯入狱还有 34 天。[奥本海姆与卡梅伦·克罗的对谈，原文搜 `close-up magic room`](https://a24films.com/notes/2026/11/just-open-your-eyes-with-lance-oppenheim-cameron-crowe) · [A24 影片页](https://a24films.com/films/you-can-see-everything)
+
+**03　第一天，摄影机转向了导演**
+
+菲尔德原本打算待在镜头外。可霍姆斯和伴侣比利·埃文斯一直问他问题，他在画外接话，聊得久了，摄影师自然就把镜头转向了他。麻烦也跟着来了。等摄影机从说话的人转向听话的人，最想看的那几秒反应已经过去了。[《Variety》记录两位导演在纽约电影节的讲述](https://au.variety.com/2026/film/global/elizabeth-holmes-you-can-see-everything-secret-filming-40954)
+
+第一天结束后，他们放弃了单机拍法。两台机位可以同时拍到对话双方，奥本海姆却发现，镜头贴着脸拍，又会漏掉四周的事。于是他亲自操作第三台广角摄影机，留下整个房间的动静。[British GQ 访奥本海姆，原文搜 `micro expressions`](https://www.gq-magazine.co.uk/article/you-can-see-everything-lance-oppenheim-interview-21-11-26)
+
+**04　剪辑室里，先看最谈不拢的片段**
+
+两位导演每天收工后对一遍见闻，常常连一件小事意味着什么都说不到一起。后来和剪辑师亚当·洛克-诺顿一起看素材，他们格外想重看那些分歧最大的时刻。[纽约电影节映后谈报道](https://au.variety.com/2026/film/global/nathan-fielder-elizabeth-holmes-you-can-see-everything-liar-40914/) · [《滚石》主创对谈，含后半段剧透](https://www.rollingstone.co.uk/film/features/you-can-see-everything-interview-nathan-fielder-lance-oppenheim-amanda-seyfried-66511/)
+
+奥本海姆在 [A24 播客](https://a24films.com/notes/2026/11/just-open-your-eyes-with-lance-oppenheim-cameron-crowe)里转述过一段对话。原文搜 `all 700 hours`，以下为回响试译。
+
+> 菲尔德问剪辑师「你觉得我们做出来的这部片子，能代表那整整 700 小时的素材吗？」
+>
+> 亚当说「我想能吧。」
+
+**接着看和听**　[纽约电影节双导演映后谈](https://www.filmlinc.org/nyff2026/daily/nathan-fielder-and-lance-oppenheim-on-you-can-see-everything-and-documenting-elizabeth-holmes/)有现场录像和音频。想听奥本海姆细谈拍法，可以听 [IndieWire《Filmmaker Toolkit》](https://podcasts.apple.com/ie/podcast/you-can-see-everything-primetime-director-lance-oppenheim/id1142632832?i=1000797123013)前半段，节目目录标注 33:18 起转谈另一部电影。已核页面与文字资料，未逐秒核对影音。
+
+**留给读者的一问**　假如剪辑台上有同一秒的三个画面，霍姆斯的脸、菲尔德的脸、整个房间，你会留下哪一个？
+
+### 读到一半，怎么让人留在这一段
+
+| 项目与可核对细节 | 回响已有的做法与可试改动 |
+| --- | --- |
+| [乔木 AI RSS](https://github.com/joeseesun/qiaomu-ai-rss)按小标题定位，切阅读版本时更新目录，还能调行距、版心。它把原文、翻译和改写分开。 | [当前阅读器](../web/src/reader.tsx#L297-L342)已有字号、三种语言模式和按段跳转。长访谈可以让目录先显示采访者的问题，点一下回到提问和接话。优先用原刊问句，原文无标题时保留按段跳转。 |
+| [乔木阅读](https://reader.qiaomu.ai/)能在选文旁提问，笔记可回到来源。[Sip](https://sip.qiaomu.ai/)让正文与回答同时留在屏幕上。 | [现在](../web/src/reader.tsx#L351-L373)「对谈」会进入对谈页，「追问」会建立新专题。可试着让手机上的「对谈」先在半屏回答一句，原段仍露在上面。读者想查别的材料时才开新专题。 |
+| [乔木剪藏](https://clipper.qiaomu.ai/)关闭卡片保留草稿。[保存逻辑](https://github.com/joeseesun/qiaomu-clipper/blob/d4318d9d434fb71e2ac592fb5e002ca511f3bb17/src/utils/learning-composer.ts#L186-L205)分存个人想法、摘录、AI 补充、出处和时间。 | [回响换段时会确认是否放弃手记](../web/src/reader.tsx#L133)。可按原文版本和段落暂存一份草稿，回读前文再回来接着写。只有读者保存才进入书房。 |
+
+**哪些可拿来试**　[乔木剪藏](https://github.com/joeseesun/qiaomu-clipper)标注 MIT，和 [Defuddle Skill](https://github.com/joeseesun/defuddle-skill) 都使用 [Defuddle](https://github.com/kepano/defuddle) 提取网页。可拿同一篇授权访谈与回响对读，逐项看署名、问答、图注和分行是否保留。[乔木 AI RSS](https://github.com/joeseesun/qiaomu-ai-rss/blob/main/LICENSE) 和 [乔木阅读](https://reader.qiaomu.ai/)标注 GPL v3，[声渡](https://subcast.qiaomu.ai/)与 [Sip 客户端](https://github.com/joeseesun/sip)标注 AGPL v3。本轮只参考交互，未引入代码。
+
+### 编排与出版工具
+
+建议先让同一期在手机上读得下去，再考虑导出。像 [Knowledge Site Creator](https://github.com/joeseesun/qiaomu-knowledge-site-creator) 这样从主题自动创作整站文案的工具可参考目录组织，回响的选文仍以核过的材料为准。[Mondo](https://github.com/joeseesun/qiaomu-mondo-poster-design) 可借鉴从题材挑选封面意象的做法，沿用回响的版画风格，AI 插画单独标明。
+
+| 项目与许可依据 | 现成能力 | 回响可以怎样试 |
+| --- | --- | --- |
+| [Qiaomu Publish](https://github.com/joeseesun/qiaomu-publish/blob/main/README.md#L57-L76) · [MIT](https://github.com/joeseesun/qiaomu-publish/blob/main/LICENSE) | Obsidian 笔记可预览、导出 HTML 或长图，[按篇另存排版](https://github.com/joeseesun/qiaomu-publish/blob/main/src/main.ts#L98-L108)。 | 优先借这个做法。访谈突出问答，影评突出引文。换版式、切双语后检查摘录能否回到同一段。 |
+| [Info Card Designer](https://github.com/joeseesun/qiaomu-info-card-designer/blob/main/SKILL.md#L48-L90) · [MIT](https://github.com/joeseesun/qiaomu-info-card-designer/blob/main/LICENSE) | 从文字或链接提炼要点，排成 HTML 卡片再截图。 | 只借标题和导语的层次。目录留一个值得点开的问题，正文保留可选文字。 |
+| [Joka](https://github.com/joeseesun/joka/blob/main/README.md#L18-L28) · [MIT](https://github.com/joeseesun/joka/blob/main/LICENSE) | 桌面端收集多段摘录，去重后导出组图。 | 可独立试排卷末摘录页。站内保留作者、刊名和返回原段的入口，私人手记默认不入图。 |
+| [Cover Fonts](https://github.com/joeseesun/qiaomu-cover-fonts/blob/main/README.md#L22) · [思源宋体 Heavy 授权](https://github.com/joeseesun/qiaomu-cover-fonts/blob/main/licenses/notoserif-heavy.txt) | 提供编辑风格的中英配字，标题用的思源宋体 Heavy 有 OFL 1.1 字体子集。 | 可单独试用这一款刊头字，保留授权声明，手机上检查人名缺字和加载时间。 |
+| [EPUB Book Generator](https://github.com/joeseesun/qiaomu-epub-book-generator/blob/main/scripts/gen_epub_enhanced.py#L678-L855) · [README 标注 MIT](https://github.com/joeseesun/qiaomu-epub-book-generator/blob/main/README.md#L360-L362) | 按文件名排序读取 Markdown，嵌图并生成带目录的 EPUB。[仓库根目录](https://github.com/joeseesun/qiaomu-epub-book-generator)未见独立许可文件。 | 离线合刊后置。试排可用文件名前缀固定篇序，仅打包获准收录的图文，受限材料留导语和原刊链接。 |
+
+**一次手机试读，待做。** 请想了解这部片制作背景的读者试读。用同一批材料，分别展示现有来源卡与按制作过程编排的试刊。观察读者是否主动打开主创原话，能否讲出一次拍摄选择的来由。隔天只提示「700 小时」，看能否找回剪辑师的回答和当时的手记。
+
+**另记一项阅读器实验。** 本地用自拟的两行英文 `The bus turns left\nbeside the river` 测试。[Markdown 分段](../server/echoes/source.py#L21-L38)把单换行合成空格，[专题短摘筛选](../server/echoes/editorial.py#L200-L226)得到 0 条，加句号后得到 1 条，分行已消失。HTML 中特定的[诗行标记另有测试](../server/tests/test_reading.py#L36-L43)，不能推断所有原文都会丢分行。选诗时要单独核对原排，无法保留时直接去原刊读，不给原诗补标点。

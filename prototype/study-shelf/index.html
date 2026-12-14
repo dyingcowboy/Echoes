@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>书房 · 回响 Echoes</title>
+  <link rel="stylesheet" href="shelf.css">
+  <script defer src="editions.js"></script>
+  <script defer src="shelf.js"></script>
+</head>
+<body>
+  <svg hidden xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 32 18"><path d="M1 9h29m-8-8 8 8-8 8"/></symbol>
+    <symbol id="list" viewBox="0 0 20 20"><path d="M1 4h2m3 0h13M1 10h2m3 0h13M1 16h2m3 0h13"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4M4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M21 14A9.5 9.5 0 1 1 10 3a9 9 0 0 0 11 11Z"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="M4 4l16 16M4 20 20 4"/></symbol>
+    <symbol id="bookmark" viewBox="0 0 24 24"><path d="M5 3h14v18l-7-5-7 5Z"/></symbol>
+    <symbol id="books" viewBox="0 0 24 24"><path d="M2 4h5v16H2zM7 4h5v16H7zM13 5l4-1 5 15-4 1z"/></symbol>
+  </svg>
+
+  <main id="roam" hidden>
+    <header class="bar">
+      <div class="brand"><img src="../../web/public/ulysses.png" alt="">回响 <i>Echoes</i></div>
+      <div class="tools">
+        <button data-action="shelf"><svg><use href="#books"/></svg>我的书架</button>
+        <button data-action="light" aria-label="切换夜读"><svg><use href="#sun"/></svg></button>
+      </div>
+    </header>
+    <section class="issue">
+      <div id="new-cover"></div>
+      <div class="issue-copy">
+        <p class="kicker" id="edition-label"></p>
+        <h1 id="curiosity"></h1>
+        <p id="editors-note"></p>
+        <div class="actions">
+          <button class="primary" data-action="open">翻开阅读　→</button>
+          <button data-action="save-issue"><svg><use href="#bookmark"/></svg><span>保存到书架</span></button>
+        </div>
+        <div id="issue-pages" aria-label="本期目录" role="group"></div>
+      </div>
+    </section>
+    <footer><button data-action="another">换一次漫游　→</button><button data-action="about">样刊说明</button></footer>
+  </main>
+
+  <main id="shelf" hidden>
+    <header class="bar">
+      <button class="brand" data-action="room" aria-label="回到书房" title="回到书房">
+        <img src="../../web/public/ulysses.png" alt="">回响 <i>Echoes</i>
+      </button>
+      <nav aria-label="书房收藏">
+        <button data-section="magazine">文化杂志</button>
+        <button data-section="thought">思想库</button>
+      </nav>
+      <div class="tools">
+        <button data-action="catalog" aria-label="查找总目"><svg><use href="#list"/></svg><span>总目</span></button>
+        <button data-action="light" aria-label="切换夜读"><svg><use href="#sun"/></svg></button>
+      </div>
+    </header>
+    <div class="stage">
+      <div id="rack" role="group" aria-label="左右滑动换册，点封面翻开"></div>
+    </div>
+    <section class="caption">
+      <button class="prev round" data-action="previous" aria-label="上一本"><svg><use href="#arrow"/></svg></button>
+      <div aria-live="polite" aria-atomic="true">
+        <p class="kicker" id="counter"></p>
+        <h1 id="question"></h1>
+      </div>
+      <button class="round" data-action="next" aria-label="下一本"><svg><use href="#arrow"/></svg></button>
+    </section>
+    <div class="actions">
+      <button data-action="contents">本期目录</button>
+      <button class="primary" data-action="open">翻开阅读</button>
+    </div>
+    <footer><button data-action="roam">← 回到漫游</button><span>左右滑动或按 ← → 换册</span><button data-action="room">回到书房</button></footer>
+  </main>
+
+  <main id="reader" hidden>
+    <header class="bar">
+      <button data-action="back">← 返回</button>
+      <button data-action="contents" id="running-title"></button>
+      <div class="tools">
+        <button data-action="save-issue" hidden><svg><use href="#bookmark"/></svg><span>保存到书架</span></button>
+        <button data-action="size" aria-label="放大字号" aria-pressed="false">Aa</button>
+        <button data-action="light" aria-label="切换夜读"><svg><use href="#sun"/></svg></button>
+      </div>
+    </header>
+    <div class="reading-area">
+      <article id="spread" aria-label="样刊正文"></article>
+    </div>
+    <div class="page-nav">
+      <button data-action="contents"><svg><use href="#list"/></svg>目录</button>
+      <div>
+        <button data-action="previous" class="prev" aria-label="上一篇"><svg><use href="#arrow"/></svg></button>
+        <span id="folio" aria-live="polite"></span>
+        <button data-action="next" aria-label="下一篇"><svg><use href="#arrow"/></svg></button>
+      </div>
+      <button id="reading-action"></button>
+    </div>
+  </main>
+
+  <main id="room" hidden>
+    <div>
+      <h1>我的书房</h1>
+      <button data-section="magazine">书架 · 文化杂志</button>
+      <button data-section="thought">书桌 · 思想库</button>
+    </div>
+  </main>
+  <dialog aria-labelledby="panel-title">
+    <header><h2 id="panel-title"></h2><button data-action="close" aria-label="关闭"><svg><use href="#close"/></svg></button></header>
+    <div id="panel"></div>
+  </dialog>
+  <div id="notice" role="status"></div>
+</body>
+</html>
