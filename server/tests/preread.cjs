@@ -5,8 +5,8 @@ const {chromium}=require('playwright');
 const root=path.resolve(process.argv[2]||'web/dist');
 const origin='http://echoes.test';
 const library={profile:{onboarding_complete:true},visits:[],notes:[],placements:[],issues:[],turns:[]};
-const paragraphs=[{id:'p7',ordinal:7,original:'她问：“车一直没来，你在等谁？”'},
-  {id:'p8',ordinal:8,original:'他答：“等你问我这句话。”'}];
+const paragraphs=[{id:'p7',ordinal:7,original:'问：“车一直没来，你在等谁？”'},
+  {id:'p8',ordinal:8,original:'答：“等你问我这句话。”'}];
 const ready={status:'ready',revision:'r2',title:'在车站等一场雨',url:'https://example.org/interview',
   byline:'林舟',steps:['核对收藏中的原段'],paragraphs};
 
@@ -16,7 +16,7 @@ async function check(browser,mobile){
   const page=await context.newPage(),errors=[],calls=[];
   page.setDefaultTimeout(5000);
   page.on('pageerror',e=>errors.push(e.message));
-  let saved={preference:'神话改编',version:3},stale=false,release;
+  let saved={preference:'神话改编',version:3,learning:true,learned:'',has_examples:false},stale=false,release;
   let result=new Promise(resolve=>{release=resolve;});
   await context.route('**/*',async route=>{
     const request=route.request(),url=new URL(request.url());
@@ -31,10 +31,20 @@ async function check(browser,mobile){
     calls.push([key,body]);
     if(key==='GET /api/pre-read')return route.fulfill({json:saved});
     if(key==='PUT /api/pre-read'){
-      saved={preference:body.preference,version:saved.version+1};
+      saved={...saved,preference:body.preference,version:saved.version+1,learned:'',has_examples:false};
       return route.fulfill({json:saved});
     }
     if(key==='POST /api/pre-read')return route.fulfill({json:await result});
+    if(key==='POST /api/pre-read/feedback'){
+      saved={...saved,version:saved.version+1,learned:body.helpful?'一问一答':'',has_examples:body.helpful};
+      return route.fulfill({json:saved});
+    }
+    if(key==='PUT /api/pre-read/learning'){
+      if(body.action==='forget')saved={...saved,learned:'',has_examples:false};
+      else saved.learning=body.action==='resume';
+      saved.version++;
+      return route.fulfill({json:saved});
+    }
     if(key==='POST /api/pre-read/source')return stale
       ?route.fulfill({status:409,json:{detail:'收藏已更改，请重新挑选。'}})
       :route.fulfill({json:{paragraphs:[{id:'p6',ordinal:6,original:'雨还没有停。'},...paragraphs]}});
@@ -134,10 +144,46 @@ async function check(browser,mobile){
   await button('清除平时的选法').click();
   await dialog.getByText('平时的选法 · '+preference).waitFor({state:'detached'});
   await fit('blank');
-  assert.deepEqual(calls,[['PUT /api/pre-read',{preference:'',version:4}]]);
+  assert.deepEqual(calls.splice(0),[['PUT /api/pre-read',{preference:'',version:4}]]);
+  stale=false;
+  result={...ready,feedback_format:'一问一答'};
+  await button('挑一段').click();
+  await button('喜欢一问一答').waitFor();
+  await fit('feedback');
+  await button('喜欢一问一答').click();
+  await dialog.getByRole('status').filter({hasText:'下次优先选一问一答'}).waitFor();
+  await button('看原段').click();
+  await dialog.getByText('雨还没有停。').waitFor();
+  const receipt={request_id:calls.shift()[1].request_id,revision:'r2',paragraph_ids:['p7','p8']};
+  assert.deepEqual(calls.splice(0),[
+    ['POST /api/pre-read/feedback',{...receipt,version:5,helpful:true}],
+    ['POST /api/pre-read/source',{...receipt,version:6}]
+  ]);
+  await button('换一种选法').click();
+  const learned=dialog.getByText('优先选一问一答',{exact:true});
+  await learned.waitFor();
+  await fit('learned');
+  await info.click();
+  await button('暂停学习选法').click();
+  await button('恢复学习选法').waitFor();
+  await learned.waitFor({state:'hidden'});
+  await button('恢复学习选法').click();
+  await learned.waitFor();
+  await info.click();
+  await button('忘记学到的选法').click();
+  await learned.waitFor({state:'detached'});
+  assert.deepEqual(calls.splice(0),['pause','resume','forget'].map((action,i)=>
+    ['PUT /api/pre-read/learning',{action,version:6+i}]));
+  await button('挑一段').click();
+  await button('不喜欢一问一答').click();
+  await dialog.getByRole('status').filter({hasText:'已记下'}).waitFor();
+  assert.equal(await button('喜欢一问一答').count(),0);
+  const pick=calls.shift()[1];
+  assert.deepEqual(calls,[['POST /api/pre-read/feedback',
+    {...receipt,request_id:pick.request_id,version:9,helpful:false}]]);
   await context.close();
   assert.deepEqual(errors,[]);
-  console.log('OK',mobile?'touch':'desktop','pre-read on demand, correction, temporary focus, deduplication, source, stale and limited material');
+  console.log('OK',mobile?'touch':'desktop','pre-read, correction, temporary focus, source, feedback, pause, resume, forget, stale and limited material');
 }
 
 (async()=>{

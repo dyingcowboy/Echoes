@@ -121,6 +121,67 @@ class LocalPreRead(unittest.TestCase):
             fn(self.request, *args)
         self.assertEqual(caught.exception.status, status)
 
+    def select_for_feedback(self, ordinals, focus=""):
+        pick = preread.Pick(request_id=uuid4(), version=preread.settings(self.request)["version"], focus=focus)
+        self.respond(READ, {**CHOOSE, "ordinals": ordinals})
+        result = preread.pick(self.request, pick)
+        return result, preread.Feedback(version=pick.version, request_id=pick.request_id,
+            revision=result["revision"], paragraph_ids=[p["id"] for p in result["paragraphs"]], helpful=True)
+
+    def last_material(self):
+        return json.loads(json.loads(self.send.call_args.args[0].data)["messages"][1]["content"])
+
+    def test_learn_from_distinct_approved_passages_and_apply_without_constraining(self):
+        self.lines += ["问：还等吗？", "答：再等一班。"]
+        self.full()
+        for pair in ([1, 2], [1, 2], [4, 5]):
+            result, body = self.select_for_feedback(pair)
+            self.assertEqual(result["feedback_format"], "一问一答")
+            state = preread.feedback(self.request, body)
+            self.assertEqual(state["learned"], "一问一答" if pair[0] == 4 else "")
+            self.assertEqual(state["preference"], "")
+        preread.migrate(self.c)
+        self.assertEqual(preread.settings(self.request), state)
+        # A returned result can still be opened after it taught the agent a new preference.
+        receipt = preread.Source(**body.model_dump(exclude={"helpful"}))
+        context = preread.source(self.request, receipt.model_copy(update={"version": state["version"]}))
+        self.assertEqual(context["paragraphs"][-1]["original"], self.lines[-1])
+        self.assertEqual(self.send.call_count, 6)
+        result, _ = self.select_for_feedback([0])
+        self.assertEqual(result["status"], "ready")
+        prompt = self.last_material()
+        self.assertIn("一问一答", prompt["选段偏好"])
+        self.assertNotIn("选段约束", prompt)
+
+    def test_pause_resume_forget_and_no_replay_after_version_changes(self):
+        self.full()
+        for ordinal in [0, 3]:
+            _, body = self.select_for_feedback([ordinal])
+            state = preread.feedback(self.request, body)
+        self.assertEqual(state["learned"], "单段")
+        def manage(action):
+            return preread.learning(self.request, preread.Learning(version=state["version"], action=action))
+
+        _, pending = self.select_for_feedback([0])
+        state = manage("pause")
+        self.assertFalse(state["learning"])
+        paused, receipt = self.select_for_feedback([1, 2])
+        self.assertFalse(paused["feedback_format"])
+        self.assertNotIn("选段偏好", self.last_material())
+        self.reject(409, preread.feedback, receipt)
+        state = manage("resume")
+        self.assertEqual(state["learned"], "单段")
+        self.reject(409, preread.feedback, pending)
+        _, old = self.select_for_feedback([0])
+        self.assertEqual(self.last_material()["选段偏好"], "单段")
+        state = manage("forget")
+        self.assertEqual(state["learned"], "")
+        self.assertFalse(state["has_examples"])
+        self.reject(409, preread.feedback, old)
+        self.reject(409, preread.feedback, old.model_copy(update={"version": state["version"]}))
+        _, new = self.select_for_feedback([3])
+        self.assertEqual(preread.feedback(self.request, new)["learned"], "")
+
     def test_preference_change_temporary_override_and_clear(self):
         self.full()
         def change(version, text):
@@ -139,8 +200,60 @@ class LocalPreRead(unittest.TestCase):
         self.assertEqual(prompts[0]["材料"], [])
         for private in ["神话", "私人问题", self.url]:
             self.assertNotIn(private, str(prompts))
-        self.assertEqual(preread.settings(self.request), {"version": 2, "preference": "接话"})
-        self.assertEqual(change(2, ""), {"version": 3, "preference": ""})
+        defaults = {"learning": True, "learned": "", "has_examples": False}
+        self.assertEqual(preread.settings(self.request), {"version": 2, "preference": "接话", **defaults})
+        self.assertEqual(change(2, ""), {"version": 3, "preference": "", **defaults})
+
+    def test_feedback_requires_exact_current_local_receipt_and_cannot_be_replayed(self):
+        self.full()
+        _, body = self.select_for_feedback([1, 2])
+        with self.assertRaises(ValidationError):
+            preread.Feedback(**{**body.model_dump(), "helpful": 1})
+        for change in [{"request_id": uuid4()}, {"revision": db.stable_id("another")},
+                       {"paragraph_ids": body.paragraph_ids[:1]}]:
+            self.reject(409, preread.feedback, body.model_copy(update=change))
+        db.room.set(1)
+        self.reject(401, preread.feedback, body)
+        self.reject(401, preread.learning, preread.Learning(version=0, action="pause"))
+        db.room.set(0)
+        self.assertFalse(preread.settings(self.request)["has_examples"])
+        first = preread.feedback(self.request, body)
+        self.reject(409, preread.feedback, body)
+        self.reject(409, preread.feedback, body.model_copy(update={"helpful": False}))
+        _, pending = self.select_for_feedback([3])
+        self.c.execute("DELETE FROM saved_editions")
+        self.reject(409, preread.feedback, pending)
+        self.assertEqual(preread.settings(self.request), first)
+        self.assertEqual(self.send.call_count, 4)
+
+    def test_learning_can_change_and_never_overrides_an_explicit_instruction(self):
+        self.lines += ["问：还等吗？", "答：再等一班。"]
+        self.full()
+        for shape, picks in [("单段", [[0], [3]]), ("一问一答", [[1, 2], [4, 5]])]:
+            for positions in picks:
+                _, body = self.select_for_feedback(positions)
+                state = preread.feedback(self.request, body)
+            self.assertEqual(state["learned"], shape)
+        for positions, focus in [([0], "只读一段"), ([1, 2], "看看下雨的地方")]:
+            result, body = self.select_for_feedback(positions, focus)
+            self.assertFalse(result["feedback_format"])
+            self.assertNotIn("选段偏好", self.last_material())
+            self.reject(409, preread.feedback, body)
+        _, body = self.select_for_feedback([1, 2])
+        self.assertEqual(self.last_material()["选段偏好"], "一问一答")
+        state = preread.feedback(self.request, body.model_copy(update={"helpful": False}))
+        self.assertFalse(state["has_examples"])
+        self.assertFalse(state["learned"])
+        _, body = self.select_for_feedback([0])
+        self.assertNotIn("选段偏好", self.last_material())
+        state = preread.feedback(self.request, body)
+        state = preread.save(self.request, preread.Preference(version=state["version"], preference="只看一问一答"))
+        self.assertFalse(state["has_examples"])
+        result, body = self.select_for_feedback([1, 2])
+        self.assertFalse(result["feedback_format"])
+        self.reject(409, preread.feedback, body)
+        self.assertNotIn("选段偏好", self.last_material())
+        self.assertIn("一问一答", self.last_material()["选段约束"])
 
     def test_remembered_format_can_be_overridden_restored_and_forgotten(self):
         self.full()

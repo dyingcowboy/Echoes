@@ -37,6 +37,8 @@
 .preread textarea {display:block;width:100%;min-height:4.6em;border-color:var(--line)}
 .preread .preread-credit {margin:7px 0 0;color:#566358;font-size:14px}
 .preread-choice {margin:-6px 0 10px;font:17px/1.6 var(--serif)}
+.preread-actions {display:flex;align-items:center;flex-wrap:wrap;gap:0 16px;font-size:15px;line-height:1.6}
+.preread-actions [role=status] {color:var(--ink);padding-block:10px}
 .preread-choice button,.preread-text {font-size:15px;text-decoration:underline;text-underline-offset:4px}
 .preread textarea+.preread-primary {margin-top:16px}
 .talk-sheet .preread .preread-primary {

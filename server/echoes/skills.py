@@ -1,4 +1,4 @@
-"""Bounded reading procedures. Only the reader's current instruction selects one."""
+"""Only explicit instructions impose hard constraints. Learned formats are suggestions."""
 from enum import Enum
 import re
 from unicodedata import normalize
@@ -27,3 +27,11 @@ def reading_skill(focus: str) -> ReadingSkill:
     if not match:
         return ReadingSkill.FREE
     return ReadingSkill.INTERVIEW if match[1] == "一问一答" else ReadingSkill.SINGLE
+
+
+def selected_format(passages: list[str]) -> str:
+    if ReadingSkill.SINGLE.accepts(passages):
+        return "单段"
+    if ReadingSkill.INTERVIEW.accepts(passages):
+        return "一问一答"
+    return ""

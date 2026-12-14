@@ -1,11 +1,11 @@
 """Local pre-reading. Keep permissions, material and receipts outside the model."""
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
-from . import agent, auth, db, memory, runtime
+from . import agent, auth, db, memory, runtime, skills
 
 
 router = APIRouter(prefix="/api/pre-read")
@@ -14,8 +14,9 @@ Identifier = Annotated[str, Field(pattern="^[0-9a-f]{64}$")]
 
 
 def migrate(c):
-    memory.migrate(c)
     c.execute("CREATE TABLE IF NOT EXISTS preread_requests (id text PRIMARY KEY, selection_hash text)")
+    c.execute("ALTER TABLE preread_requests ADD COLUMN IF NOT EXISTS can_rate boolean NOT NULL DEFAULT false")
+    memory.migrate(c)
 
 
 class Version(BaseModel):
@@ -38,6 +39,14 @@ class Source(Version):
     paragraph_ids: list[Identifier] = Field(min_length=1, max_length=2)
 
 
+class Feedback(Source):
+    helpful: bool = Field(strict=True)
+
+
+class Learning(Version):
+    action: Literal["pause", "resume", "forget"]
+
+
 @router.get("")
 def settings(request: Request):
     with db.transaction() as c:
@@ -50,6 +59,13 @@ def save(request: Request, body: Preference):
     with db.transaction() as c:
         auth.require_local(c, request)
         return memory.replace_reading_preference(c, body.version, body.preference)
+
+
+@router.put("/learning")
+def learning(request: Request, body: Learning):
+    with db.transaction() as c:
+        auth.require_local(c, request)
+        return memory.change_learning(c, body.version, body.action)
 
 
 def _shelf(c):
@@ -96,7 +112,7 @@ def pick(request: Request, body: Pick):
     request_id = str(body.request_id)
     with db.transaction() as c:
         auth.require_local(c, request)
-        focus = memory.reading_focus(c, body.version, body.focus)
+        focus, learned, learning = memory.reading_focus(c, body.version, body.focus)
         # Commit before any external call. An interrupted request must not silently spend again.
         if not c.execute("""INSERT INTO preread_requests(id) VALUES(%s)
                             ON CONFLICT DO NOTHING RETURNING id""", (request_id,)).fetchone():
@@ -141,7 +157,7 @@ def pick(request: Request, body: Pick):
 
     selection = agent.select(catalog, focus,
         lambda context: run.model(lambda: agent.deepseek(request.app.state.provider, context)),
-        lambda ref: run.read("read_passage", ref))
+        lambda ref: run.read("read_passage", ref), learned=learned)
 
     def complete(c):
         if selection is None:
@@ -155,13 +171,45 @@ def pick(request: Request, body: Pick):
             raise _changed()
         chosen = [p for p in rows if p["ordinal"] in selection.ordinals]
         proof = _receipt(body.version, item, chosen)
-        c.execute("UPDATE preread_requests SET selection_hash=%s WHERE id=%s", (proof, request_id))
+        shape = skills.selected_format([p["original"] for p in chosen]) if learning else ""
+        c.execute("UPDATE preread_requests SET selection_hash=%s,can_rate=%s WHERE id=%s",
+                  (proof, bool(shape), request_id))
         positions = "、".join(str(n + 1) for n in selection.ordinals)
         steps.append(f"已核对版本 {item['revision'][:8]} 的第 {positions} 段。")
         return {"status": "ready", **credit, "revision": item["revision"],
-                "paragraphs": chosen, "steps": steps}
+                "paragraphs": chosen, "steps": steps, "feedback_format": shape}
 
     return run.finish(complete)
+
+
+def _verified_selection(c, body: Source):
+    item = next((row for row in _shelf(c) if row["revision"] == body.revision), None)
+    receipt = c.execute("SELECT selection_hash,can_rate FROM preread_requests WHERE id=%s",
+                        (str(body.request_id),)).fetchone()
+    if not item or not receipt:
+        raise _changed()
+    chosen = [p for p in _passages(c, body.revision) if p["id"] in body.paragraph_ids]
+    if ([p["id"] for p in chosen] != body.paragraph_ids
+            or _receipt(body.version, item, chosen) != receipt["selection_hash"]):
+        raise _changed()
+    return item, chosen, receipt["can_rate"]
+
+
+@router.post("/feedback")
+def feedback(request: Request, body: Feedback):
+    with db.transaction() as c:
+        auth.require_local(c, request)
+        memory.require_version(c, body.version, write=True)
+        item, chosen, eligible = _verified_selection(c, body)
+        if not eligible:
+            raise db.Problem("这次选段不能重复评价。", 409)
+        passages = [p["original"] for p in chosen]
+        request_id = str(body.request_id)
+        state = memory.record_feedback(c, request_id, skills.selected_format(passages), passages, body.helpful)
+        # Reissue only this receipt for source lookup after learning changes the version.
+        c.execute("UPDATE preread_requests SET selection_hash=%s,can_rate=false WHERE id=%s",
+                  (_receipt(state["version"], item, chosen), request_id))
+        return state
 
 
 @router.post("/source")
@@ -169,15 +217,7 @@ def source(request: Request, body: Source):
     with db.transaction() as c:
         auth.require_local(c, request)
         memory.require_version(c, body.version)
-        item = next((row for row in _shelf(c) if row["revision"] == body.revision), None)
-        receipt = c.execute("SELECT selection_hash FROM preread_requests WHERE id=%s",
-                            (str(body.request_id),)).fetchone()
-        if not item or not receipt:
-            raise _changed()
-        chosen = [p for p in _passages(c, body.revision) if p["id"] in body.paragraph_ids]
-        if ([p["id"] for p in chosen] != body.paragraph_ids
-                or _receipt(body.version, item, chosen) != receipt["selection_hash"]):
-            raise _changed()
+        _, chosen, _ = _verified_selection(c, body)
         return {"paragraphs": db.rows(c, """SELECT id,ordinal,original FROM paragraphs
             WHERE revision_id=%s AND ordinal BETWEEN %s AND %s ORDER BY ordinal""",
             (body.revision, chosen[0]["ordinal"] - 1, chosen[-1]["ordinal"] + 1))}
