@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React from 'react';
 
 const paths = {
   wave: 'M2 10v4m4-8v12m4-15v18m4-14v10m4-12v14m4-9v4',
@@ -10,6 +10,7 @@ const paths = {
   search: 'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16.2 16.2l5 5',
   arrow: 'M2 12h19m-6-6 6 6-6 6',
   back: 'm15 5-7 7 7 7', menu:'M2 8h20M2 16h20', close:'M5 5l14 14M5 19 19 5',
+  settings:'M10 2h4l.6 2.6 2 .9 2.4-1.3 2.8 3-1.4 2.3.7 2L23 12v2l-2.4.8-.9 2 1 2-2.8 2.4-2.1-1.2-1.4.5L14 23h-4l-.5-2.5-1.8-.8-2.2 1.1-2.6-2.9 1.2-2.1-.8-2L1 13v-2l2.4-.8.8-2-1.1-2.1 2.8-2.7 2.3 1.3 1.3-.5L10 2ZM15.6 12a3.6 3.6 0 1 1-7.2 0 3.6 3.6 0 1 1 7.2 0Z',
   mark: 'M5 3h14v18l-7-5-7 5Z', pen: 'm4 16 13-13 4 4L8 20l-5 1zM14 6l4 4M4 16l4 4',
 };
 
@@ -19,16 +20,8 @@ export function Glyph({name}:{name:keyof typeof paths}) {
 }
 
 const tabs = [['roam','漫游'],['talk','对谈'],['study','书房']] as const;
-const contents = [
-  ['roam','漫游','今日精选 · 专题 · 音视频'],
-  ['talk','对谈','与尤利西斯接着聊'],
-  ['study','书房','布置与阅读档案'],
-  ['study/reunion','重逢','书架 · 摘录 · 思想 · 专题 · 影音'],
-  ['study/settings','公开设置','个人账号与退出登录'],
-];
 
 export function Masthead({active,navigate}:{active:string;navigate:boolean}) {
-  const dialog = useRef<HTMLDialogElement>(null);
   return <header className="masthead">
     {navigate ? <a className="cat-link" href="#/talk" aria-label="找尤利西斯"><img src="/ulysses.png" alt=""/></a>
       : <img className="cat-stamp" src="/ulysses.png" alt=""/>}
@@ -38,15 +31,7 @@ export function Masthead({active,navigate}:{active:string;navigate:boolean}) {
         {tabs.map(([route,label]) => <a href={'#/' + route} aria-current={active === route ? 'page' : undefined}
           key={route}><Glyph name={route}/>{label}</a>)}
       </nav>
-      <button type="button" className="print-menu" aria-label="目录" aria-haspopup="dialog" onClick={()=>dialog.current?.showModal()}><Glyph name="menu"/></button>
-      <dialog ref={dialog} className="print-sheet" aria-label="目录" onClick={e=>{if(e.target===dialog.current)dialog.current.close();}}>
-        <div>
-          <header><h2>目录 <i>Contents</i></h2><button type="button" aria-label="关闭目录" onClick={()=>dialog.current?.close()}><Glyph name="close"/></button></header>
-          {contents.map(([path,label,hint],i)=><a key={path} href={'#/'+path} onClick={()=>dialog.current?.close()}>
-            <i>0{i+1}</i><span>{label}<small>{hint}</small></span><Glyph name="arrow"/>
-          </a>)}
-        </div>
-      </dialog>
+      <a href="#/study/settings" className="settings-link" aria-label="设置" title="设置"><Glyph name="settings"/></a>
     </>}
   </header>;
 }

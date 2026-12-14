@@ -18,7 +18,7 @@ function returnFromPortrait(portrait) {
     }});
   try {
     const main = dom.window.document.querySelector('main');
-    assert.doesNotMatch(main.textContent,/文化地图/);
+    assert.doesNotMatch(main.textContent,/文化地图|文化画像/);
     const back = [...main.querySelectorAll('button')].find(button=>button.textContent.includes('书房'));
     assert.ok(back);
     back.click();

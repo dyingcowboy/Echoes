@@ -62,6 +62,12 @@ async function wait(test){
   }
   if(process.argv[3]==='--cloud'){
     await wait(()=>find('#cloud-query'));
+    if(find('.roam-invited')){
+      assert.equal(find('.roam-slogan').textContent,'随时从好奇心启程，开启一场漫游。');
+      assert.doesNotMatch(d.body.textContent,/云端测试|DeepSeek|检索节选编成|文化画像|初访问卷|阅读样文|我的藏刊|我的手记|我的摘录|影音收藏|账号与退出|邀请新读者/);
+      assert.equal(find('.roam-page a'),null);
+      assert.equal(find('.masthead a[aria-label=设置]').hash,'#/study/settings');
+    }
     assert.equal(find('.roam-motto').textContent,'让每一次好奇都有回响');
     assert.equal(find('.roam-motto').control,find('#cloud-query'));
     const topic=text=>typeText('#cloud-query',text);
@@ -201,17 +207,18 @@ async function wait(test){
   assert.equal(find('.cue p').textContent,'一');
   w.location.hash='#/study';
   await wait(()=>find('.room-stage'));
-  assert.doesNotMatch(find('.print-sheet').textContent,/文化地图/);
-  button('档案').click();
+  assert.doesNotMatch(d.body.textContent,/文化地图|文化画像/);
+  assert.equal(find('.room-toolbar a[href="#/portrait"]').textContent,'文艺人格');
+  button('布置').click();
   await wait(()=>find('.room-panel[open]'));
-  const panel=find('.room-panel');
-  assert.deepEqual([...panel.querySelectorAll('a')].map(a=>[a.textContent,a.hash]),
-    [['重逢','#/study/reunion'],['公开设置','#/study/settings']]);
-  assert.equal(panel.querySelector('form, input'),null);
-  panel.querySelector('a').click();
+  assert.ok(find('.room-panel input[name=room-light]'));
+  find('.room-panel button[aria-label=关闭]').click();
+  find('.target-shelf').click();
   await wait(()=>find('.shelf-book'));
   assert.match(find('.shelf-book').textContent,/读过的访谈/);
-  find('.room-menu a[href="#/study/media"]').click();
+  assert.deepEqual([...d.querySelectorAll('.shelf-row h2 a')].map(a=>a.hash),
+    ['#/study/thoughts','#/study/marks','#/study/media']);
+  find('.shelf-row a[href="#/study/media"]').click();
   await wait(()=>find('.study-collection')?.textContent.includes('Archive'));
   find('.room-menu a[href="#/study/issues"]').click();
   await wait(()=>find('.study-collection')?.textContent.includes('旧刊名'));
@@ -219,8 +226,10 @@ async function wait(test){
     w.location.hash=route;
     await wait(()=>find('.room-stage'));
     assert.doesNotMatch(d.body.textContent,/文化地图|查书房/);
-    w.location.hash='#/study/settings';
-    await wait(()=>find('a[href="#/portrait"]'));
+    find('a[aria-label=设置]').click();
+    await wait(()=>find('.study-settings'));
+    assert.ok(button('退出登录'));
+    assert.equal(find('a[href="#/portrait"]'),null);
   }
   w.location.hash='#/study/wiki';
   await wait(()=>find('.study-archive h1')?.textContent==='知识条目');

@@ -31,7 +31,9 @@ main.page:has(.room-stage){width:100%;max-width:1600px;margin:0 auto}
 .placed-shelf{left:11%;top:54%}.placed-desk{left:68%;top:75%}
 .room-toolbar,.room-sign{position:absolute;z-index:3;color:#fff2d1;display:flex;gap:.5rem;align-items:center}
 .room-toolbar{right:clamp(1rem,4vw,3rem);top:1rem}
-.room-toolbar button,.room-sign button{min-height:40px;border-radius:30px;padding:.3rem .9rem;background:#222920cf;border:1px solid #e5d8b185;color:#fff6dc;font-size:.9rem}
+.room-toolbar :is(button,a),.room-sign button{min-height:44px;border-radius:30px;padding:.3rem .9rem;background:#222920cf;border:1px solid #e5d8b185;color:#fff6dc;font-size:.9rem}
+.room-toolbar a{display:flex;align-items:center;text-decoration:none}
+.room-toolbar a:hover{color:white;background:#222920}
 .room-sign{left:clamp(1rem,5vw,4.5rem);right:clamp(1rem,5vw,4.5rem);bottom:max(1.4rem,env(safe-area-inset-bottom));justify-content:space-between}
 .room-stage .room-sign h1{margin:0;font:500 clamp(1.8rem,4.3vw,3.2rem)/1.2 var(--serif);color:#fff4ce;letter-spacing:.14em;text-shadow:0 2px 6px #38291c}
 .room-panel{padding:1.1rem 1.3rem;max-width:min(27rem,calc(100vw - 2rem));width:25rem;max-height:75dvh;margin:auto max(1rem,4vw) 1.3rem auto;overflow:auto;border:1px solid #ab9879;background:#fbf7ed;color:#292d29;border-radius:15px;box-shadow:0 12px 50px #151b2045}

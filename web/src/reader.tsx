@@ -6,7 +6,7 @@ import {Glyph} from './print';
 import {readingTrail,type ReadingTrail} from './readingTrail';
 import {newThoughtId} from './thoughtTrail';
 import {isPreview,cloudTest,physicalEditions} from './preview';
-import {EditionNav, shelfUrl} from './issueShelf';
+import {EditionNav, SaveIssue, shelfUrl} from './issueShelf';
 import {bindingStyle,periodical,Spread} from './folio';
 import './reader.css';
 
@@ -55,7 +55,8 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   const query = new URLSearchParams(location.hash.split('?')[1]);
   const from = query.get('from') || '';
   const via = query.get('via');
-  const edition = physicalEditions && issue ? archive.issues.find(item=>item.id===issue) : undefined;
+  const summary = physicalEditions && issue ? archive.issues.find(item=>item.id===issue) : undefined;
+  const edition = via==='shelf' && summary?.saved ? summary : undefined;
   const visitBody = issue && physicalEditions ? {question,issue} : {question};
   const returnTo = issue ? 'issue/'+encodeURIComponent(issue)+(via==='study'||via==='shelf'?'?from='+via:'') : /^(?:study|talk|roam)(?:$|[/?])/.test(from) ? from : 'roam';
   const returnLabel = issue ? '返回专题' : returnTo.startsWith('study') ? '返回书房' : returnTo.startsWith('talk') ? '返回对谈' : '返回漫游';
@@ -260,7 +261,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   const title = article.title===new URL(article.url).hostname ? '原刊未提供题名 · '+sourceName(article.url) : article.title;
   const back = <a className="reader-back" aria-label={returnLabel} href={'#/'+returnTo} onClick={event=>{
     if(saving || submitting || (writing && body.trim() && !confirm('放弃尚未保存的手记？')))event.preventDefault();
-  }}><Glyph name="back"/>{edition?(via==='shelf'?'目录':'合上'):returnLabel.slice(2)}</a>;
+  }}><Glyph name="back"/>{edition?'目录':returnLabel.slice(2)}</a>;
   const sourceLink = <a href={article.url} target="_blank" rel="noreferrer">{isPreview?'相关访谈':'打开原刊'} ↗</a>;
   const notice=article.notice?.trim()==='正文已对照公开原刊。' ? '' : article.notice;
   const lead = <div className="reader-lead">
@@ -388,7 +389,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
     </div>
     {edition ? <Spread id={edition.id} back={via==='shelf'?shelfUrl(edition.id):'#/'+returnTo} style={bindingStyle(periodical(edition))}>
       {lead}<div className="folio-page">{stream}{notice && <p className="reader-muted">{notice}</p>}</div>
-    </Spread> : <>{lead}{stream}</>}
+    </Spread> : <>{lead}{summary && <SaveIssue issue={summary} refresh={refresh}/>}{stream}</>}
     {!isPreview && !writing && !asking && <div className="reader-actions" role="group" aria-label={'第 '+(paragraph.ordinal+1)+' 段操作'}>
       <button disabled={marking} aria-pressed={paragraph.marked} aria-label={paragraph.marked?'取消摘录':'摘录这段'} onClick={()=>mark(paragraph)}>
         <Glyph name="mark"/>{paragraph.marked?'已摘录':'摘录'}</button>

@@ -2,21 +2,23 @@ import React, { useEffect, useState } from 'react';
 import {creditText} from './credit';
 import { api, go, sourceName, type Library, type Note, type Run, type Visit } from './data';
 import { TalkSources, type Conversation } from './talk';
-import { cloudTest, isPreview, physicalEditions } from './preview';
+import { invitedPreview, isPreview, physicalEditions } from './preview';
+import { Invitations } from './login';
 import { newThoughtId, talkTurnLink, ThoughtTrail, type ThoughtEditor } from './thoughtTrail';
 import './study.css';
 import {Spread, bindingStyle, notebook} from './folio';
 import {SavedIssues, Notebooks} from './issueShelf';
 import {StudyCollections} from './collections';
 import {StudyScene} from './studyScene';
+import {Glyph} from './print';
 
 type Thought = Note & { references?: string[]; saved_at?: string };
 type Common = { library: Library; run: Run; refresh: () => Promise<void> };
 type StudyProps = Common & { section: string; record: string; params: URLSearchParams };
 type Spot = 'shelf' | 'desk';
 const spots: Record<Spot, string> = { shelf: '书架', desk: '书桌' };
-function paragraphUrl(revision: string, id: string, question?: string) {
-  const query = new URLSearchParams({from: location.hash.slice(2)});
+function paragraphUrl(revision: string, id: string, question?: string, from=location.hash.slice(2)) {
+  const query = new URLSearchParams({from});
   if (question) query.set('q', question);
   return '#/read/' + revision + '/' + id + '?' + query;
 }
@@ -71,10 +73,71 @@ function Collection({ library, run, refresh }: Common) {
   </>;
 }
 
+function Settings({library,run}: Common) {
+  return <section className="study-settings">
+    <a href="#/study">← 书房</a><h1>设置</h1>
+    <h2>书房</h2>
+    <nav aria-label="书房收藏" className="room-menu">
+      <a href="#/study/reunion">书架</a>
+      <a href="#/study/thoughts">我的手记</a>
+      <a href="#/study/marks">我的摘录</a>
+      <a href="#/study/media">影音收藏</a>
+      <a href="#/study/room">布置与陈列</a>
+    </nav>
+    <h2>账号与退出</h2>
+    <p>书房仅自己可见。</p>
+    {invitedPreview && 'can_invite' in library && library.can_invite === true && <Invitations/>}
+    {!isPreview && <button onClick={()=>run(async()=>{
+      await api('session','DELETE');window.dispatchEvent(new Event('echoes-sign-out'));
+    })}>退出登录</button>}
+  </section>;
+}
+
 function ReunionTabs({ section }: { section: string }) {
   return <><a href="#/study">← 书房首页</a><p className="eyeline">书房　/　阅读档案</p><h1>重逢</h1>
     <nav className="room-menu" aria-label="重逢视图">{[['reunion','书架'], ['marks','摘录'], ['thoughts','思想'], ['issues','专题'], ['media','影音']].map(([key,label]) =>
       <a key={key} aria-current={section === key ? 'page' : undefined} href={'#/study/' + key}>{label}</a>)}</nav></>;
+}
+
+function ShelfRow({section,title,count,children}:{section:string;title:string;count:number;children:React.ReactNode}) {
+  return <section className="shelf-row" id={'row-'+section}>
+    <h2><a href={'#/study/'+section} aria-label={title}>{title}<small>{count}</small><Glyph name="next"/></a></h2>
+    {count>0 && <div className="shelf-items">{children}</div>}
+  </section>;
+}
+
+function Bookcase({library,refresh,params}:Pick<StudyProps,'library'|'refresh'|'params'>) {
+  const {notes,visits,media=[]}=library;
+  const marks=visits.filter(v=>v.marked);
+  const row=params.get('row');
+  useEffect(()=>{
+    if (!row) return;
+    const frame=requestAnimationFrame(()=>document.getElementById('row-'+row)?.scrollIntoView({block:'center'}));
+    return ()=>cancelAnimationFrame(frame);
+  },[row]);
+  return <div className="bookcase">
+    <header><a href="#/study"><Glyph name="back"/>书房</a><h1>书架</h1><a href="#/study/issues">往期专题</a></header>
+    <SavedIssues issues={library.issues} selected={params.get('issue')||''} refresh={refresh}/>
+    <ShelfRow section="thoughts" title="我的手记" count={notes.length}>
+      {notes.slice(0,12).map((note,i)=>{
+        const book=notebook(note,notes.length-i);
+        return <a key={note.id} className="shelf-journal" href={noteUrl(note.id)+'?from=shelf'} style={bindingStyle(book)}>
+          <small>№ {book.number}</small><strong>{book.title}</strong><span className="folio-print"/>
+        </a>;
+      })}
+    </ShelfRow>
+    <ShelfRow section="marks" title="我的摘录" count={marks.length}>
+      {marks.slice(0,12).map(v=><a key={v.id} className="shelf-quote"
+        href={paragraphUrl(v.revision,v.id,v.questions[0],'study/reunion?row=marks')}>
+        <strong>{textOf(v)}</strong><small>{v.title}</small>
+      </a>)}
+    </ShelfRow>
+    <ShelfRow section="media" title="影音收藏" count={media.length}>
+      {media.slice(0,12).map(item=><a key={item.id} className="shelf-album" href={'#/media/'+item.id+'?via=shelf'}>
+        <Glyph name={item.medium==='audio'?'wave':'play'}/><strong>{item.title}</strong>
+      </a>)}
+    </ShelfRow>
+  </div>;
 }
 
 function Shelf({ library, refresh, run, params }: Common & {params: URLSearchParams}) {
@@ -95,7 +158,7 @@ function Shelf({ library, refresh, run, params }: Common & {params: URLSearchPar
   const visible = books.filter(b => (!theme || b.themes.includes(theme)) && (!kind || (b.kinds.length ? b.kinds : ['未标注']).includes(kind)));
   if (order === 'older') visible.reverse();
   const notes: Thought[] = library.notes;
-  return <>{physicalEditions && <SavedIssues issues={library.issues} selected={params.get('issue')||''} refresh={refresh}/>}
+  return <>{physicalEditions && <Bookcase library={library} refresh={refresh} params={params}/>}
     <h2>阅读足迹</h2><p>展开一篇读过的文章，找回原段、摘录和想法。</p>
     {books.length > 0 && <div className="shelf-filters">
       <label>体裁<select value={kind} onChange={e=>change('kind',e.target.value)}><option value="">全部体裁</option>{[...new Set(books.flatMap(b=>b.kinds.length?b.kinds:['未标注']))].map(k=><option key={k}>{k}</option>)}</select></label>
@@ -116,7 +179,7 @@ function Shelf({ library, refresh, run, params }: Common & {params: URLSearchPar
   </>;
 }
 
-function NoteDetail({ library, record, refresh, run }: Common & { record: string }) {
+function NoteDetail({ library, record, refresh, run, params }: StudyProps) {
   const note: Thought | undefined = library.notes.find(n=>n.id===record);
   const isNew=record==='new', ticket=Boolean(note?.turn_id);
   const withTrail = physicalEditions && !isNew;
@@ -176,7 +239,8 @@ function NoteDetail({ library, record, refresh, run }: Common & { record: string
     </section>}
     {note?.paragraph_id && note.revision && <section><h2>当时的原段</h2>{v&&<blockquote>{textOf(v)}</blockquote>}<a href={paragraphUrl(note.revision,note.paragraph_id)}>{note.title} · 回到原段 ↗</a></section>}
   </>;
-  const back='#/study/thoughts'+(isNew?'':'?note='+encodeURIComponent(record));
+  const shelf=params.get('from')==='shelf';
+  const back=shelf?'#/study/reunion?row=thoughts':'#/study/thoughts'+(isNew?'':'?note='+encodeURIComponent(record));
   const journal=note && physicalEditions ? notebook(note,library.notes.length-library.notes.indexOf(note)) : null;
   const head=<><p className="eyeline">{ticket?'尤里卡时刻':'读者手记'}{note?.saved_at?' · '+date(note.saved_at):''}</p>
     <h1>{isNew?'写点什么':note?.caption || (ticket?'记下的那一刻':journal?.title||'我的想法')}</h1></>;
@@ -186,7 +250,7 @@ function NoteDetail({ library, record, refresh, run }: Common & { record: string
       if(window.confirm(withTrail?'移除整条思想和所有续写？':'从思想中移除这条记录？'))run(async()=>{await api('notes/'+record,'DELETE');await refresh();go('study/thoughts');});
     }}>{withTrail?'移除整条思想':'移除这一条'}</button>}
   </>;
-  return <><a href={back}>← 重逢 · 思想</a>
+  return <><a href={back}>{shelf?'← 放回书架':'← 重逢 · 思想'}</a>
     {journal ? <Spread id={record} back={back} style={bindingStyle(journal)}>
       <header>{head}<span className="folio-print"/></header>
       <div className="folio-page">{entries}</div>
@@ -233,13 +297,9 @@ export function Study(props:StudyProps) {
   let content:React.ReactNode;
   if(section==='note') content=<NoteDetail key={record} {...props}/>;
   else if(section==='wiki') content=<Wiki key={record} {...props}/>;
-  else if(section==='settings') content=<><a href="#/study">← 书房首页</a><p className="eyeline">书房　/　私人空间</p><h1>公开设置</h1><p>书房仅自己可见。个人试用版没有对外开放访问。</p>
-    {!cloudTest && !isPreview && <p><a href="#/portrait">文化画像 · 查看或补做初访 ↗</a></p>}
-    <a href="#/study/room">查看我的私人陈列 →</a><p><button onClick={()=>run(async()=>{
-    await api('session','DELETE');window.dispatchEvent(new Event('echoes-sign-out'));
-  })}>退出登录</button></p></>;
+  else if(section==='settings') content=<Settings {...props}/>;
   else if(section==='issues'||section==='media') content=<><ReunionTabs section={section}/><StudyCollections library={library} section={section}/></>;
-  else if(['reunion','marks','thoughts'].includes(section)) content=<><ReunionTabs section={section}/>
+  else if(['reunion','marks','thoughts'].includes(section)) content=<>{(section!=='reunion'||!physicalEditions) && <ReunionTabs section={section}/>}
     {section==='reunion'?<Shelf library={library} run={run} refresh={refresh} params={params}/>:
      section==='marks'?<><p>点一条摘录，回到当时读到的那一段。</p>{!library.visits.some(v=>v.marked)&&<p>阅读时点「摘录」，就能把它留在这里。</p>}
        {library.visits.filter(v=>v.marked).map(v=><article className="archive-entry" key={v.id}>
@@ -256,10 +316,7 @@ export function Study(props:StudyProps) {
     </>;
   else return <div className={'study-pages ' + (section==='room' ? 'study-room' : 'study-home')}>
     <StudyScene library={library} run={run} refresh={refresh} arrange={section==='room'}
-      collection={<Collection {...props}/>} archive={<nav aria-label="阅读档案" className="room-menu">
-        <a href="#/study/reunion">重逢</a>
-        <a href="#/study/settings">公开设置</a>
-      </nav>}/>
+      collection={<Collection {...props}/>}/>
   </div>;
   return <div className="study-pages study-archive">{content}</div>;
 }

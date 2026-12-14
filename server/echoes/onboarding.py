@@ -216,7 +216,7 @@ def survey_template():
     # Portrait revisits also use the released empty state and older card layouts.
     source = source.replace("action('wiki','← 文化地图'", "action('study','← 书房'")
     source = source.replace("action('wiki','回到文化地图'", "action('study','回到书房'")
-    source = source.replace("存入文化地图", "保存文化画像")
+    source = source.replace("存入文化地图", "保存文艺卡").replace("文化画像", "文艺人格")
     # Replace the prototype's clipboard import with the live first-visit screen.
     start = source.index("function doubanEntry19(){")
     end = source.index("function selectedFilters20", start)

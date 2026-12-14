@@ -6,7 +6,7 @@ import {Daily,ProgramArt} from './daily';
 import {detectMedia,mediaLink} from './links';
 import { Glyph } from './print';
 import {cloudTest, isPreview} from './preview';
-import {IssueOpening, OpenIssue, openingUrl, sourceUrl} from './issueShelf';
+import {IssueOpening, OpenIssue, openingUrl, SaveIssue, sourceUrl} from './issueShelf';
 import './roam.css';
 import {focusedQuery, TopicFocus} from './topicFocus';
 
@@ -145,7 +145,7 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
         const value = await api<Issue>('issues/' + id);
         if (!live) return;
         if(catalog)catalog.current=value.state==='running'?null:value;
-        if (open && value.state!=='running') {
+        if (open && value.saved && value.state!=='running') {
           const href=openingUrl(value,from);
           if(href){location.replace(href);return;}
         }
@@ -161,21 +161,26 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
   const programCount=issue?.sources.filter(s=>!s.paragraph_id&&['音频','视频'].includes(s.kind)).length||0;
   const back=from==='shelf'?'#/study/reunion?issue='+encodeURIComponent(id):from==='study'?'#/study/issues':'#/roam';
   const canOpen=issue && issue.state!=='running' && issue.sources.length>0;
+  const onShelf=canOpen && from==='shelf' && issue.saved;
   const stateLabel = issue && !programCount && (issue.state === 'partial' || issue.state === 'ready') && !readableCount
     ? issue.sources.some(s => s.excerpt) ? '仅有来源预览' : '仅有原刊链接'
     : issue && labels[issue.state];
   const subset = issue?.sources.filter(s => scope === '全部' || (scope==='文章'?!['视频','音频'].includes(s.kind):scope==='视频'||scope==='音频'?s.kind===scope:scope === '已读' ? s.visited : !s.visited)) || [];
   return <div className="magazine"><a href={back}>← {from==='shelf'?'我的书架':from==='study'?'往期专题':'漫游'}</a>
     {error && <p role="alert">{error} <button onClick={() => setReload(n => n + 1)}>重试连接</button></p>}
-    {issue && <><p className="eyeline">回响专题　/　{stateLabel}</p>
-      {canOpen ? <IssueOpening issue={issue} from={from} refresh={refresh}/> : <h1>{issue.title || issue.question}</h1>}
+    {issue && <>{!onShelf && <p className="eyeline">回响文化杂志{issue.number && '　／　№ '+String(issue.number).padStart(2,'0')}</p>}
+      {onShelf ? <IssueOpening issue={issue} from={from} refresh={refresh}/> : <>
+        <h1>{issue.title || issue.question}</h1>
+        {issue.title && issue.title!==issue.question && <p className="issue-question">{issue.question}</p>}
+        {issue.introduction && <p className="intro"><small>编者导语</small>{issue.introduction}</p>}
+      </>}
       {issue.origin && <p>沿段追问　<a href={'#/read/' + issue.origin_revision + '/' + issue.origin +
         (issue.previous_question ? '?q=' + encodeURIComponent(issue.previous_question) : '')}>回到起点原段</a>
         {issue.previous_question && '　原问题 · ' + issue.previous_question}</p>}
-      {!canOpen && issue.introduction && <p className="intro"><small>编者导语</small>{issue.introduction}</p>}
       <div className="issue-progress"><span role="status">{issue.state === 'running'
         ? issue.total_sources ? '正在核对原刊' : issue.search_query ? '正在查找与编排材料' : '正在整理检索词'
         : stateLabel}　·　{readableCount} 篇可读{programCount>0&&` · ${programCount} 则音视频`}</span>
+        {canOpen && !onShelf && <SaveIssue issue={issue} refresh={refresh}/>}
         {issue.state !== 'ready' && <button className="quiet" disabled={pending} onClick={() => {
           setPending(true);
           run(async () => {

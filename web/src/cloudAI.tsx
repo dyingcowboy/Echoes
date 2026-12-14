@@ -35,12 +35,10 @@ export async function streamReply(body:{question:string;anchor:string|null;previ
 }
 
 type Result={title:string;url:string;publisher:string};
-type Usage={tokens:number;token_limit:number;upper_yuan:number;limit_yuan:number};
 
 export function CloudSearch({run,refresh}:{run:Run;refresh:()=>Promise<void>}){
   const [query,setQuery]=useState(''),[busy,setBusy]=useState(false);
   const [results,setResults]=useState<Result[]|null>(null);
-  const [usage,setUsage]=useState<Usage|null>(null);
   const [detail,setDetail]=useState<string|null>(null);
   const topic=query.trim();
   const length=Array.from(topic).length;
@@ -48,7 +46,7 @@ export function CloudSearch({run,refresh}:{run:Run;refresh:()=>Promise<void>}){
 
   function search(value: string){
     if(busy || !ready || Array.from(value).length>120)return;
-    setBusy(true);setResults(null);setUsage(null);
+    setBusy(true);setResults(null);
     if(value===topic)setDetail(null);
     const start=location.hash;
     run(async()=>{
@@ -64,15 +62,16 @@ export function CloudSearch({run,refresh}:{run:Run;refresh:()=>Promise<void>}){
   }
 
   return <section>
-    {invitedPreview?<p>写下一个主题，用公开资料的检索节选编成一期杂志。</p>:<h2>查找公开资料</h2>}
+    {invitedPreview?<img className="roam-cat" src="/ulysses-listening.webp" alt=""/>:<h2>查找公开资料</h2>}
     <label htmlFor="cloud-query" className="roam-motto">让每一次好奇都有回响</label>
+    {invitedPreview && <p className="roam-slogan">随时从好奇心启程，开启一场漫游。</p>}
     <form id="topic-form" className="cloud-search" role="search" onSubmit={e=>{
       e.preventDefault();
       if (detail===null || detail.trim()) search(focusedQuery(topic,detail,true));
     }}>
       <input type="search" id="cloud-query" aria-label="检索主题" value={query} readOnly={busy}
         onChange={e=>{setQuery(e.target.value);setDetail(null);setResults(null);}} aria-invalid={length>120}
-        placeholder="例如，诗歌与火车站" required/>
+        placeholder={invitedPreview?'最近对什么感兴趣？':'例如，诗歌与火车站'} required/>
       {detail===null && <button disabled={busy||!ready}>{busy?'正在检索…':invitedPreview?'成刊':'检索'}</button>}
     </form>
     {length>120 && <p role="alert">检索主题最多 120 字，请再精简 {length-120} 字。</p>}
@@ -81,8 +80,5 @@ export function CloudSearch({run,refresh}:{run:Run;refresh:()=>Promise<void>}){
     {results?.length===0&&<p>没有找到可核对的来源。</p>}
     {results?.map(row=><p key={row.url}><a href={row.url} target="_blank" rel="noreferrer">{row.title} ↗</a>
       <br/><small>{row.publisher}</small></p>)}
-    <button onClick={()=>run(async()=>setUsage(await api<Usage>('ai/usage')))}>查看云端测试用量</button>
-    {usage&&<p role="status">用量及预留 {usage.tokens} / {usage.token_limit} tokens，
-      费用上界 ¥{usage.upper_yuan.toFixed(6)} / ¥{usage.limit_yuan}</p>}
   </section>;
 }

@@ -24,6 +24,6 @@ export function Portrait({ firstVisit, refresh, run }: {
     window.addEventListener('message', done);
     return () => window.removeEventListener('message', done);
   }, [refresh, run]);
-  return <iframe ref={frame} className="survey" title={firstVisit ? '初次见面' : '文化画像'}
+  return <iframe ref={frame} className="survey" title={firstVisit ? '初次见面' : '文艺人格'}
     src={'/initial-visit.html?start=' + (firstVisit ? 'onboarding' : 'portrait')} />;
 }

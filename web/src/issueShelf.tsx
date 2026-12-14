@@ -63,7 +63,7 @@ export function SaveIssue({issue,refresh,remove=false}:{issue:IssueSummary;refre
   }
   const saved=confirmed??issue.saved;
   return <span className="shelf-control">
-    {saved && !remove ? <a href={shelfUrl(issue.id)}>已在书架 ↗</a> :
+    {saved && !remove ? <span role="status">已保存到书架</span> :
       <button type="button" onClick={change} disabled={pending || (remove && !saved)}>
         {pending?'正在更新…':remove?(saved?'从书架取下':'已取下'):'保存到书架'}
       </button>}
@@ -173,7 +173,7 @@ export function SavedIssues({issues,selected,refresh}:{issues:IssueSummary[];sel
   return <section className="saved-issues" aria-label="我的藏刊">
     {!saved.length ? <div className="empty-shelf">
       <img src="/ulysses.png" width="64" alt="尤利西斯"/>
-      <h2>我的藏刊</h2><p>在漫游中点「保存到书架」，就能在这里找到整期杂志。</p>
+      <h2>我的藏刊</h2><p>在漫游中点「保存到书架」，<br/>喜欢的杂志就会出现在这里。</p>
       <a href="#/roam">去漫游 →</a>
     </div> : <>
       <Rack books={saved.map(periodical)} selected={selected} link={open} actions={id=>{
@@ -184,7 +184,6 @@ export function SavedIssues({issues,selected,refresh}:{issues:IssueSummary[];sel
           <SaveIssue key={id} issue={issue} refresh={refresh} remove/>
         </>;
       }}/>
-      <small>取下后可在「专题」找回，阅读足迹、摘录和手记都会保留。</small>
     </>}
   </section>;
 }

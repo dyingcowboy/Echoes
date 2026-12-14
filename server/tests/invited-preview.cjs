@@ -27,6 +27,9 @@ async function api(page,method,path,data,status=200) {
     step='owner';
     await api(host,'POST','session',owner);
     await host.reload();
+    await host.locator('#cloud-query').waitFor();
+    assert.equal(await host.locator('.roam-page a, .roam-page details').count(),0);
+    await host.getByLabel('设置',{exact:true}).click();
     await host.locator('summary',{hasText:'邀请新读者'}).click();
     await host.getByText('生成一次性邀请码').click();
     const invitation=await host.getByLabel('本次邀请码').inputValue();
@@ -51,7 +54,9 @@ async function api(page,method,path,data,status=200) {
     await frame.locator('[data-visit=leave]').first().click();
     assert.equal(await (await skip).finished(),null);
     assert.equal((await api(first,'GET','library')).profile.onboarding_complete,true);
-    await first.getByText('开始初访问卷').click();
+    await first.locator('.masthead nav a[href="#/study"]').click();
+    await first.getByText('文艺人格',{exact:true}).click();
+    await frame.getByText('认识此刻的自己').click();
     step='onboarding';
     await frame.locator('[data-visit=choices]').click();
     await frame.locator('.own-title input').fill('测试样片');
@@ -92,10 +97,17 @@ async function api(page,method,path,data,status=200) {
     assert.equal(reopened.media[0].id,media.id);
     await first.goto(origin+'/#/roam');
     await first.reload();
-    await first.getByText('我的文化画像').click();
+    await first.locator('.masthead nav a[href="#/study"]').click();
+    await first.getByText('文艺人格',{exact:true}).click();
     await frame.locator('.culture-flip').click();
     assert.equal(await frame.locator('.cat-letter>span').textContent(),'测试问候');
     assert.equal(await first.locator('body').evaluate(e=>e.scrollWidth<=innerWidth),true);
+    await first.getByLabel('设置',{exact:true}).click();
+    await first.locator('.study-settings').waitFor();
+    assert.equal(await first.getByText('邀请新读者').count(),0);
+    await first.getByText('退出登录',{exact:true}).click();
+    await first.locator('input[name=username]').waitFor();
+    await api(first,'GET','library',undefined,401);
     console.log('Invitation race, phone registration, skip, return, card, isolation, stream and re-login passed.');
   } catch(err) {
     console.error(step,err.name,err.message.split('\n')[0].slice(0,100));

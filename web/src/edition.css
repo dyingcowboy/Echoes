@@ -23,7 +23,8 @@ html:has(dialog[open]) {overflow:hidden}
 .brand i {font:italic 600 1.05em/1 var(--latin);letter-spacing:-.03em}
 .cat-link,.cat-stamp {display:grid;place-items:center;width:44px;height:44px;margin-left:-7px}
 .cat-link img,.cat-stamp {width:36px;height:auto;mix-blend-mode:multiply}
-.print-menu {margin-left:auto;margin-right:-9px}
+.settings-link {display:grid;place-items:center;width:44px;height:44px;margin-left:auto;margin-right:-9px}
+.masthead .settings-link:hover {color:var(--rust)}
 .masthead nav,.reader-actions {display:flex;align-items:center;justify-content:space-around;z-index:6;
   position:fixed;inset:auto 0 0;padding:4px var(--edge) calc(4px + var(--safe));background:var(--paper)}
 .masthead nav:before,.reader-actions:before {content:"";position:absolute;inset:0 var(--edge) auto;border-top:1px solid var(--ink)}
@@ -41,10 +42,6 @@ html:has(dialog[open]) {overflow:hidden}
 .print-sheet header button {padding:0 8px;min-height:44px;border:0}
 .print-sheet h2 {font:800 26px/1.4 var(--serif);margin:0}
 .print-sheet i {font:italic 19px/1 var(--latin);color:var(--rust)}
-.print-sheet>div>a {display:flex;align-items:center;gap:17px;padding:13px 0;border-bottom:1px solid var(--line);font:700 20px/1.4 var(--serif)}
-.print-sheet>div>a:hover {color:var(--rust)}
-.print-sheet span {flex:1}
-.print-sheet small {display:block;font:13px/1.5 system-ui,sans-serif;margin-top:3px}
 @media(min-width:700px){.print-sheet {margin:auto}}
 @media(min-width:900px) {
   .masthead .brand {position:static;transform:none}
@@ -63,13 +60,16 @@ html:has(dialog[open]) {overflow:hidden}
 .room-stage .room-sign {bottom:20px}
 .room-stage .room-toolbar button,.room-stage .room-sign button {min-height:44px}
 .room-stage .room-panel {border-radius:3px;background:var(--paper);color:var(--ink)}
-.room-panel .room-menu {display:grid;gap:0;border-bottom:1px solid var(--line)}
-.room-panel .room-menu a {display:flex;align-items:baseline;gap:12px;padding:11px 0;font:700 18px/1.4 var(--serif);
+.study-settings {max-width:540px;margin:auto}
+.study-settings h1 {margin:.35em 0}
+.study-settings h2 {color:var(--rust);font-size:16px}
+.study-settings details {margin-block:12px}
+.study-settings summary {line-height:44px}
+.study-settings .room-menu[aria-label] {display:grid;gap:0;border-color:var(--line);margin-bottom:20px}
+.study-settings .room-menu a {display:flex;align-items:baseline;gap:12px;padding:11px 0;font:700 18px/1.4 var(--serif);
   border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none}
-.room-panel .room-menu a:before {counter-increment:entry;content:counter(entry,decimal-leading-zero);color:var(--rust);font:italic 16px var(--latin)}
-.room-panel .room-menu {counter-reset:entry}
-.room-panel .room-menu a:after {content:"→";margin-left:auto}
-.room-panel .room-menu a:last-child {border:0}
+.study-settings .room-menu a:after {content:"→";margin-left:auto}
+.study-settings .room-menu a:last-child {border:0}
 .study-archive .room-menu {display:flex;align-items:center;gap:24px;border-block:1px solid var(--ink);margin-bottom:20px}
 .study-archive .room-menu a {color:var(--ink);padding:0;display:flex;align-items:center;min-height:48px;text-decoration:none}
 .study-archive .room-menu a[aria-current] {background:none;color:var(--rust);box-shadow:inset 0 -2px var(--rust)}

@@ -9,7 +9,7 @@ import { Reader } from './reader';
 
 import { Study } from './study';
 import { Talk } from './talk';
-import { Invitations, Login } from './login';
+import { Login } from './login';
 import { Portrait } from './portrait';
 import { Masthead } from './print';
 import { cloudAI, cloudTest, invitedPreview, isPreview, unavailable } from './preview';
@@ -69,7 +69,7 @@ function App() {
   useEffect(() => {
     if(!['issue','read','media'].includes(page))catalog.current=null;
     window.scrollTo(0, 0);
-    const titles: Record<string, string> = {roam:'漫游', issue:'漫游专题', media:'音视频', read:'阅读', study:'书房', talk:'对谈', portrait:'文化画像'};
+    const titles: Record<string, string> = {roam:'漫游', issue:'漫游专题', media:'音视频', read:'阅读', study:id==='settings'?'设置':id==='reunion'?'书架':'书房', talk:'对谈', portrait:'文艺人格'};
     document.title = (signedOut ? '登录' : firstVisit ? '初次见面' : titles[page] || '漫游') + ' · 回响 Echoes';
   }, [page, id, anchor, firstVisit, signedOut]);
 
@@ -80,19 +80,14 @@ function App() {
     if (!library) return error ? <button onClick={() => run(refresh)}>重新连接</button> : <p>正在打开回响…</p>;
     if (invitedPreview && survey) return <Portrait firstVisit={firstVisit} {...props} />;
     if (cloudTest && page === 'roam') {
-      const sample = library.visits.find(v=>v.url==='https://example.org/echoes/phase2') || (!invitedPreview && library.visits[0]);
+      if (invitedPreview) return <section className="roam-page roam-invited"><CloudSearch {...props}/></section>;
+      const sample = library.visits.find(v=>v.url==='https://example.org/echoes/phase2') || library.visits[0];
       return <section className="roam-page">
-        {invitedPreview ? <>
-          <CloudSearch {...props}/>
-          <p><a href="#/study/reunion">我的藏刊 →</a></p>
-        </> : <h1>{sample && sample.title || '测试书房'}</h1>}
+        <h1>{sample && sample.title || '测试书房'}</h1>
         {cloudAI && <p><a href="#/talk">与尤利西斯对谈 →</a></p>}
         {sample && <a className="open-pick" href={'#/read/' + sample.revision}>阅读样文，摘录或写手记 →</a>}
         <p><a href="#/study/thoughts">我的手记</a>　<a href="#/study/marks">我的摘录</a>　<a href="#/study/media">影音收藏</a></p>
-        {invitedPreview && <p><a href="#/welcome">开始初访问卷</a>　<a href="#/portrait">我的文化画像</a></p>}
-        <a href="#/study/settings">账号与退出</a>
-        {invitedPreview && 'can_invite' in library && library.can_invite === true && <Invitations/>}
-        {cloudAI && !invitedPreview && <CloudSearch {...props}/>}
+        {cloudAI && <CloudSearch {...props}/>}
       </section>;
     }
     if (cloudTest && !['study','read','media'].includes(page) && !(cloudAI && page==='talk') && !(invitedPreview && page==='issue')) {
@@ -113,14 +108,13 @@ function App() {
       default: return <p>找不到这个页面。<a href="#/roam">返回漫游</a></p>;
     }
   }
-  const active = page==='media' && id ? 'study' : ['media','read','issue'].includes(page) ? 'roam' : page === 'portrait' ? 'study' : page;
+  const inStudy = page==='portrait' || (page==='media' && id) ||
+    (page==='issue' && ['shelf','study'].includes(params.get('from')||''));
+  const active = inStudy ? 'study' : ['media','read','issue'].includes(page) ? 'roam' : page;
   const reader = Boolean(library && !survey && page==='read');
   const navigation = Boolean(library && !firstVisit && !reader);
   return <div className={navigation ? 'journal with-tabs' : 'journal'}>
     {!reader && <Masthead active={active} navigate={navigation}/>}
-    {cloudTest && <p style={{textAlign:'center',fontSize:13,color:'#805332'}}>云端测试书房 · {cloudAI
-      ? (invitedPreview ? '初访回答、' : '') + '对谈、相关记忆、翻译和检索会发给 DeepSeek 计费。请只用测试资料。'
-      : '请只用测试资料，手记和收藏会保存'}</p>}
     {isPreview && !reader && <p style={{textAlign:'center',fontSize:13,color:'#805332'}}>回响试读版 · 仅供浏览，未连接私人书房与 AI 服务</p>}
     <main className={survey ? 'page survey-page' : 'page'}>{error && !signedOut && <p role="alert">{error}</p>}<OpenIssue.Provider value={catalog}>{content()}</OpenIssue.Provider></main>
   </div>;

@@ -22,7 +22,7 @@ export function StudyCollections({library,section}:{library:Library;section:'iss
     {hits.map(item=><a href={item.href} key={item.id}>
       <span><small>{item.label}</small><strong>{item.title}</strong>{item.detail&&<span>{item.detail}</span>}</span><Glyph name="arrow"/>
     </a>)}
-    {!hits.length&&<p>{rows.length?'没有匹配的记录。':cloudTest?'当前没有测试记录。':issues?'在漫游提一个问题，编好的专题会留在这里。':'解析音视频后，点「存入书房」即可收藏链接和字幕。'}</p>}
-    <a className="collection-start" href={issues?'#/roam':'#/media'}>{cloudTest?(issues?'返回样文':'收藏测试链接'):issues?'去漫游提问':'解析音视频'} <Glyph name="arrow"/></a>
+    {!hits.length&&<p>{rows.length?'没有匹配的记录。':issues?'在漫游提一个问题，编好的专题会留在这里。':cloudTest?'还没有收藏的影音。':'解析音视频后，点「存入书房」即可收藏链接和字幕。'}</p>}
+    <a className="collection-start" href={issues?'#/roam':'#/media'}>{issues?'去漫游提问':cloudTest?'收藏测试链接':'解析音视频'} <Glyph name="arrow"/></a>
   </section>;
 }
