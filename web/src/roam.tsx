@@ -5,7 +5,7 @@ import {PressArt} from './pressArt';
 import {Daily,ProgramArt} from './daily';
 import {detectMedia,mediaLink} from './links';
 import { Glyph } from './print';
-import {cloudTest, invitedPreview, isPreview} from './preview';
+import {cloudTest, invitedPreview, isPreview, physicalEditions} from './preview';
 import {bindingStyle,periodical} from './folio';
 import {IssueOpening, OpenIssue, openingUrl, SaveIssue, sourceUrl} from './issueShelf';
 import './roam.css';
@@ -174,9 +174,9 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
   if (!issue && !error) return <p>正在打开专题…</p>;
   const readableCount = issue?.sources.filter(s => s.paragraph_id).length || 0;
   const programCount=issue?.sources.filter(s=>!s.paragraph_id&&['音频','视频'].includes(s.kind)).length||0;
-  const back=from==='shelf'?'#/study/reunion?issue='+encodeURIComponent(id):from==='study'?'#/study/issues':'#/roam';
+  const back=from==='shelf'?'#/study/reunion?issue='+encodeURIComponent(id):from==='study'?'#/study/issues?issue='+encodeURIComponent(id):'#/roam';
   const canOpen=issue && issue.state!=='running' && issue.sources.length>0;
-  const onShelf=canOpen && from==='shelf' && issue.saved;
+  const onShelf=canOpen && physicalEditions && (from==='study' || (from==='shelf' && issue.saved));
   const stateLabel = issue && !programCount && (issue.state === 'partial' || issue.state === 'ready') && !readableCount
     ? issue.sources.some(s => s.excerpt) ? '仅有来源预览' : '仅有原刊链接'
     : issue && labels[issue.state];
@@ -192,7 +192,7 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
         {issue.previous_question && '　原问题 · ' + issue.previous_question}</p>}
       <div className="issue-progress"><span role="status">{issue.state === 'running'
         ? issue.total_sources ? '正在核对原刊' : issue.search_query ? '正在查找与编排材料' : '正在整理检索词'
-        : invitedPreview && readableCount ? '检索节选' : stateLabel}　·　{readableCount} 篇可读{programCount>0&&` · ${programCount} 则音视频`}</span>
+        : invitedPreview && issue.sources.some(s=>s.kind==='检索节选') ? '检索节选' : stateLabel}　·　{readableCount} 篇可读{programCount>0&&` · ${programCount} 则音视频`}</span>
         {canOpen && !onShelf && <SaveIssue issue={issue} refresh={refresh}/>}
         {issue.state !== 'ready' && <button className="quiet" disabled={pending} onClick={() => {
           setPending(true);

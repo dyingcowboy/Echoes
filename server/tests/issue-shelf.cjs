@@ -85,7 +85,8 @@ async function until(test) {
     assert.ok(printStyle.getPropertyValue(key));
     assert.equal(find('.folio-current').style.getPropertyValue(key),printStyle.getPropertyValue(key));
   }
-  assert.match(find('.shelf-book').textContent,/第 2 段/);
+  assert.equal(find('.shelf-book,.shelf-filters'),null);
+  assert.equal(issue.resume_paragraph,'end');
   find('.issue-rack a').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
   await until(()=>find('.rack-index strong').textContent===other.title);
   find('.issue-rack a').click();
@@ -112,7 +113,8 @@ async function until(test) {
   library.visits=[];
   open('#/study/reunion');
   await until(()=>find('.issue-rack'));
-  assert.match(w.document.body.textContent,/还没有阅读足迹/);
+  assert.doesNotMatch(w.document.body.textContent,/阅读足迹/);
+  assert.ok(find('#row-issues .shelf-magazine'));
   assert.equal(find('.rack-index strong').textContent,other.title);
   assert.equal(other.resume_paragraph,undefined);
   console.log('OK: cover, explicit save and retry, unread shelf, links, resume after reopen, remove without losing visits.');

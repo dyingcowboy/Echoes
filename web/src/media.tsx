@@ -94,7 +94,7 @@ export function MediaDesk({params,id,library,refresh,run}:{params:URLSearchParam
   const file=useRef<HTMLInputElement>(null);
   const via=params.get('via');
   const context=(via==='shelf'||via==='study')?via:'';
-  const back=issue?'#/issue/'+encodeURIComponent(issue)+(context?'?from='+context:''):via==='shelf'?'#/study/reunion?row=media':id?'#/study/media':'#/roam';
+  const back=issue?'#/issue/'+encodeURIComponent(issue)+(context?'?from='+context:''):via==='shelf'?'#/study/reunion?row=media':id?'#/study/media?item='+encodeURIComponent(id):'#/roam';
   const backTitle=issue?'返回专题':via==='shelf'?'放回书架':id?'音视频收藏':'漫游';
   const medium=detectMedia(url)||(params.get('medium')==='audio'?'audio':'video');
   const known=library.media?.find(m=>m.url===url||(youtubeId(url)&&youtubeId(m.url)===youtubeId(url)));
@@ -143,7 +143,7 @@ export function MediaDesk({params,id,library,refresh,run}:{params:URLSearchParam
   }
   function change(next:RecordItem){setStatus('');setItem(next);}
   const total=item?.cues.length||0,done=item?.cues.filter(c=>c.translation).length||0;
-  const edition=!cloudTest && !isPreview && issue && context==='shelf'?library.issues.find(s=>s.id===issue && s.saved):undefined;
+  const edition=!cloudTest && !isPreview && issue && context?library.issues.find(s=>s.id===issue && (context==='study'||s.saved)):undefined;
   const nav=<div className="media-nav"><a href={back}><Glyph name="back"/>{backTitle}</a>
       {item&&!cloudTest?<a href="#/media">解析新链接</a>:<a href="#/study/media">音视频收藏 <Glyph name="arrow"/></a>}</div>;
   const content=<>

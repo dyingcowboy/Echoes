@@ -21,7 +21,7 @@ export function notebook(note:Note, n:number) {
   return {id:note.id, title, number:pad(n), art, notebook:true};
 }
 
-type Binding = ReturnType<typeof periodical>;
+type Binding = ReturnType<typeof periodical> & {face?:React.ReactNode};
 export function bindingStyle({art,notebook}:Binding) {
   const [cloth,foil]=inks[art];
   const offset=[.25,50,99.75];
@@ -40,7 +40,7 @@ export function captureFolio() {
   document.querySelectorAll('.folio-flight').forEach(node=>node.remove());
   const face=document.querySelector<HTMLElement>('.folio-current');
   const spread=document.querySelector<HTMLElement>('[data-spread]');
-  if(!/^#\/(?:read\/|media\b|issue\/|study\/(?:reunion|thoughts|note)\b)/.test(location.hash)) {
+  if(!/^#\/(?:read\/|media\b|issue\/|study\/(?:reunion|thoughts|issues|note)\b)/.test(location.hash)) {
     departure=undefined;
     return;
   }
@@ -154,12 +154,12 @@ export function Volume({book,d=0,href,choose,solo=false}:{book:Binding;d?:number
     }}>
     <span className="folio-solid" aria-hidden="true">
       <span className="folio-reverse"/><span className="folio-paper"/><span className="folio-edge"/>
-      <span className="folio-spine"><b>{number}</b><strong style={{fontSize:Math.max(.034,Math.min(.054,.435/size))+'em'}}>{heading}</strong>{size<=6 && <i>{notebook?'Journal':'Review'}</i>}
+      <span className="folio-spine"><b>{number}</b><strong style={{fontSize:Math.max(.034,Math.min(.054,.435/size))+'em'}}>{heading}</strong>{!book.face && size<=6 && <i>{notebook?'Journal':'Review'}</i>}
         <em>{notebook?'✳':['✧','❦','✳','✥','✦','✧','✴','✤','✦'][book.art]}</em><small>Echoes</small></span>
       <span className={'folio-face'+(!d?' issue-cover':'')}>
-        <span className="folio-imprint"><span>回响 <i>Echoes</i></span><small>{notebook?'手记':'№'} {number}</small></span>
+        {book.face || <><span className="folio-imprint"><span>回响 <i>Echoes</i></span><small>{notebook?'手记':'№'} {number}</small></span>
         <strong style={{fontSize:font+'em'}}>{heading}</strong>
-        <i>{subtitle}</i><span className="folio-print"/>
+        <i>{subtitle}</i><span className="folio-print"/></>}
       </span>
     </span>
     {d ? <button type="button" tabIndex={-1} aria-label={'选中《'+title+'》'} onClick={choose}/> :
@@ -167,7 +167,8 @@ export function Volume({book,d=0,href,choose,solo=false}:{book:Binding;d?:number
   </div>;
 }
 
-export function Rack({books,selected,link,actions}:{books:Binding[];selected:string;link:(id:string)=>string;
+export function Rack({books,selected,link,actions,label,param}:{books:Binding[];selected:string;link:(id:string)=>string;
+  label?:string;param?:string;
   actions:(id:string)=>React.ReactNode}) {
   const [current,setCurrent]=useState(selected);
   const rack=useRef<HTMLDivElement>(null);
@@ -179,7 +180,7 @@ export function Rack({books,selected,link,actions}:{books:Binding[];selected:str
   function select(index:number) {
     const next=books[(index+n)%n];
     const params=new URLSearchParams(location.hash.split('?')[1]);
-    params.set(item.notebook?'note':'issue',next.id);
+    params.set(param || (item.notebook?'note':'issue'),next.id);
     history.replaceState(history.state,'',location.hash.split('?')[0]+'?'+params);
     setCurrent(next.id);
   }
@@ -232,9 +233,9 @@ export function Rack({books,selected,link,actions}:{books:Binding[];selected:str
       </div>
     </div>
     <div className="rack-index">
-      {n>1 && <button type="button" aria-label="上一期" onClick={()=>select(pos-1)}>←</button>}
-      <div aria-live="polite"><span>{item.notebook?'思想手记':'我的藏刊'}　{pad(pos+1)} / {pad(n)}</span><strong>{item.title}</strong></div>
-      {n>1 && <button type="button" aria-label="下一期" onClick={()=>select(pos+1)}>→</button>}
+      {n>1 && <button type="button" aria-label={item.notebook?'上一本':item.face?'上一条':'上一期'} onClick={()=>select(pos-1)}>←</button>}
+      <div aria-live="polite"><span>{label || (item.notebook?'思想手记':'我的藏刊')}　{pad(pos+1)} / {pad(n)}</span><strong>{item.title}</strong></div>
+      {n>1 && <button type="button" aria-label={item.notebook?'下一本':item.face?'下一条':'下一期'} onClick={()=>select(pos+1)}>→</button>}
     </div>
     <div className="issue-tools">{actions(item.id)}</div>
   </>;

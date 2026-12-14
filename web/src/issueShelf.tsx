@@ -172,9 +172,7 @@ export function SavedIssues({issues,selected,refresh}:{issues:IssueSummary[];sel
   const open=(id:string)=>contents(id)+'&open=1';
   return <section className="saved-issues" aria-label="我的藏刊">
     {!saved.length ? <div className="empty-shelf">
-      <img src="/ulysses.png" width="64" alt="尤利西斯"/>
-      <h2>我的藏刊</h2><p>在漫游中点「保存到书架」，<br/>喜欢的杂志就会出现在这里。</p>
-      <a href="#/roam">去漫游 →</a>
+      <h2>我的藏刊 <small>0</small></h2>
     </div> : <>
       <Rack books={saved.map(periodical)} selected={selected} link={open} actions={id=>{
         const issue=saved.find(item=>item.id===id)!;

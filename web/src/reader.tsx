@@ -56,7 +56,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   const from = query.get('from') || '';
   const via = query.get('via');
   const summary = physicalEditions && issue ? archive.issues.find(item=>item.id===issue) : undefined;
-  const edition = via==='shelf' && summary?.saved ? summary : undefined;
+  const edition = via==='study' || (via==='shelf' && summary?.saved) ? summary : undefined;
   const visitBody = issue && physicalEditions ? {question,issue} : {question};
   const returnTo = issue ? 'issue/'+encodeURIComponent(issue)+(via==='study'||via==='shelf'?'?from='+via:'') : /^(?:study|talk|roam)(?:$|[/?])/.test(from) ? from : 'roam';
   const returnLabel = issue ? '返回专题' : returnTo.startsWith('study') ? '返回书房' : returnTo.startsWith('talk') ? '返回对谈' : '返回漫游';

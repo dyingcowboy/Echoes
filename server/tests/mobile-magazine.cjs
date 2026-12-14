@@ -8,7 +8,8 @@ const bundle=fs.readFileSync(path.join(root,index.match(/src="(\/assets\/[^"]+\.
 const w=new JSDOM(index,{url:'https://echoes.test/#/roam',runScripts:'outside-only',pretendToBeVisual:true}).window;
 const d=w.document,find=sel=>d.querySelector(sel);
 const library={profile:{onboarding_complete:true,taste:'帕特森'},media:[],placements:[],notes:[],turns:[],
-  visits:[{id:'p1',revision:'essay',title:'读过的访谈',url:'https://example.org/essay',ordinal:0,questions:[]}],
+  visits:[{id:'p1',marked:true,original:'光从窗口照进来。',revision:'essay',title:'读过的访谈',url:'https://example.org/essay',ordinal:0,questions:[]},
+    {id:'test',revision:'demo',marked:true,title:'测试样文',url:'https://example.org/echoes/phase2'}],
   issues:[{id:'unread',title:'旧刊名',question:'旧问题',state:'ready'}]};
 let saved,exported,question;
 let dailyRequests=0;
@@ -33,7 +34,10 @@ w.fetch=async (route,options)=>{
   else if(route==='/api/media/resolve')data={...item,byline:'Archive',title:'Interview',playback:'',provenance:'来源字幕',
     cues:[{start:1075,end:3004,text:'One',translation:''},{start:3004,end:4500,text:'Two',translation:''}]};
   else if(route==='/api/media/translate')data={translations:['一','二']};
-  else if(route==='/api/media'&&options.method==='PUT'){saved=item;data={id:'clip'};library.media=[{...saved,id:'clip',count:2}];}
+  else if(route==='/api/media'&&options.method==='PUT'){saved=item;data={id:'clip'};library.media=[{...saved,id:'clip',count:2},
+    {id:'demo',url:'https://example.org/echoes/video',title:'测试收藏 aabbccdd',medium:'video'},
+    {id:'song',url:'https://music.163.com/song?id=1',title:'回响',medium:'audio'},
+    {id:'cast',url:'https://www.xiaoyuzhoufm.com/episode/1',title:'音乐播客',medium:'audio'}];}
   else if(route==='/api/media/clip')data=saved;
   else throw Error('unexpected request '+route);
   return {ok:true,json:async()=>data};
@@ -197,11 +201,20 @@ async function wait(test){
   button('存入书房').click();
   await wait(()=>saved&&find('.media-actions a'));
   find('.media-actions a').click();
-  await wait(()=>find('.study-collection'));
-  assert.match(find('.study-collection').textContent,/Archive/);
+  await wait(()=>find('.archive-rack'));
+  assert.match(find('.archive-rack').textContent,/Archive/);
+  find('button[aria-label="搜索收藏"]').click();
+  await wait(()=>find('.archive-media input'));
+  assert.equal(find('.archive-media input').placeholder,'搜索节目或来源');
+  assert.ok(find('.folio-current .film'));
+  assert.ok(find('.folio-volume .music'));
+  assert.ok(find('.folio-volume .podcast'));
+  assert.doesNotMatch(d.body.textContent,/测试收藏|收藏测试链接/);
+  typeText('.archive-media input','音乐播客');
+  await wait(()=>find('.folio-current .podcast'));
   find('a[href="#/study/issues"]').click();
   await wait(()=>find('a[href="#/issue/unread?from=study"]'));
-  assert.match(find('.study-collection').textContent,/旧刊名旧问题/);
+  assert.match(find('.archive-rack').textContent,/旧刊名.*旧问题/);
   w.location.hash='#/media/clip';
   await wait(()=>find('.cue p'));
   assert.equal(find('.cue p').textContent,'一');
@@ -214,14 +227,21 @@ async function wait(test){
   assert.ok(find('.room-panel input[name=room-light]'));
   find('.room-panel button[aria-label=关闭]').click();
   find('.target-shelf').click();
-  await wait(()=>find('.shelf-book'));
-  assert.match(find('.shelf-book').textContent,/读过的访谈/);
+  await wait(()=>find('.bookcase'));
+  assert.equal(find('.shelf-book,.shelf-filters,.empty-shelf a,.empty-shelf p,.bookcase>header a[href="#/study/issues"]'),null);
+  assert.doesNotMatch(d.body.textContent,/阅读足迹|测试样文|测试收藏/);
+  assert.equal(find('.shelf-quote strong').textContent,'读过的访谈');
+  assert.ok(find('.shelf-album .film') && find('.shelf-album .music') && find('.shelf-album .podcast'));
+  assert.ok(find('#row-issues .shelf-magazine .folio-print'));
   assert.deepEqual([...d.querySelectorAll('.shelf-row h2 a')].map(a=>a.hash),
-    ['#/study/thoughts','#/study/marks','#/study/media']);
+    ['#/study/thoughts','#/study/marks','#/study/media','#/study/issues']);
   find('.shelf-row a[href="#/study/media"]').click();
-  await wait(()=>find('.study-collection')?.textContent.includes('Archive'));
-  find('.room-menu a[href="#/study/issues"]').click();
-  await wait(()=>find('.study-collection')?.textContent.includes('旧刊名'));
+  await wait(()=>find('.archive-rack')?.textContent.includes('Archive'));
+  find('.reading-archive nav a[href="#/study/marks"]').click();
+  await wait(()=>find('.folio-current .memo'));
+  assert.match(find('.folio-current .memo').textContent,/读过的访谈.*光从窗口照进来/);
+  find('.reading-archive nav a[href="#/study/issues"]').click();
+  await wait(()=>find('.archive-rack')?.textContent.includes('旧刊名'));
   for(const route of ['#/study/map','#/study?q=访谈']){
     w.location.hash=route;
     await wait(()=>find('.room-stage'));
@@ -229,6 +249,7 @@ async function wait(test){
     find('a[aria-label=设置]').click();
     await wait(()=>find('.study-settings'));
     assert.ok(button('退出登录'));
+    assert.equal(find('.study-settings a[href="#/study/thoughts"]').textContent,'阅读档案');
     assert.equal(find('a[href="#/portrait"]'),null);
   }
   w.location.hash='#/study/wiki';

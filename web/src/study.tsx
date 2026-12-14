@@ -8,7 +8,7 @@ import { newThoughtId, talkTurnLink, ThoughtTrail, type ThoughtEditor } from './
 import './study.css';
 import {Spread, bindingStyle, notebook} from './folio';
 import {SavedIssues, Notebooks} from './issueShelf';
-import {StudyCollections} from './collections';
+import {ArchiveRack,archiveItems,shelfNotes,StudyCollections} from './collections';
 import {StudyScene} from './studyScene';
 import {Glyph} from './print';
 
@@ -79,9 +79,7 @@ function Settings({library,run}: Common) {
     <h2>书房</h2>
     <nav aria-label="书房收藏" className="room-menu">
       <a href="#/study/reunion">书架</a>
-      <a href="#/study/thoughts">我的手记</a>
-      <a href="#/study/marks">我的摘录</a>
-      <a href="#/study/media">影音收藏</a>
+      <a href="#/study/thoughts">阅读档案</a>
       <a href="#/study/room">布置与陈列</a>
     </nav>
     <h2>账号与退出</h2>
@@ -107,36 +105,54 @@ function ShelfRow({section,title,count,children}:{section:string;title:string;co
 }
 
 function Bookcase({library,refresh,params}:Pick<StudyProps,'library'|'refresh'|'params'>) {
-  const {notes,visits,media=[]}=library;
-  const marks=visits.filter(v=>v.marked);
+  const notes=shelfNotes(library.notes);
   const row=params.get('row');
   useEffect(()=>{
     if (!row) return;
-    const frame=requestAnimationFrame(()=>document.getElementById('row-'+row)?.scrollIntoView({block:'center'}));
+    const frame=requestAnimationFrame(()=>document.getElementById('row-'+row)?.scrollIntoView?.({block:'center'}));
     return ()=>cancelAnimationFrame(frame);
   },[row]);
   return <div className="bookcase">
-    <header><a href="#/study"><Glyph name="back"/>书房</a><h1>书架</h1><a href="#/study/issues">往期专题</a></header>
+    <header><a href="#/study"><Glyph name="back"/>书房</a><h1>书架</h1></header>
     <SavedIssues issues={library.issues} selected={params.get('issue')||''} refresh={refresh}/>
     <ShelfRow section="thoughts" title="我的手记" count={notes.length}>
-      {notes.slice(0,12).map((note,i)=>{
+      {notes.map((note,i)=>{
         const book=notebook(note,notes.length-i);
         return <a key={note.id} className="shelf-journal" href={noteUrl(note.id)+'?from=shelf'} style={bindingStyle(book)}>
           <small>№ {book.number}</small><strong>{book.title}</strong><span className="folio-print"/>
         </a>;
       })}
     </ShelfRow>
-    <ShelfRow section="marks" title="我的摘录" count={marks.length}>
-      {marks.slice(0,12).map(v=><a key={v.id} className="shelf-quote"
-        href={paragraphUrl(v.revision,v.id,v.questions[0],'study/reunion?row=marks')}>
-        <strong>{textOf(v)}</strong><small>{v.title}</small>
-      </a>)}
-    </ShelfRow>
-    <ShelfRow section="media" title="影音收藏" count={media.length}>
-      {media.slice(0,12).map(item=><a key={item.id} className="shelf-album" href={'#/media/'+item.id+'?via=shelf'}>
-        <Glyph name={item.medium==='audio'?'wave':'play'}/><strong>{item.title}</strong>
-      </a>)}
-    </ShelfRow>
+    {(['marks','media','issues'] as const).map(section=>{
+      const rows=archiveItems(library,section,true);
+      return <ShelfRow key={section} section={section} count={rows.length}
+        title={{marks:'我的摘录',media:'影音收藏',issues:'往期专题'}[section]}>
+        {rows.map(({book,face,href})=><a key={book.id} href={href} aria-label={book.title} style={bindingStyle(book)}
+          className={{marks:'shelf-quote',media:'shelf-album',issues:'shelf-magazine'}[section]}>{face}</a>)}
+      </ShelfRow>;
+    })}
+  </div>;
+}
+
+function ReadingArchive({section,library,params}:Pick<StudyProps,'section'|'library'|'params'>) {
+  const [searching,setSearching]=useState(false);
+  const notes=shelfNotes(library.notes);
+  const canSearch=section==='media'||section==='issues';
+  return <div className="bookcase reading-archive">
+    <header><a href={'#/study/reunion?row='+section}><Glyph name="back"/>书架</a><h1>阅读档案</h1>
+      {canSearch && <button type="button" aria-expanded={searching} aria-label={searching?'关闭搜索':'搜索收藏'} onClick={()=>setSearching(!searching)}>
+        <Glyph name={searching?'close':'search'}/>
+      </button>}
+    </header>
+    <nav aria-label="阅读档案分类">
+      {[['thoughts','思想'],['marks','摘录'],['media','影音'],['issues','专题']].map(([key,title])=>
+        <a key={key} aria-current={section===key?'page':undefined} href={'#/study/'+key}>{title}</a>)}
+    </nav>
+    {section==='marks'||section==='media'||section==='issues'?
+      <ArchiveRack section={section} library={library} params={params} searching={searching}/>:
+      notes.length?<Notebooks notes={notes} selected={params.get('note')||''}/>:
+        <section className="saved-issues"><div className="empty-shelf"><h2>思想手记　0</h2></div>
+          <div className="issue-tools"><a className="read-issue" href="#/study/note/new">写点什么</a></div></section>}
   </div>;
 }
 
@@ -158,7 +174,7 @@ function Shelf({ library, refresh, run, params }: Common & {params: URLSearchPar
   const visible = books.filter(b => (!theme || b.themes.includes(theme)) && (!kind || (b.kinds.length ? b.kinds : ['未标注']).includes(kind)));
   if (order === 'older') visible.reverse();
   const notes: Thought[] = library.notes;
-  return <>{physicalEditions && <Bookcase library={library} refresh={refresh} params={params}/>}
+  return <>
     <h2>阅读足迹</h2><p>展开一篇读过的文章，找回原段、摘录和想法。</p>
     {books.length > 0 && <div className="shelf-filters">
       <label>体裁<select value={kind} onChange={e=>change('kind',e.target.value)}><option value="">全部体裁</option>{[...new Set(books.flatMap(b=>b.kinds.length?b.kinds:['未标注']))].map(k=><option key={k}>{k}</option>)}</select></label>
@@ -241,7 +257,8 @@ function NoteDetail({ library, record, refresh, run, params }: StudyProps) {
   </>;
   const shelf=params.get('from')==='shelf';
   const back=shelf?'#/study/reunion?row=thoughts':'#/study/thoughts'+(isNew?'':'?note='+encodeURIComponent(record));
-  const journal=note && physicalEditions ? notebook(note,library.notes.length-library.notes.indexOf(note)) : null;
+  const notes=shelfNotes(library.notes);
+  const journal=note && physicalEditions ? notebook(note,notes.length-notes.indexOf(note)) : null;
   const head=<><p className="eyeline">{ticket?'尤里卡时刻':'读者手记'}{note?.saved_at?' · '+date(note.saved_at):''}</p>
     <h1>{isNew?'写点什么':note?.caption || (ticket?'记下的那一刻':journal?.title||'我的想法')}</h1></>;
   const entries=<>
@@ -298,8 +315,10 @@ export function Study(props:StudyProps) {
   if(section==='note') content=<NoteDetail key={record} {...props}/>;
   else if(section==='wiki') content=<Wiki key={record} {...props}/>;
   else if(section==='settings') content=<Settings {...props}/>;
+  else if(physicalEditions && section==='reunion') content=<Bookcase library={library} refresh={refresh} params={params}/>;
+  else if(physicalEditions && ['thoughts','issues','marks','media'].includes(section)) content=<ReadingArchive {...props}/>;
   else if(section==='issues'||section==='media') content=<><ReunionTabs section={section}/><StudyCollections library={library} section={section}/></>;
-  else if(['reunion','marks','thoughts'].includes(section)) content=<>{(section!=='reunion'||!physicalEditions) && <ReunionTabs section={section}/>}
+  else if(['reunion','marks','thoughts'].includes(section)) content=<><ReunionTabs section={section}/>
     {section==='reunion'?<Shelf library={library} run={run} refresh={refresh} params={params}/>:
      section==='marks'?<><p>点一条摘录，回到当时读到的那一段。</p>{!library.visits.some(v=>v.marked)&&<p>阅读时点「摘录」，就能把它留在这里。</p>}
        {library.visits.filter(v=>v.marked).map(v=><article className="archive-entry" key={v.id}>
@@ -310,8 +329,7 @@ export function Study(props:StudyProps) {
          <span>{v.title} · 回到原段 ↗</span>
          </a>
        </article>)}</>:
-     <>{notes.length && physicalEditions ? <Notebooks notes={notes} selected={params.get('note')||''}/> :
-       <><p>自己写下的文字，和想留住的尤里卡时刻。</p><a className="study-button" href="#/study/note/new">写点什么</a></>}
+     <><p>自己写下的文字，和想留住的尤里卡时刻。</p><a className="study-button" href="#/study/note/new">写点什么</a>
        {notes.map(n=><article className="archive-entry" key={n.id}><small>{n.turn_id?(n.latest_thought||n.personal?'我 · 尤里卡时刻':'尤利西斯 · 尤里卡时刻'):'我 · 读者手记'}{n.saved_at?' · '+date(n.saved_at):''}</small><p><ThoughtLink note={n}/></p></article>)}</>}
     </>;
   else return <div className={'study-pages ' + (section==='room' ? 'study-room' : 'study-home')}>
