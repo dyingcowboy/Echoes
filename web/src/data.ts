@@ -7,6 +7,7 @@ export type Visit = Credit & Paragraph & {revision:string; article_id:string; ti
 export type Note = {id:string; body:string; paragraph_id:string|null; revision:string|null; title:string|null; turn_id:string|null;
   caption?:string|null; personal?:string|null; latest_thought?:string|null};
 export type Link = {url:string; title:string; excerpt:string; reason:string; quote:string; revision:string|null;
+  coverage?:string|null; first_paragraph?:string|null;
   paragraph_id:string|null; publisher:string; source_date:string; byline:string; kind:string; visited:boolean; image_url:string; image_caption:string};
 export type IssueSummary = {id:string;question:string;title?:string;state:string;number?:number;
   lead_title?:string|null;saved?:boolean;saved_at?:string|null;resume_revision?:string|null;resume_paragraph?:string|null};

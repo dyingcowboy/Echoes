@@ -273,7 +273,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
     {question && <p className="reader-origin">从「{question}」读到这里</p>}
     {sourceLink}
     <PressArt url={article.url} imageUrl={article.image_url} caption={article.image_caption}/>
-    {edition && <span className="folio-print" style={bindingStyle(periodical(edition))} role="img" aria-label="本期版画 · AI 生成"/>}
+    {edition && <span className="folio-print" style={bindingStyle(periodical(edition))} role="img" aria-label="本期主题版画"/>}
   </div>;
   if (!paragraph) return <article className="reader-page">{back}{lead}<div className="reader-empty"><h2>暂未取得原文</h2>
     {article.synopsis && <><small>来源预览</small><p>{article.synopsis}</p></>}
@@ -389,7 +389,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
     </div>
     {edition ? <Spread id={edition.id} back={via==='shelf'?shelfUrl(edition.id):'#/'+returnTo} style={bindingStyle(periodical(edition))}>
       {lead}<div className="folio-page">{stream}{notice && <p className="reader-muted">{notice}</p>}</div>
-    </Spread> : <>{lead}{summary && <SaveIssue issue={summary} refresh={refresh}/>}{stream}</>}
+    </Spread> : <>{lead}{stream}{summary && <SaveIssue key={summary.id} issue={summary} refresh={refresh}/>}</>}
     {!isPreview && !writing && !asking && <div className="reader-actions" role="group" aria-label={'第 '+(paragraph.ordinal+1)+' 段操作'}>
       <button disabled={marking} aria-pressed={paragraph.marked} aria-label={paragraph.marked?'取消摘录':'摘录这段'} onClick={()=>mark(paragraph)}>
         <Glyph name="mark"/>{paragraph.marked?'已摘录':'摘录'}</button>

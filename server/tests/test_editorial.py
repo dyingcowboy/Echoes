@@ -1,12 +1,107 @@
 import json
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from contextlib import nullcontext
 from uuid import uuid4
 
 from echoes import db, editorial
 from echoes.provider import SourceUnavailable
+
+
+class MagazineGuide(unittest.TestCase):
+    question = "摄影机转过去时，错过了什么？"
+    first = {"title":"转身", "quote":"By the time we turned the camera, the listener had already smiled.",
+             "reason":"这条按语不能成为下一次写作的依据。"}
+    second = {"title":"房间", "quote":"The wide shot kept everyone in the room in the same frame."}
+    opening = "镜头刚转过去，听的人已经笑过了。"
+    bridge = {"left":"already smiled", "right":"wide shot", "text":"换成能收下整间屋子的广角，还会错过那个笑容吗？"}
+
+    def test_only_the_question_and_originals_in_reading_order_reach_the_editor(self):
+        editor = Mock()
+        editor.generate.return_value = json.dumps({"opening":self.opening, "bridges":[self.bridge]})
+        program = {"kind":"音频", "title":"幕后谈", "quote":"", "excerpt":"未听过的节目"}
+        preview = {"title":"预览", "quote":"", "excerpt":"未查证的描述"}
+        intro = editorial.issue_introduction([self.first, self.second, program, preview], ["剪辑手记"],
+                                              editor, question=self.question)
+        editor.generate.assert_called_once()
+        call = editor.generate.call_args
+        self.assertTrue(call.kwargs["json_output"])
+        self.assertEqual(json.loads(call.args[1]), {"question":self.question, "passages":[
+            {"title":"转身","quote":self.first["quote"]}, self.second]})
+        self.assertIn(self.opening + self.bridge["text"], intro)
+        self.assertIn("幕后谈", intro)
+        self.assertIn("预览", intro)
+        self.assertIn("剪辑手记", intro)
+        self.assertNotIn("未听过", intro)
+
+    def test_swapping_the_second_source_or_inventing_details_drops_only_the_bridge(self):
+        other = {"title":"收声", "quote":"The microphone picked up the rustle of paper by the window."}
+        for second, bridge in [(other, self.bridge), (self.second, dict(self.bridge, left="camera rolled")),
+                               (self.second, dict(self.bridge, right="already smiled")),
+                               (self.second, dict(self.bridge, right=" ")),
+                               (self.second, dict(self.bridge, text="为什么还要再拍 12 天？")),
+                               (self.second, dict(self.bridge, text="他为什么说「再来一次」？")),
+                               (self.second, dict(self.bridge, text="导演说‘再来一次’。")),
+                               (self.second, dict(self.bridge, text="导演说：“再来一次")),
+                               (dict(self.second, quote="Already smiled. "+self.second["quote"]), self.bridge),
+                               (self.second, None)]:
+            with self.subTest(second=second, bridge=bridge):
+                editor = Mock()
+                editor.generate.return_value = json.dumps({"opening":self.opening, "bridges":[bridge]})
+                self.assertEqual(editorial.issue_introduction([self.first, second], [], editor), self.opening)
+
+    def test_each_transition_depends_on_the_immediately_preceding_piece(self):
+        third = {"title":"声音", "quote":"We heard laughter from the hallway outside the frame."}
+        next_bridge = {"left":"wide shot", "right":"the hallway", "text":"画面之外，走廊里的笑声也传了进来。"}
+        editor = Mock()
+        for left, suffix in [("wide shot", next_bridge["text"]), ("already smiled", "")]:
+            with self.subTest(left=left):
+                editor.generate.return_value = json.dumps({"opening":self.opening,
+                    "bridges":[self.bridge, dict(next_bridge, left=left)]})
+                intro = editorial.issue_introduction([self.first, self.second, third], [], editor)
+                self.assertEqual(intro, self.opening + self.bridge["text"] + suffix)
+
+    def test_short_verse_and_previews_keep_their_place_and_break_the_sequence(self):
+        verse = {"title":"短诗", "quote":"风从远处来。"}
+        for middle, marker in [(verse, verse["quote"]), ({"kind":"视频","title":"现场","quote":""}, "现场"),
+                               ({"quote":""}, "预览")]:
+            with self.subTest(marker=marker):
+                editor = Mock()
+                editor.generate.return_value = self.opening
+                intro = editorial.issue_introduction([self.first, middle, self.second], [], editor)
+                editor.generate.assert_called_once()
+                self.assertNotIn(self.second["quote"], editor.generate.call_args.args[1])
+                self.assertLess(intro.index(self.opening), intro.index(marker))
+                self.assertLess(intro.index(marker), intro.index("《房间》"))
+        intro = editorial.issue_introduction([verse, self.first], [], editor)
+        self.assertLess(intro.index(verse["quote"]), intro.index(self.opening))
+
+    def test_unusable_copy_never_buries_the_original_or_hides_a_budget_error(self):
+        editor = Mock()
+        for raw in [" ", "{", "[]", '{"opening":"虚构了 700 小时。"}']:
+            editor.generate.return_value = raw
+            intro = editorial.issue_introduction([self.first, self.second], [], editor)
+            self.assertIn("《转身》", intro)
+            self.assertNotIn("700", intro)
+        editor.generate.side_effect = db.Problem("模型没有返回可读内容", 502)
+        self.assertIn("《转身》", editorial.issue_introduction([self.first], [], editor))
+        self.assertIn("《转身》", editorial.grounded_reason(dict(self.first, publisher="原刊"), editor))
+        editor.generate.side_effect = db.Problem("剩余额度不足，本次请求未发出。", 409)
+        with self.assertRaises(db.Problem) as denied:
+            editorial.issue_introduction([self.first], [], editor)
+        self.assertEqual(denied.exception.status, 409)
+
+    def test_the_question_is_not_a_source_for_figures_or_quotes(self):
+        editor = Mock()
+        editor.generate.return_value = "他们花了 700 小时。"
+        intro = editorial.issue_introduction([self.first], [], editor, question="拍了 700 小时吗？")
+        self.assertNotIn("700", intro)
+        self.assertIn("《转身》", intro)
+        editor.generate.reset_mock()
+        summary = editorial.issue_introduction([{"kind":"视频", "title":"拍摄现场", "quote":""}], [], editor)
+        editor.generate.assert_not_called()
+        self.assertIn("预览", summary)
 
 
 class EditorialRecovery(unittest.TestCase):
@@ -33,6 +128,7 @@ class EditorialRecovery(unittest.TestCase):
         original = "The silence of the city had a sound that changed with every passing train."
         calls = []
         first_id = []
+        guides = []
 
         class Provider:
             def generate(_, instruction, payload, **kwargs):
@@ -43,8 +139,11 @@ class EditorialRecovery(unittest.TestCase):
                         {"goal": "other", "query": "archive", "sites":["example.org"],"primary":False}]})
                 if kwargs.get("json_output"):
                     calls.append("select")
-                    return json.dumps({"ref":1,"reason":"Opening the city interview.",
+                    return json.dumps({"ref":1,"answers_question":True,"reason":"Opening the city interview.",
                                        "kind":"访谈","primary":True})
+                if "passages" in json.loads(payload):
+                    guides.append(json.loads(payload))
+                    raise db.Problem("导语暂不可用", 502)
                 return "A walk through the sources."
 
             def search(_, query):
@@ -59,7 +158,8 @@ class EditorialRecovery(unittest.TestCase):
             def publication(_, url, **kwargs):
                 calls.append(url)
                 if url.endswith("/first"):
-                    return "The interview",[original],[]
+                    kwargs["metadata"]["license"]="https://creativecommons.org/licenses/by/4.0/"
+                    return "The interview",["At the station",original,"The last train has gone."],[]
                 row = db.one(conn, "SELECT paragraph_id,quote FROM edition_sources WHERE checked")
                 self.assertEqual(row["quote"], original)
                 first_id.append(row["paragraph_id"])
@@ -79,21 +179,26 @@ class EditorialRecovery(unittest.TestCase):
             return db.one(conn, "SELECT state FROM jobs WHERE id=%s", (issue,))["state"]
 
         self.assertEqual(process(run), "paused")
-        for expected in ("failed", "ready"):
+        for expected in ("failed", "partial"):
             run = uuid4().hex
             conn.execute("UPDATE jobs SET state='running',run=%s WHERE id=%s", (run, issue))
             self.assertEqual(process(run), expected)
         self.assertEqual(len(set(first_id)), 1)
         self.assertEqual(calls.count("search"), 2)
-        self.assertEqual(calls.count("select"), 2)
+        self.assertEqual(calls.count("select"), 1)
         self.assertEqual(calls.count("plan"), 1)
         self.assertEqual(calls.count("https://example.org/first"), 1)
-        self.assertEqual(db.one(conn, "SELECT count(*) AS ct FROM paragraphs")["ct"], 1)
+        article=db.read_article(conn,db.one(conn,"SELECT revision_id FROM paragraphs WHERE id=%s",(first_id[0],))["revision_id"])
+        self.assertEqual(article["coverage"],"full")
+        self.assertEqual([p["original"] for p in article["paragraphs"]],["At the station",original,"The last train has gone."])
+        self.assertEqual(article["paragraphs"][1]["id"],first_id[0])
+        self.assertIn("creativecommons.org",article["notice"])
         self.assertEqual(db.one(conn, "SELECT count(*) AS ct FROM visits")["ct"], 0)
-        restricted = db.one(conn, "SELECT * FROM edition_sources WHERE ordinal=1")
-        self.assertIsNone(restricted["paragraph_id"])
-        self.assertEqual(restricted["excerpt"], "Search engine description.")
-        self.assertTrue(restricted["checked"])
+        self.assertEqual(db.one(conn,"SELECT COUNT(*) AS ct FROM edition_sources")["ct"],1)
+        self.assertEqual(db.one(conn,"SELECT gaps FROM jobs WHERE id=%s",(issue,))["gaps"],["other"])
+        self.assertEqual(guides, [{"question":"Where does the sound of a silent city come from?",
+                                  "passages":[{"title":"The interview","quote":original}]}])
+        self.assertIn("《The interview》",db.one(conn,"SELECT introduction FROM editions WHERE id=%s",(issue,))["introduction"])
 
     @unittest.skipUnless(os.getenv("DATABASE_URL"), "requires PostgreSQL DATABASE_URL")
     def test_fresh_search_recovers_only_verified_publications_and_reselects_the_quote(self):
@@ -132,11 +237,13 @@ class EditorialRecovery(unittest.TestCase):
                     def generate(_,instruction,payload,**kwargs):
                         self.assertNotIn("PRIVATE-CONTENT",payload)
                         if kwargs.get("json_output"):
-                            return '{"ref":1,"kind":"Essay","primary":true}'
+                            return '{"ref":1,"kind":"Essay","primary":true,"answers_question":true}'
                         return "这句话写下了清晨渡船的细节。"
                 def live_page(url,**kwargs):
                     calls.append(url)
-                    return dict((url,title) for title,url in editions)[url],["The ferry carried four passengers across the silent bay before dawn."],[]
+                    title=dict((url,title) for title,url in editions)[url]
+                    kwargs["metadata"]["license"]="https://creativecommons.org/licenses/by/4.0/"
+                    return title,[title,"The ferry carried four passengers across the silent bay before dawn."],[]
                 with patch.object(editorial,"public_page",side_effect=live_page):
                     editorial.run_issue(issue,run,Feed(),transaction=lambda:nullcontext(conn))
                 cards=db.rows(conn,"SELECT title,url,quote,reason FROM edition_sources WHERE edition_id=%s ORDER BY ordinal",(issue,))

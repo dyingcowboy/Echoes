@@ -54,7 +54,7 @@ function Recommendation({issues,open,busy}:{issues:IssueSummary[];open:(id?:stri
         <span>{archive?'首篇 · '+archive.lead_title:<>李白、张继、王安石<br/>三条船上的月亮。</>}</span>
         <b>{busy?'正在翻开…':'翻开本期'} <Glyph name="arrow"/></b>
       </span>
-      <span className="folio-print" role="img" aria-label="AI 版画"/>
+      <span className="folio-print" role="img" aria-label="本期主题版画"/>
     </button>
   </article>;
 }

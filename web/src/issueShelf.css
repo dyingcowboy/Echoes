@@ -149,7 +149,8 @@ main.page:has(.saved-issues) {margin-top:0}
 .issue-tools a,.shelf-control button,.shelf-control>a {display:inline-flex;min-height:46px;border:1px solid var(--line);align-items:center;text-decoration:none;border-radius:2px;padding:0 clamp(12px,1.6vw,26px)}
 .shelf-control [role=status] {color:var(--soft);font:15px/1.5 var(--serif)}
 .issue-progress .shelf-control button,.reader-page>.shelf-control button {background:var(--ink);color:var(--paper)}
-.reader-page>.shelf-control {margin-block:12px}
+.reader-page>.shelf-control {margin:16px 0 32px;min-height:46px;font:16px/1.45 var(--serif)}
+.reader-page>.shelf-control button {letter-spacing:.1em}
 .issue-tools .read-issue {background:var(--ink);color:var(--paper);border-color:transparent}
 .issue-tools .read-issue:hover {background:var(--rust)}
 .shelf-control {flex-wrap:wrap;gap:4px}
@@ -159,7 +160,6 @@ main.page:has(.saved-issues) {margin-top:0}
 .magazine:has(.issue-opening)>:not(.issue-opening) {max-width:780px;margin-inline:auto}
 .magazine:has(.issue-opening)>.eyeline {display:inline;margin-left:2em;font-size:14px}
 .issue-opening {display:grid;grid-template-columns:1fr 1fr;gap:clamp(30px,5vw,84px);align-items:center;padding:6svh 0 9svh;font-family:var(--serif)}
-.issue-binding>small {position:absolute;top:106%;width:100%;text-align:center;font:11px/1.5 system-ui,sans-serif}
 .issue-blurb {max-width:500px;min-width:0}
 .magazine .issue-blurb h1 {margin:14px 0;font:600 clamp(26px,2.7vw,40px)/1.4 var(--serif);letter-spacing:.025em;text-wrap:balance}
 .issue-question {margin:12px 0;color:var(--soft);font-size:17px}

@@ -27,7 +27,7 @@ export function PressArt({url, imageUrl, caption, readHref, open, thumbnail}: {
     return art;
   }
   if (!src || failed === src) return <figure className="press-art press-vignette">
-    {readingLink(<span aria-hidden="true"/>)}<figcaption>AI 插画 · 回响</figcaption>
+    {readingLink(<span aria-hidden="true"/>)}
   </figure>;
   const label = photo ? [photo.kind, photo.publisher, photo.credit].filter(Boolean).join(' · ') : caption;
   return <figure className="press-art">
