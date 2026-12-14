@@ -139,7 +139,7 @@ class ArchiveTests(TestCase):
                 if "steps" in instruction:
                     return json.dumps({"title":"The city","steps":steps})
                 if kwargs.get("json_output"):
-                    return json.dumps({"ref":1,"reason":"An interview.","kind":"访谈","primary":True})
+                    return json.dumps({"ref":1,"reason":"An interview.","kind":"访谈","primary":True,"answers_question":True})
                 return "A walk through the city."
 
             def search(self,query):
@@ -149,12 +149,15 @@ class ArchiveTests(TestCase):
                 return [{"url":urls[key],"title":key,"snippet":"interview","author":"Public channel"}]
 
         def page(url,**kwargs):
-            kwargs["metadata"].update(byline="Ada",publisher="Daily")
-            return "The city",["The sound of the trains follows the river all the way to the old town."],[]
+            kwargs["metadata"].update(byline="Ada",publisher="Daily",license="https://creativecommons.org/licenses/by/4.0/")
+            return "The city",["At dusk","The sound of the trains follows the river all the way to the old town."],[]
         with patch.object(editorial,"public_page",side_effect=page),patch.object(media,"lookup_credits",return_value={}):
             editorial.run_issue(issue,run,Provider(),transaction=lambda:nullcontext(self.c))
         result=api.get_issue(issue)
         self.assertEqual(result["state"],"ready")
+        essay=result["sources"][0]
+        self.assertEqual(essay["coverage"],"full")
+        self.assertNotEqual(essay["first_paragraph"],essay["paragraph_id"])
         self.assertEqual([(s["kind"],s["byline"],bool(s["paragraph_id"])) for s in result["sources"]],
             [("访谈","Ada",True),("视频","Public channel",False),("音频","Public channel",False)])
 

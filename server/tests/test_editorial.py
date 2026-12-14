@@ -139,7 +139,7 @@ class EditorialRecovery(unittest.TestCase):
                         {"goal": "other", "query": "archive", "sites":["example.org"],"primary":False}]})
                 if kwargs.get("json_output"):
                     calls.append("select")
-                    return json.dumps({"ref":1,"reason":"Opening the city interview.",
+                    return json.dumps({"ref":1,"answers_question":True,"reason":"Opening the city interview.",
                                        "kind":"访谈","primary":True})
                 if "passages" in json.loads(payload):
                     guides.append(json.loads(payload))
@@ -158,7 +158,8 @@ class EditorialRecovery(unittest.TestCase):
             def publication(_, url, **kwargs):
                 calls.append(url)
                 if url.endswith("/first"):
-                    return "The interview",[original],[]
+                    kwargs["metadata"]["license"]="https://creativecommons.org/licenses/by/4.0/"
+                    return "The interview",["At the station",original,"The last train has gone."],[]
                 row = db.one(conn, "SELECT paragraph_id,quote FROM edition_sources WHERE checked")
                 self.assertEqual(row["quote"], original)
                 first_id.append(row["paragraph_id"])
@@ -178,21 +179,23 @@ class EditorialRecovery(unittest.TestCase):
             return db.one(conn, "SELECT state FROM jobs WHERE id=%s", (issue,))["state"]
 
         self.assertEqual(process(run), "paused")
-        for expected in ("failed", "ready"):
+        for expected in ("failed", "partial"):
             run = uuid4().hex
             conn.execute("UPDATE jobs SET state='running',run=%s WHERE id=%s", (run, issue))
             self.assertEqual(process(run), expected)
         self.assertEqual(len(set(first_id)), 1)
         self.assertEqual(calls.count("search"), 2)
-        self.assertEqual(calls.count("select"), 2)
+        self.assertEqual(calls.count("select"), 1)
         self.assertEqual(calls.count("plan"), 1)
         self.assertEqual(calls.count("https://example.org/first"), 1)
-        self.assertEqual(db.one(conn, "SELECT count(*) AS ct FROM paragraphs")["ct"], 1)
+        article=db.read_article(conn,db.one(conn,"SELECT revision_id FROM paragraphs WHERE id=%s",(first_id[0],))["revision_id"])
+        self.assertEqual(article["coverage"],"full")
+        self.assertEqual([p["original"] for p in article["paragraphs"]],["At the station",original,"The last train has gone."])
+        self.assertEqual(article["paragraphs"][1]["id"],first_id[0])
+        self.assertIn("creativecommons.org",article["notice"])
         self.assertEqual(db.one(conn, "SELECT count(*) AS ct FROM visits")["ct"], 0)
-        restricted = db.one(conn, "SELECT * FROM edition_sources WHERE ordinal=1")
-        self.assertIsNone(restricted["paragraph_id"])
-        self.assertEqual(restricted["excerpt"], "Search engine description.")
-        self.assertTrue(restricted["checked"])
+        self.assertEqual(db.one(conn,"SELECT COUNT(*) AS ct FROM edition_sources")["ct"],1)
+        self.assertEqual(db.one(conn,"SELECT gaps FROM jobs WHERE id=%s",(issue,))["gaps"],["other"])
         self.assertEqual(guides, [{"question":"Where does the sound of a silent city come from?",
                                   "passages":[{"title":"The interview","quote":original}]}])
         self.assertIn("《The interview》",db.one(conn,"SELECT introduction FROM editions WHERE id=%s",(issue,))["introduction"])
@@ -234,11 +237,13 @@ class EditorialRecovery(unittest.TestCase):
                     def generate(_,instruction,payload,**kwargs):
                         self.assertNotIn("PRIVATE-CONTENT",payload)
                         if kwargs.get("json_output"):
-                            return '{"ref":1,"kind":"Essay","primary":true}'
+                            return '{"ref":1,"kind":"Essay","primary":true,"answers_question":true}'
                         return "这句话写下了清晨渡船的细节。"
                 def live_page(url,**kwargs):
                     calls.append(url)
-                    return dict((url,title) for title,url in editions)[url],["The ferry carried four passengers across the silent bay before dawn."],[]
+                    title=dict((url,title) for title,url in editions)[url]
+                    kwargs["metadata"]["license"]="https://creativecommons.org/licenses/by/4.0/"
+                    return title,[title,"The ferry carried four passengers across the silent bay before dawn."],[]
                 with patch.object(editorial,"public_page",side_effect=live_page):
                     editorial.run_issue(issue,run,Feed(),transaction=lambda:nullcontext(conn))
                 cards=db.rows(conn,"SELECT title,url,quote,reason FROM edition_sources WHERE edition_id=%s ORDER BY ordinal",(issue,))

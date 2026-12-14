@@ -218,6 +218,12 @@
 
 **哪些可拿来试**　[乔木剪藏](https://github.com/joeseesun/qiaomu-clipper)标注 MIT，和 [Defuddle Skill](https://github.com/joeseesun/defuddle-skill) 都使用 [Defuddle](https://github.com/kepano/defuddle) 提取网页。可拿同一篇授权访谈与回响对读，逐项看署名、问答、图注和分行是否保留。[乔木 AI RSS](https://github.com/joeseesun/qiaomu-ai-rss/blob/main/LICENSE) 和 [乔木阅读](https://reader.qiaomu.ai/)标注 GPL v3，[声渡](https://subcast.qiaomu.ai/)与 [Sip 客户端](https://github.com/joeseesun/sip)标注 AGPL v3。本轮只参考交互，未引入代码。
 
+### 同一个问题能否读到两位作者各自的回答
+
+以「作家最初的创作冲动从哪里来？」试编。[Jeremy Robinson 访谈](https://en.wikinews.org/wiki/Wikinews_interviews_novelist_Jeremy_Robinson)和 [James Bruno 访谈](https://en.wikinews.org/wiki/Wikinews_interviews_novelist_James_Bruno)各有五组问答。网页把问题放在 `p`，回答放在 `dd`。旧解析漏了回答，反而收进了分享与纠错提示。参考 [Defuddle Skill 的正文与元数据分离方式](https://github.com/joeseesun/defuddle-skill/blob/main/skills/defuddle/SKILL.md)，沿用回响的解析器，保留段序及原刊署名。两篇各自的存档声明均为 CC BY 2.5，优先于站点通用标记。
+
+2026-12-14 以两份原刊 HTML 副本在隔离数据库试编。阅读全文分别得到 15、17 段，包含文首日期。按关键词挑原句时，两篇最先命中的都是采访者的提问。将紧接着的回答作为候选，保留问句作上下文，定位分别落到第 9、11 段。编刊没有产生阅读记录。[回归样例](../server/tests/test_magazine_fulltext.py)覆盖问答、重复内容、缺少全文及同题补查。试编使用固定检索结果和选稿判断，未验证真实模型的选稿质量。运行环境的域名解析未通过抓取器的公网地址检查，未放宽该检查。
+
 ### 编排与出版工具
 
 建议先让同一期在手机上读得下去，再考虑导出。像 [Knowledge Site Creator](https://github.com/joeseesun/qiaomu-knowledge-site-creator) 这样从主题自动创作整站文案的工具可参考目录组织，回响的选文仍以核过的材料为准。[Mondo](https://github.com/joeseesun/qiaomu-mondo-poster-design) 可借鉴从题材挑选封面意象的做法，沿用回响的版画风格。配图展示遵循[产品原则](../PRODUCT_CONTEXT.md)。

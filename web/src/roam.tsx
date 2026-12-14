@@ -132,15 +132,16 @@ function SourceCard({source: s, issue, run, from}: {source: Link; issue: Issue; 
     </article>;
   }
   const href = sourceUrl(issue,s,from);
+  const full = s.coverage==='full';
   return <article className="source-card">
     <small>{s.kind!=='检索节选' && (s.kind||'文章')+'　／　'}<Byline item={s}/>{s.source_date&&"　·　"+s.source_date}</small>
     <h2>{href?<a href={href}>{s.title}</a>:s.title}</h2><PressArt url={s.url} imageUrl={s.image_url} caption={s.image_caption} readHref={href}/>
-    {href ? <a className="source-quote" href={href}>{s.kind!=='检索节选' && <small>原刊短摘 · 打开原段 ↗</small>}<blockquote>{s.quote || s.excerpt}</blockquote></a> :
+    {href ? <a className="source-quote" href={sourceUrl(issue,s,from,'quote')}>{s.kind!=='检索节选' && <small>{full?'定位原段':'原刊短摘 · 打开原段'} ↗</small>}<blockquote>{s.quote || s.excerpt}</blockquote></a> :
       <div className="source-preview"><small>{s.excerpt ? '搜索预览 · 原刊正文暂不可得' : '仅原刊链接'}</small>{s.excerpt && <p>{s.excerpt}</p>}</div>}
     {s.reason && <p className="editor-note"><b>入选理由</b>　{s.reason}</p>}
-    <div className="source-actions">{href && <a href={href}>打开选读 →</a>}
+    <div className="source-actions">{href && <a href={href}>{full?'读全文':'打开选读'} →</a>}
       <a href={s.url} rel="noreferrer" target="_blank">原刊 ↗</a>
-      {!cloudTest && <button className="quiet" onClick={() => setImporting(!importing)} aria-expanded={importing}>导入原刊</button>}</div>
+      {!cloudTest && !full && <button className="quiet" onClick={() => setImporting(!importing)} aria-expanded={importing}>导入原刊</button>}</div>
     {importing && <ImportForm url={s.url} issue={issue.id} question={issue.question} run={run}/>}
   </article>;
 }

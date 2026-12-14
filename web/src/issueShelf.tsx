@@ -16,9 +16,10 @@ function readUrl(issue: IssueSummary, revision: string, paragraph: string, from:
   return '#/read/' + revision + '/' + paragraph + '?' + params;
 }
 
-export function sourceUrl(issue: Issue, source: Link, from: string) {
+export function sourceUrl(issue: Issue, source: Link, from: string, start:'opening'|'quote'='opening') {
   if (source.revision && source.paragraph_id)
-    return readUrl(issue,source.revision,source.paragraph_id,from);
+    return readUrl(issue,source.revision,start==='opening' && source.coverage==='full'
+      ? source.first_paragraph || source.paragraph_id : source.paragraph_id,from);
   if (source.kind === '视频' || source.kind === '音频') {
     const link=mediaLink(source.url, source.kind==='视频'?'video':'audio', source.title, issue.id, source.publisher, source.byline);
     return from ? link+'&via='+encodeURIComponent(from) : link;

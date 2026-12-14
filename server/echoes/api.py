@@ -161,9 +161,13 @@ def get_issue(issue:str):
     _require_editions()
     with db.transaction() as c:
         data=db.one(c,f"SELECT * FROM ({_ISSUES}) i WHERE id=%s",(issue,))
-        data["sources"]=db.rows(c,"""SELECT s.*,p.revision_id AS revision, v.paragraph_id IS NOT NULL AS visited
+        data["sources"]=db.rows(c,"""SELECT s.*,p.revision_id AS revision,r.coverage,first.id AS first_paragraph,
+          EXISTS(SELECT 1 FROM visits v JOIN paragraphs seen ON seen.id=v.paragraph_id
+                 WHERE seen.revision_id=p.revision_id) AS visited
           FROM edition_sources s LEFT JOIN paragraphs p ON p.id=s.paragraph_id
-          LEFT JOIN visits v ON v.paragraph_id=p.id WHERE edition_id=%s AND checked ORDER BY s.ordinal""",(issue,))
+          LEFT JOIN revisions r ON r.id=p.revision_id
+          LEFT JOIN paragraphs first ON first.revision_id=r.id AND first.ordinal=0
+          WHERE edition_id=%s AND checked ORDER BY s.ordinal""",(issue,))
         data["total_sources"]=db.one(c,"SELECT COUNT(*) AS total FROM edition_sources WHERE edition_id=%s",(issue,))["total"]
         if db.invited():
             return data  # The shared Preview meter is not an individual reader’s ledger.

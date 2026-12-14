@@ -11,7 +11,7 @@ const issue={id:'film',number:4,title:'城堡里的魔术',question:'为什么�
 const other={...issue,id:'reading',title:'另一册',number:8,saved:true,saved_at:'2026-12-10'};
 const library={profile:{onboarding_complete:true},issues:[other,issue],visits:[],turns:[],notes:[],placements:[]};
 const paragraphs=['first','end'].map((id,ordinal)=>({id,ordinal,original:'段落 '+id,translation:'译文',marked:false}));
-const source={paragraph_id:'first',revision:'essay',url,title:'访谈',kind:'文章',quote:'段落 first'};
+const source={paragraph_id:'end',first_paragraph:'first',coverage:'full',revision:'essay',url,title:'访谈',kind:'文章',quote:'段落 end'};
 const reply=(data,ok=true)=>({ok,json:async()=>structuredClone(data)});
 const writes=[],unexpected=[];
 async function fetch(route,{method,body}={}) {
@@ -60,6 +60,10 @@ async function until(test) {
   assert.match(find('.intro small').textContent,/AI 编选/);
   assert.ok(find('.intro').textContent.endsWith(issue.introduction));
   assert.equal(find('.source-quote blockquote').textContent,source.quote);
+  assert.match(find('.source-quote').hash,/read\/essay\/end\?/);
+  assert.match(find('.source-actions a').textContent,/读全文/);
+  assert.equal(find('.source-actions a').hash,find('.source-card h2 a').hash);
+  assert.equal(find('.source-actions button'),null);
   const printStyle=find('.issue-front').style;
   assert.equal(find('.issue-front figcaption'),null);
   assert.equal(find('.issue-front [role="img"]').getAttribute('aria-label'),'本期主题版画');
