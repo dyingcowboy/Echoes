@@ -57,6 +57,28 @@ class FullTextSelection(unittest.TestCase):
         self.assertEqual(candidate["excerpt"],"")
         provider.fetch.assert_not_called()
 
+    def test_discussion_only_locates_a_publication_and_cannot_become_its_text(self):
+        root="https://en.wikinews.org/wiki/"
+        article=root+"Novelist_interview"
+        talk=root+"Talk:Novelist_interview"
+        step=dict(goal="writing",query="novelist",primary=True,sites=[],full_text=True)
+        provider=Mock()
+        provider.search.return_value=[{"url":talk,"title":"Editorial correspondence"},
+                                      {"url":talk.replace(":Novelist","%3ANovelist")},{"url":article},
+                                      {"url":root+"User:Editor"}]
+        candidates=editorial.search_candidates(step,provider,set())
+        self.assertEqual([s["url"] for s in candidates],[article])
+        with patch.object(editorial,"publication",side_effect=source.RestrictedSource("closed")) as fetch:
+            editorial.hydrate(candidates[0],step,provider)
+            fetch.assert_called_once_with(article)
+        self.assertNotIn("blocks",candidates[0])
+        page=("Talk:Novelist interview",["Interview","Writing fiction began early in my life."],[],
+              {"resolved_url":talk,"license":"https://creativecommons.org/licenses/by/4.0/"})
+        with patch.object(editorial,"publication",return_value=page):
+            editorial.hydrate(candidates[0],step,provider)
+        self.assertNotIn("blocks",candidates[0])
+        provider.fetch.assert_not_called()
+
     def test_incomplete_html_and_stale_checkpoints_never_supply_evidence(self):
         url="https://press.example.org/story"
         step={"goal":"The beginning","query":"first novel","full_text":True}

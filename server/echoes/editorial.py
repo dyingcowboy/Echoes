@@ -7,7 +7,7 @@ import re
 from time import monotonic
 import unicodedata
 from uuid import uuid4
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
 
 from . import db
 from .media import clean_link, medium_of, enrich_choice
@@ -128,11 +128,30 @@ def plan_research(info, provider):
     return {"title": clipped(plan.get("title"),160) or info["question"], "steps":steps[:3]}
 
 
+def publication_url(url):
+    # Wikinews talk pages can contain the complete interview in a mail thread.
+    # Use the corresponding article as a lead, never the discussion as evidence.
+    parts=urlsplit(url)
+    if not (parts.hostname or "").endswith(".wikinews.org"):
+        return url
+    if parts.path.startswith("/wiki/"):
+        title=unquote(parts.path[6:])
+    elif parts.path=="/w/index.php":
+        title=parse_qs(parts.query).get("title",[""])[0]
+    else:
+        return ""
+    title=re.sub(r"^(?:Talk|Comments):","",title,flags=re.I).replace(" ","_")
+    if not title or re.match(r"^(?:Talk|Comments|User|User_talk|File|Category|Template|Special|Wikinews|Wikinews_talk|Help|Portal):",title,re.I):
+        return ""
+    return parts._replace(path="/wiki/"+quote(title,safe="/:()'!,-"),query="",fragment="").geturl()
+
+
 def search_candidates(step, provider, prior_urls):
     sites = step["sites"]
     query = step["query"]
     domain = " OR ".join("site:"+site for site in sites)
     if domain:
+        query=re.sub(r"\bsite:\S+\s*","",query,flags=re.I).strip()
         query = query[:max(1,127-len(domain))]+" "+domain
     results = provider.search(query)
     article_only = step.get("full_text") and step.get("medium","text")=="text"
@@ -144,6 +163,12 @@ def search_candidates(step, provider, prior_urls):
             url = clean_link(row["url"]) if step.get('medium') in ('video','audio') else db.public_url(row["url"])
         except db.Problem:
             continue
+        if article_only:
+            target=publication_url(url)
+            if not target:
+                continue
+            if target!=url:
+                url,row=target,{}
         host = urlsplit(url).hostname
         if set(host.split(".")) & {"webvpn","ezproxy","vpn","login","proxy"}:
             continue
@@ -361,6 +386,8 @@ def hydrate(source,step,provider,first_page=None):
         except db.Problem:
             break
         url=metadata.get("resolved_url",url)
+        if step.get("full_text") and publication_url(url)!=url:
+            break
         host=urlsplit(url).hostname
         if step.get("sites") and not any(host==site or host.endswith("."+site) for site in step["sites"]):
             break
