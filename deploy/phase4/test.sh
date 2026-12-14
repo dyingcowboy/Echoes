@@ -18,7 +18,12 @@ trap cleanup EXIT
 unset VERCEL VERCEL_URL VERCEL_BRANCH_URL ECHOES_TEST_DATABASE_URL DEEPSEEK_API_KEY DATABASE_URL
 export PYTHONPATH=server:. PYTHONDONTWRITEBYTECODE=1
 python_bin=${PYTHON:-.venv/bin/python}
-bash deploy/phase4/build.sh "$tmp/pkg"
+# Optional empty output directory keeps the exact package exercised below.
+pkg=${1:-"$tmp/pkg"}
+bash deploy/phase4/build.sh "$pkg"
+"$python_bin" -IB server/tests/preview_package.py "$pkg" --phase4
+NODE_PATH="$PWD/web/node_modules" node server/tests/intro-transfer.cjs "$pkg/public"
+NODE_PATH="$PWD/web/node_modules" node server/tests/mobile-magazine.cjs "$pkg/public" --cloud
 pg=$(docker run -d --rm -e POSTGRES_DB=echoes_phase2 -e POSTGRES_HOST_AUTH_METHOD=trust \
     -p 127.0.0.1::5432 postgres:17-alpine)
 for i in {1..40}; do
@@ -32,12 +37,12 @@ export ECHOES_MIGRATION_DSN="postgresql://postgres@$addr/echoes_phase2"
 "$python_bin" -m deploy.phase4.migrate
 unset ECHOES_MIGRATION_DSN
 VERCEL_ENV=preview ECHOES_AI_DATABASE_URL="postgresql://echoes_preview@$addr/echoes_phase2" \
-  "$python_bin" -IBu - "$tmp" <<'PY' &
+  "$python_bin" -IBu - "$tmp" "$pkg" <<'PY' &
 import json, os, secrets, sys
 from pathlib import Path
 import bcrypt, uvicorn
 tmp = Path(sys.argv[1])
-root = tmp/'pkg'
+root = Path(sys.argv[2]).resolve()
 sys.path.insert(0,str(root))
 password = secrets.token_hex(16)
 (tmp/'reader').write_text(json.dumps(dict(username='owner',password=password)))

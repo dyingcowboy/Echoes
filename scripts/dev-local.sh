@@ -44,6 +44,9 @@ if [[ "$mode" == check ]]; then
   NODE_PATH="$PWD/web/node_modules" node server/tests/talk.cjs "$check_build/dist"
   NODE_PATH="$PWD/web/node_modules" node server/tests/thought-flow.cjs "$check_build/dist"
   NODE_PATH="$PWD/web/node_modules" node server/tests/issue-shelf.cjs "$check_build/dist"
+  if [[ "${ECHOES_CHECK_BROWSER:-0}" == 1 ]]; then
+    NODE_PATH="$PWD/web/node_modules" node server/tests/physical-editions.cjs "$check_build/dist"
+  fi
   NODE_PATH="$PWD/web/node_modules" node server/tests/survey-modes.cjs
   for suite in room entry tags study thoughts shelf; do
     NODE_PATH="$PWD/web/node_modules" node "releases/0.24/tests/$suite.cjs"
