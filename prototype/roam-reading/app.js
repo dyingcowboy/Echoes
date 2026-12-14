@@ -96,7 +96,7 @@
   const listen = `<button class="listen" data-do="audio">${icon('audio')} 听导读 <small>0:50</small></button>`
   function composer() {
     return `<section class="composer">
-      <h1>每一次好奇，都有<span>回响</span></h1>
+      <h1>让每一次好奇都有<span>回响</span></h1>
       <form id="compose">
         <textarea aria-label="想读的话题" placeholder="好奇什么？让 AI 为你编一期文化杂志" rows="2" maxlength="300">${esc(query)}</textarea>
         <div class="actions"><button type="button" data-do="ask">${icon('chat')} 先聊一句</button>

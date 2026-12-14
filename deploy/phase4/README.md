@@ -1,6 +1,10 @@
 # 邀请制书房与初访
 
-2026-12-14 · [固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/) · [版本地址](https://echoes-30mzow7ex-echoes23.vercel.app/) · [部署包](https://github.com/dyingcowboy/Echoes/commit/1d9c9736284000d479217db7961039ef0c4f4121) · [部署详情](https://vercel.com/echoes23/echoes/5XqcFJKUvPtHw9Ee1s4LRj4gpnNK)
+2026-12-14 · [固定入口](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/) · [上次实测版本](https://echoes-30mzow7ex-echoes23.vercel.app/) · [部署包](https://github.com/dyingcowboy/Echoes/commit/1d9c9736284000d479217db7961039ef0c4f4121) · [部署详情](https://vercel.com/echoes23/echoes/5XqcFJKUvPtHw9Ee1s4LRj4gpnNK)
+
+## 0.116 邀请版变更
+
+漫游显示「让每一次好奇都有回响」。可先聊一句，再按补充的方向检索公开资料。读者从文艺卡进入对谈并主动发送时，首轮会使用本书房的初访回答。普通对谈和后续消息不再附加初访内容。整期编刊、私人书架保存和思想轨迹维持本地范围，无需更新云端表结构。上方不可变地址记录上一次真实登录验收，当前部署状态按专用分支的 Vercel 记录核实。
 
 ## 使用方式
 
@@ -19,12 +23,15 @@
 
 ## 复测
 
-从本地源码检查点 `codex/echoes-invited-source` 构建。要求项目的 Python 虚拟环境、前端依赖、Docker 的 `postgres:17-alpine`、Node 可解析的 Playwright 及 Chrome。脚本会临时占用本机 18769 端口，使用一次性 PostgreSQL、合成账号和模拟模型，不连接云端。
+从通过本地检查的干净源码提交构建。要求项目的 Python 虚拟环境、前端依赖、Docker 的 `postgres:17-alpine`、Node 可解析的 Playwright 及 Chrome。脚本会临时占用本机 18769 端口，使用一次性 PostgreSQL、合成账号和模拟模型，不连接云端。
 
 ```bash
 bash deploy/phase4/test.sh
 stage=$(mktemp -d)
 bash deploy/phase4/build.sh "$stage"
+.venv/bin/python -IB server/tests/preview_package.py "$stage" --phase4
+NODE_PATH="$PWD/web/node_modules" node server/tests/intro-transfer.cjs "$stage/public"
+NODE_PATH="$PWD/web/node_modules" node server/tests/mobile-magazine.cjs "$stage/public" --cloud
 (cd "$stage" && vercel deploy --dry --environment preview --project echoes --scope echoes23)
 ```
 
