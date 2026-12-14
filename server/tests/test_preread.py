@@ -55,6 +55,24 @@ class Decisions(unittest.TestCase):
             with self.assertRaises(ValidationError):
                 preread.Pick(**{"version": 0, "request_id": uuid4(), **extra})
 
+    def test_only_an_explicit_format_request_can_constrain_the_result(self):
+        catalog = [{"ref": 1, "access": "full"}]
+        def read(ref):
+            lines = ["只读一段", "问：哪一场？", "答：最后那一场。", "问：为什么？", "答：留白。"]
+            return {"ref": ref, "paragraphs": [{"ordinal": i, "original": s} for i, s in enumerate(lines)]}
+
+        def choose(focus, positions):
+            decisions = Mock(side_effect=[READ, {**CHOOSE, "ordinals": positions}])
+            return agent.select(catalog, focus, decisions, read)
+
+        self.assertIsNone(choose("只看一问一答", [2, 3]))
+        self.assertIsNone(choose("只看一问一答", [1]))
+        self.assertIsNone(choose("只读一段", [1, 2]))
+        self.assertEqual(choose("只看一问一答", [1, 2]).ordinals, (1, 2))
+        self.assertEqual(choose("只读一段", [3]).ordinals, (3,))
+        for topic in ("", "不要只读一段", "一问一答的节奏", "她说‘只读一段’"):
+            self.assertEqual(choose(topic, [1, 2]).ordinals, (1, 2))
+
 
 @unittest.skipUnless(os.getenv("DATABASE_URL"), "requires disposable PostgreSQL")
 class LocalPreRead(unittest.TestCase):
@@ -123,6 +141,33 @@ class LocalPreRead(unittest.TestCase):
             self.assertNotIn(private, str(prompts))
         self.assertEqual(preread.settings(self.request), {"version": 2, "preference": "接话"})
         self.assertEqual(change(2, ""), {"version": 3, "preference": ""})
+
+    def test_remembered_format_can_be_overridden_restored_and_forgotten(self):
+        self.full()
+        preread.save(self.request, preread.Preference(version=0, preference="只看一问一答"))
+        # Reopening the local bookroom must keep the instruction and its version.
+        preread.migrate(self.c)
+        self.respond(READ, CHOOSE, READ, {**CHOOSE, "ordinals": [0]},
+                     READ, {**CHOOSE, "ordinals": [1]}, READ, {**CHOOSE, "ordinals": [1]})
+
+        def choose(version, once=""):
+            body = preread.Pick(version=version, request_id=uuid4(), focus=once)
+            return preread.pick(self.request, body)
+
+        self.assertEqual(len(choose(1)["paragraphs"]), 2)
+        self.assertEqual(len(choose(1, "只读一段")["paragraphs"]), 1)
+        self.assertEqual(choose(1)["status"], "insufficient")
+        preread.save(self.request, preread.Preference(version=1, preference=""))
+        self.assertEqual(choose(2)["status"], "ready")
+        messages = [json.loads(call.args[0].data)["messages"][1]["content"]
+                    for call in self.send.call_args_list]
+        self.assertEqual(len(messages), 8)
+        for i in (0, 1, 4, 5):
+            self.assertIn("一问一答", json.loads(messages[i])["选段约束"])
+        for i in (2, 3, 6, 7):
+            self.assertNotIn("一问一答", messages[i])
+        for message in messages[6:]:
+            self.assertNotIn("选段约束", json.loads(message))
 
     def test_pick_across_three_articles_depends_on_actual_tool_results(self):
         self.full()

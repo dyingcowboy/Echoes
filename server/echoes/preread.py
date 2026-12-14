@@ -5,7 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, Field
 
-from . import agent, auth, db, runtime
+from . import agent, auth, db, memory, runtime
 
 
 router = APIRouter(prefix="/api/pre-read")
@@ -14,9 +14,7 @@ Identifier = Annotated[str, Field(pattern="^[0-9a-f]{64}$")]
 
 
 def migrate(c):
-    c.execute("""CREATE TABLE IF NOT EXISTS preread_preference (
-        id integer PRIMARY KEY CHECK(id=1), preference text NOT NULL, version integer NOT NULL)""")
-    c.execute("INSERT INTO preread_preference(id,preference,version) VALUES(1,'',0) ON CONFLICT(id) DO NOTHING")
+    memory.migrate(c)
     c.execute("CREATE TABLE IF NOT EXISTS preread_requests (id text PRIMARY KEY, selection_hash text)")
 
 
@@ -40,30 +38,18 @@ class Source(Version):
     paragraph_ids: list[Identifier] = Field(min_length=1, max_length=2)
 
 
-def _current(c, request, version=None):
-    auth.require_local(c, request)
-    settings = db.one(c, "SELECT preference,version FROM preread_preference WHERE id=1")
-    if version is not None and settings["version"] != version:
-        raise db.Problem("平时的选法已更改，请重新读取。", 409)
-    return settings
-
-
 @router.get("")
 def settings(request: Request):
     with db.transaction() as c:
-        return _current(c, request)
+        auth.require_local(c, request)
+        return memory.reading_preference(c)
 
 
 @router.put("")
 def save(request: Request, body: Preference):
     with db.transaction() as c:
-        _current(c, request)
-        row = c.execute("""UPDATE preread_preference SET preference=%s,version=version+1
-                           WHERE id=1 AND version=%s RETURNING preference,version""",
-                        (body.preference.strip(), body.version)).fetchone()
-        if not row:
-            raise db.Problem("平时的选法已更改，请重新读取。", 409)
-        return dict(row)
+        auth.require_local(c, request)
+        return memory.replace_reading_preference(c, body.version, body.preference)
 
 
 def _shelf(c):
@@ -105,7 +91,8 @@ def _changed():
 def pick(request: Request, body: Pick):
     request_id = str(body.request_id)
     with db.transaction() as c:
-        preference = _current(c, request, body.version)
+        auth.require_local(c, request)
+        focus = memory.reading_focus(c, body.version, body.focus)
         # Commit before any external call. An interrupted request must not silently spend again.
         if not c.execute("""INSERT INTO preread_requests(id) VALUES(%s)
                             ON CONFLICT DO NOTHING RETURNING id""", (request_id,)).fetchone():
@@ -122,7 +109,8 @@ def pick(request: Request, body: Pick):
                 for i, item in enumerate(shelf, 1)]
 
     def check(c):
-        _current(c, request, body.version)
+        auth.require_local(c, request)
+        memory.require_version(c, body.version)
         if shelf and _shelf(c) != shelf:
             raise _changed()
 
@@ -147,7 +135,6 @@ def pick(request: Request, body: Pick):
         return {"status": "links", "steps": steps,
                 "links": [{"title": item["title"], "url": item["url"]} for item in shelf]}
 
-    focus = body.focus.strip() or preference["preference"]
     selection = agent.select(catalog, focus,
         lambda context: run.model(lambda: agent.deepseek(request.app.state.provider, context)),
         lambda ref: run.read("read_passage", ref))
@@ -176,7 +163,8 @@ def pick(request: Request, body: Pick):
 @router.post("/source")
 def source(request: Request, body: Source):
     with db.transaction() as c:
-        _current(c, request, body.version)
+        auth.require_local(c, request)
+        memory.require_version(c, body.version)
         item = next((row for row in _shelf(c) if row["revision"] == body.revision), None)
         receipt = c.execute("SELECT selection_hash FROM preread_requests WHERE id=%s",
                             (str(body.request_id),)).fetchone()
