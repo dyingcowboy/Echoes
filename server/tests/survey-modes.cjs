@@ -218,6 +218,7 @@ async function personalVisits() {
     assert.equal(get('.visit-afterword').hidden,false);
     assert.match(get('.visit-record').textContent,/住过的街/);
     assert.doesNotMatch(get('.visit-record').textContent,/另一句草稿/);
+    assert.doesNotMatch(get('.card-actions').textContent,/接着聊|重新认识我|预览/);
     click('share');
     assert.doesNotMatch(get('main').textContent,/故乡|街|那场雨/);
     click('returnCard'); click('flip');
@@ -277,4 +278,5 @@ async function personalVisits() {
   for (const fromShelf of [true,false]) await journey({fromShelf, startWithWords:false});
   for (const switchAt of [0,1,2]) await journey({fromShelf:true, startWithWords:true, switchAt});
   console.log('Passed choice-only and written submissions, both work sources, in-place switches, back and reveal.');
+  if (process.env.ECHOES_CHECK_BROWSER === '1') await require('./survey-card.cjs')(template);
 })().catch(error => {console.error(error); process.exitCode=1;});
