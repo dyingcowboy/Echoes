@@ -22,9 +22,8 @@ function OriginalLink({url,title}:{url?:string;title?:string}){
 }
 
 const captions={
-  ready:'原文', preview:'仅有预览，无法核实原段。有权保存全文时，可在漫游粘贴原刊链接，选择「保存并阅读原文」。', links:'只有收藏链接，暂时看不到正文。',
-  empty:'书架上还没有可预读的文字藏刊。可以去漫游，保存一期有文章的刊物。',
-  insufficient:'在能读到的材料里，还没找到合适的段落。'
+  ready:'', preview:'预览', links:'原刊链接',
+  empty:'书架上还没有文章。', insufficient:'还没找到合适的段落。'
 };
 
 function Reading({result,choice,busy,onSource,onChange}:{
@@ -35,7 +34,7 @@ function Reading({result,choice,busy,onSource,onChange}:{
   useEffect(()=>{heading.current?.focus();},[context]);
   return <>
     <div className="preread-result" tabIndex={-1} ref={heading}>
-      <p className="preread-caption">{context?'原段与上下文 · 底色标出选段':captions[status]}</p>
+      {captions[status] && <p className="preread-caption">{captions[status]}</p>}
       {title && <h3>{title}</h3>}
       {(byline || url) && <div className="preread-credit">{byline}<OriginalLink url={url}/></div>}
       {status==='ready' && (context || paragraphs).map(p=>
@@ -49,10 +48,10 @@ function Reading({result,choice,busy,onSource,onChange}:{
     </div>
     {status==='ready' && result.revision && paragraphs.length>0 && !context &&
       <button type="button" className="preread-text" disabled={busy} onClick={onSource}>看原段</button>}
-    {choice && <p className="preread-choice">{choice}</p>}
     <button type="button" className="preread-primary" disabled={busy} onClick={onChange}>换一种选法</button>
     {steps.length>0 && <details>
       <summary>查看预读过程</summary>
+      {choice && <p>{choice}</p>}
       <ol>{steps.map((step,i)=><li key={i}>{step}</li>)}</ol>
     </details>}
   </>;
@@ -60,15 +59,16 @@ function Reading({result,choice,busy,onSource,onChange}:{
 
 export function PreRead(){
   const dialog=useRef<HTMLDialogElement>(null);
+  const info=useRef<HTMLDetailsElement>(null);
   const [settings,setSettings]=useState<Settings|null>(null);
   const [focus,setFocus]=useState('');
   const [result,setResult]=useState<Result|null>(null);
-  const [pending,setPending]=useState(''),[error,setError]=useState(''),[notice,setNotice]=useState('');
+  const [pending,setPending]=useState(''),[error,setError]=useState('');
   const once=focus.trim(),busy=Boolean(pending);
 
   async function request(message:string,action:()=>Promise<void>){
     if(busy)return;
-    setPending(message);setError('');setNotice('');
+    setPending(message);setError('');
     try{await action();}
     catch(e){
       setResult(null);setSettings(null);
@@ -76,19 +76,19 @@ export function PreRead(){
     }finally{setPending('');}
   }
   function load(){
-    request('正在读取平时的选法…',async()=>setSettings(await api<Settings>('pre-read')));
+    request('读取中…',async()=>setSettings(await api<Settings>('pre-read')));
   }
   function save(preference:string){
     if(!settings)return;
-    request('正在更新选法…',async()=>{
+    request('保存中…',async()=>{
       setSettings(await api<Settings>('pre-read','PUT',{preference,version:settings.version}));
       if(preference)setFocus('');
-      setNotice(preference?'已保存，以后按这个选。':'已清除平时的选法。');
     });
   }
   function choose(){
     if(!settings)return;
-    request('尤利西斯正在翻阅藏刊…',async()=>{
+    if(info.current)info.current.open=false;
+    request('正在翻阅藏刊…',async()=>{
       const request_id=newRequestId();
       const selection=await api<Selection>('pre-read','POST',{focus:once,version:settings.version,request_id});
       setResult({...selection,request_id});
@@ -111,10 +111,13 @@ export function PreRead(){
     }}>今晚读哪一段？</button>
     <dialog ref={dialog} className="preread" aria-label="今晚读哪一段？"
       onClick={e=>{if(e.target===e.currentTarget)e.currentTarget.close();}}
-      onClose={()=>{if(!busy){setResult(null);setSettings(null);setError('');setNotice('');}}}>
+      onClose={()=>{if(info.current)info.current.open=false;if(!busy){setResult(null);setSettings(null);setError('');}}}>
       <div>
         <div className="preread-folio">
-          <span>尤利西斯 · 藏刊预读</span>
+          <details className="preread-info" ref={info}>
+            <summary aria-label="预读用量与数据"><span aria-hidden="true">i</span></summary>
+            <p>挑选时，DeepSeek 会收到本次选法和最多三篇藏刊文章的标题、节选。费用计入本地额度。</p>
+          </details>
           <button type="button" onClick={()=>dialog.current?.close()}>回到对谈</button>
         </div>
         {result ? <Reading result={result} busy={busy} onSource={source} onChange={()=>{setResult(null);if(dialog.current)dialog.current.scrollTop=0;}}
@@ -125,23 +128,19 @@ export function PreRead(){
             <img src="/ulysses-listening.webp" alt="" width="896" height="448"/>
           </div>
           {settings && <>
-            {settings.preference && <p className="preread-choice">平时的选法 · {settings.preference}</p>}
-            <label htmlFor="preread-focus">这次想读什么？</label>
-            <textarea id="preread-focus" rows={2} maxLength={120} disabled={busy} value={focus}
-              aria-describedby="preread-hint" placeholder="比如，一场戏为什么被删掉" onChange={e=>{setFocus(e.target.value);setNotice('');}}/>
-            <p id="preread-hint">选填，限 120 字。{settings.preference?'留空照旧，':''}默认只改这次。</p>
-            <div className="preread-actions">
-              <button type="button" disabled={busy || !once || once===settings.preference} onClick={()=>save(once)}>保存为平时的选法</button>
-              {settings.preference && <button type="button" disabled={busy} onClick={()=>save('')}>清除平时的选法</button>}
-            </div>
-            {notice && <p role="status">{notice}</p>}
-            <p className="preread-policy">点「挑一段」才会把最近上架的藏刊中最多三篇文章的题名、节选和本次选法交给 DeepSeek，使用本地额度。</p>
+            {settings.preference && <div className="preread-choice">
+              <span aria-live="polite">平时的选法 · {settings.preference}</span>
+              <button type="button" disabled={busy} aria-label="清除平时的选法" onClick={()=>save('')}>清除</button>
+            </div>}
+            <textarea rows={2} maxLength={120} disabled={busy} value={focus} aria-label="这次想读什么？"
+              placeholder="这次想读什么？" onChange={e=>setFocus(e.target.value)}/>
+            {once && once!==settings.preference &&
+              <button type="button" className="preread-text" disabled={busy} onClick={()=>save(once)}>保存为平时的选法</button>}
             <button type="button" className="preread-primary" onClick={choose} disabled={busy}>挑一段</button>
           </>}
         </>}
         {pending && <p role="status">{pending}</p>}
         {error && <><p role="alert">{error}</p><button type="button" onClick={load}>重新读取选法</button></>}
-        <p className="preread-foot">预读和回查原段都不会写入阅读足迹。</p>
       </div>
     </dialog>
   </>;

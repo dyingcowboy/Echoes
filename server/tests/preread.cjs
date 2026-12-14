@@ -45,7 +45,13 @@ async function check(browser,mobile){
   const open=()=>button('今晚读哪一段？').click(),close=()=>button('回到对谈').click();
   const dialog=page.getByRole('dialog'),field=dialog.getByRole('textbox');
   const fit=async stage=>{
+    assert.doesNotMatch(await dialog.innerText(),/选填，限|默认只改|DeepSeek|本地额度|不会写入|底色标出|无法核实原段/);
     assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
+    if(await field.isVisible()){
+      const input=await field.boundingBox(),primary=await button('挑一段').boundingBox();
+      assert.equal(primary.x,input.x);
+      assert.equal(primary.width,input.width);
+    }
     if(process.env.ECHOES_READ_SHOTS)await page.screenshot({path:'output/playwright/preread-'+(mobile?'mobile':'desktop')+'-'+stage+'.png'});
   };
   await page.goto(origin+'/#/talk');
@@ -53,11 +59,16 @@ async function check(browser,mobile){
   assert.deepEqual(calls,[]);
   await open();
   await dialog.getByText('平时的选法 · 神话改编').waitFor();
+  await fit('start');
+  const info=dialog.getByLabel('预读用量与数据');
+  await info.click();
+  await dialog.getByText(/DeepSeek/).waitFor();
+  await info.click();
   assert.deepEqual(calls.splice(0),[['GET /api/pre-read',null]]);
   const preference='两人互相接话的幽默',focus='今晚只看车站';
   await field.fill(preference);
   await button('保存为平时的选法').click();
-  await dialog.getByText('已保存，以后按这个选。').waitFor();
+  await dialog.getByText('平时的选法 · '+preference).waitFor();
   await close();
   await page.reload();
   await open();
@@ -79,6 +90,7 @@ async function check(browser,mobile){
   assert.deepEqual(calls.splice(0),[['POST /api/pre-read',{focus,version:4,request_id}]]);
   await fit('pick');
   await dialog.getByText('查看预读过程').click();
+  await dialog.getByText('仅这一次 · '+focus).waitFor();
   await dialog.getByText(ready.steps[0]).waitFor();
   await dialog.getByText('查看预读过程').click();
   await button('看原段').click();
@@ -103,7 +115,7 @@ async function check(browser,mobile){
   await field.fill('');
   const ids=new Set([request_id]);
   for(const [data,caption] of [
-    [{status:'empty'},'还没有可预读的文字藏刊'],
+    [{status:'empty'},'书架上还没有文章'],
     [{status:'insufficient'},'还没找到合适的段落'],
     [{status:'preview',preview:'车站旁的访谈摘要'},'车站旁的访谈摘要'],
     [{status:'links',links:[{title:'只剩链接',url:ready.url}]},'只剩链接']
@@ -111,6 +123,7 @@ async function check(browser,mobile){
     result={...data,steps:[]};
     await button('挑一段').click();
     await dialog.getByText(caption).waitFor();
+    if(data.status==='preview')await dialog.getByText('预览',{exact:true}).waitFor();
     assert.equal(await button('看原段').count(),0);
     const id=calls[0][1].request_id;
     assert.ok(id && !ids.has(id));
@@ -119,7 +132,8 @@ async function check(browser,mobile){
     await button('换一种选法').click();
   }
   await button('清除平时的选法').click();
-  await dialog.getByText('已清除平时的选法。').waitFor();
+  await dialog.getByText('平时的选法 · '+preference).waitFor({state:'detached'});
+  await fit('blank');
   assert.deepEqual(calls,[['PUT /api/pre-read',{preference:'',version:4}]]);
   await context.close();
   assert.deepEqual(errors,[]);
