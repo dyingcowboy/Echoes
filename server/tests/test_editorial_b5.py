@@ -66,6 +66,8 @@ class SurveyEditorialPriority(unittest.TestCase):
                 conn.execute("CREATE SCHEMA " + schema)
                 conn.execute("SET LOCAL search_path TO " + schema)
                 db.migrate(conn)
+                # Profiles carried over from versions that allowed skipping the questionnaire.
+                conn.execute("INSERT INTO profile(id,taste,onboarding_complete) VALUES(1,'',true)")
                 jobs=[]
                 for profile in profiles:
                     with patch.object(db,"transaction",lambda:nullcontext(conn)):

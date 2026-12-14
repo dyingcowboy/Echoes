@@ -15,10 +15,11 @@ def check_first_visit(root):
     import phase3
 
     html = (root / "echoes/initial.html").read_text()
-    assert html.count("__READER_CARDS__") == 1 and '<details class="douban-start">' not in html
+    assert html.count("__READER_CARDS__") == 1 and 'data-setup="save"' in html
+    assert '/api/profile/skip' not in html and '豆瓣 ID' in html
     assets = re.findall(r"/initial-art/[0-9a-f]{24}\.(?:jpg|png)", html)
     assert assets and len(assets) == html.count("/initial-art/")
-    for name in assets + ["/first-visit.css", "/culture-characters.webp"]:
+    for name in assets + ["/first-visit.css", "/first-pair.css", "/culture-characters.webp"]:
         assert (root / "public" / name[1:]).stat().st_size > 0, name
 
     # Exercise the packaged handler with a synthetic room and no provider calls.
@@ -102,10 +103,10 @@ async def check(root, phase4):
         assert await status(host, "/api/session", "POST", "https://other.invalid") == 403
         assert await status(host, "/api/issues", "POST") == 403
         assert await status(host, "/initial-visit.html") == (401 if phase4 else 403)
-        for path in ("invitations", "profile/skip", "onboarding/finish", "onboarding/follow-up"):
+        for path in ("invitations", "onboarding/setup", "onboarding/douban", "onboarding/finish", "onboarding/follow-up"):
             assert await status(host, "/api/" + path, "POST") == (401 if phase4 else 403)
         assert await status(host, "/api/register", "POST") == (422 if phase4 else 403)
-        assert await status(host, "/api/onboarding/douban", "POST") == 403
+        assert await status(host, "/api/profile/skip", "POST") == 403
         for method in ("GET", "POST"):
             assert await status(host, "/api/thoughts/00000000-0000-4000-8000-000000000000/trail", method) == (401 if phase4 else 403)
         for method, suffix in (("GET", ""), ("PUT", "/shelf"), ("DELETE", "/shelf")):

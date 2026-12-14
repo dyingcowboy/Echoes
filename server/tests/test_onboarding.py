@@ -5,12 +5,25 @@ from contextlib import contextmanager
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
+from pydantic import ValidationError
+
 from echoes import db, onboarding
+
+
+class SetupRules(unittest.TestCase):
+    def test_skip_route_is_removed(self):
+        self.assertNotIn("/api/profile/skip", {route.path for route in onboarding.router.routes})
+
+    def test_rejects_details_from_another_card(self):
+        with patch.object(db, "transaction") as transaction:
+            transaction.return_value.__enter__.return_value.execute.return_value.fetchone.return_value = None
+            with self.assertRaises((ValidationError, db.Problem)):
+                onboarding.save_setup(onboarding.FirstSetup(subject="chungking", detail="bowl"))
 
 
 @unittest.skipUnless(os.getenv("DATABASE_URL"), "需要本地 PostgreSQL")
 class FirstVisit(unittest.TestCase):
-    def test_skip_reselect_and_reopen_profile(self):
+    def test_existing_reader_can_reselect_and_reopen_profile(self):
         import psycopg
         from psycopg.rows import dict_row
 
@@ -26,13 +39,13 @@ class FirstVisit(unittest.TestCase):
                     yield conn
 
                 with patch.object(db, "transaction", profile_db):
+                    conn.execute("INSERT INTO profile(id,taste,onboarding_complete) VALUES(1,'',true)")
                     onboarding.save_profile(onboarding.Profile(taste=""))
                     self.assertEqual(conn.execute("SELECT taste FROM profile").fetchone()["taste"], "")
                     first = {"trait": "form", "starterId": "bach"}
                     second = {"trait": "people", "starterId": "radio"}
                     for card in (first, first, second):
                         onboarding.save_profile(onboarding.Profile(taste=card["starterId"], portrait=card))
-                    onboarding.skip_intro()
                     self.assertTrue(conn.execute("SELECT onboarding_complete FROM profile").fetchone()["onboarding_complete"])
                     stored = conn.execute("SELECT portrait,history,taste FROM profile").fetchone()
                     self.assertEqual(stored, {"portrait": second, "history": [first], "taste": "radio"})
@@ -50,7 +63,6 @@ class FirstVisit(unittest.TestCase):
                 conn.execute("CREATE SCHEMA " + schema)
                 conn.execute("SET LOCAL search_path TO " + schema)
                 db.migrate(conn)
-                conn.execute("INSERT INTO profile(id,taste,self_reported_mbti) VALUES(1,'原画像','ENFP')")
 
                 @contextmanager
                 def profile_db():
@@ -61,6 +73,36 @@ class FirstVisit(unittest.TestCase):
                                        {"question": "下次带什么？", "choice": "创作者访谈"}])
                 provider = Mock()
                 with patch.object(db, "transaction", profile_db):
+                    with self.assertRaises(db.Problem):
+                        onboarding.save_profile(onboarding.Profile(taste=""))
+                    self.assertIsNone(conn.execute("SELECT id FROM profile").fetchone())
+                    with conn.transaction(force_rollback=True):
+                        onboarding.save_setup(onboarding.FirstSetup(subject="chungking", detail="tape"))
+                        local = conn.execute("SELECT onboarding_complete,taste FROM profile").fetchone()
+                        self.assertTrue(local["onboarding_complete"])
+                        self.assertIn("那盘磁带", local["taste"])
+
+                    conn.execute("INSERT INTO profile(id,taste,self_reported_mbti) VALUES(1,'原画像','ENFP')")
+                    with self.assertRaises(db.Problem):
+                        onboarding.save_profile(onboarding.Profile(taste=""))
+
+                    mark = {"title": "某作品", "status": "想读"}
+                    setup = onboarding.FirstSetup(subject="chungking", detail="tape",
+                                                  tags=["爵士乐", "爵士乐"], mark=mark)
+                    initial = onboarding.save_setup(setup)["initial"]
+                    self.assertEqual(initial["subject"], "chungking")
+                    self.assertEqual(initial["detail"], "tape")
+                    self.assertEqual(initial["tags"], ["爵士乐"])
+                    self.assertEqual(initial["mark"], mark)
+                    self.assertEqual(onboarding.save_setup(setup)["initial"], initial)
+                    with self.assertRaises(db.Problem) as conflict:
+                        onboarding.save_setup(onboarding.FirstSetup(subject="chungking", detail="pineapple"))
+                    self.assertEqual(conflict.exception.status, 409)
+                    row = conn.execute("SELECT initial_preferences,onboarding_complete,taste FROM profile").fetchone()
+                    self.assertEqual(row["initial_preferences"], initial)
+                    self.assertTrue(row["onboarding_complete"])
+                    for fact in ("重庆森林", "那盘磁带", "爵士乐", "某作品"):
+                        self.assertIn(fact, row["taste"])
                     body = onboarding.FirstConversation(**inputs)
                     empty = body.model_copy(deep=True)
                     empty.replies[0].text = " "
@@ -77,10 +119,14 @@ class FirstVisit(unittest.TestCase):
                     self.assertEqual(onboarding.finish_conversation(body, provider), card)
                     provider.generate.assert_called_once()
                     model_context = json.loads(provider.generate.call_args.args[1])["初访交流"]
+                    self.assertEqual(model_context["initial"], initial)
                     self.assertEqual(model_context["self_reported_mbti"], "ENFP")
                     self.assertEqual(model_context["replies"][0]["text"], "平日没注意的剪辑")
                     stored = conn.execute("SELECT portrait,taste,history FROM profile").fetchone()
                     self.assertEqual(stored["portrait"]["title"], "形式玩家")
+                    self.assertEqual(stored["portrait"]["conversation"]["initial"], initial)
+                    for fact in ("重庆森林", "那盘磁带", "爵士乐", "某作品"):
+                        self.assertIn(fact, stored["taste"])
                     self.assertIn("平日没注意的剪辑", stored["taste"])
                     self.assertEqual(stored["history"], [])
                     picks_only = onboarding.FirstConversation(**{
@@ -91,3 +137,11 @@ class FirstVisit(unittest.TestCase):
                     saved = conn.execute("SELECT taste,history FROM profile").fetchone()
                     self.assertIn("拍摄经过", saved["taste"])
                     self.assertEqual(saved["history"], [card])
+
+                    # Issuing directly uses the two answers already in the profile.
+                    direct = onboarding.FirstConversation(
+                        route="cards", work="重庆森林", picks=["重庆森林"], tags=["爵士乐"],
+                        replies=[{"question": "想看哪一部？", "choice": "重庆森林"},
+                                 {"question": "会留下什么？", "choice": "那盘磁带"}])
+                    onboarding.finish_conversation(direct, provider)
+                    self.assertEqual(conn.execute("SELECT taste FROM profile").fetchone()["taste"], row["taste"])

@@ -49,7 +49,13 @@ password = secrets.token_hex(16)
 os.environ['ECHOES_TEST_READER']='owner '+bcrypt.hashpw(password.encode(),bcrypt.gensalt(5)).decode()
 from app import app
 import phase3
+from echoes import douban
 from fastapi.staticfiles import StaticFiles
+def fake_marks(account):
+    assert account == 'sample_reader'
+    return [dict(title='未选的作品', status='看过', medium='movie'),
+            dict(title='测试唱片', status='想听', medium='music')]
+douban.public_marks=fake_marks
 static=StaticFiles(directory=root/'public',html=True)
 def fake_stream(*args, **kwargs):
     yield '测试'
