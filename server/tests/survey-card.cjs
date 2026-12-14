@@ -9,11 +9,11 @@ async function checkSetup(browser,template) {
   const images = JSON.parse(template.match(/const pairGroups=.*?, pairImages=(\{[^\n]+\});/)[1]);
   const requests = [], errors = [];
   phone.on('pageerror',error=>errors.push(error.message));
-  await phone.route('**/*',route=>{
+  const serve = route=>{
     const path = new URL(route.request().url()).pathname;
     if (path==='/initial-visit.html') return route.fulfill({contentType:'text/html;charset=utf-8',
       body:template.replace('__READER_CARDS__',JSON.stringify({portrait:null,needsSetup:true}))});
-    if (['/first-visit.css','/first-pair.css','/ulysses.png'].includes(path))
+    if (['/first-visit.css','/first-pair.css','/ulysses.png','/study.jpg'].includes(path))
       return route.fulfill({path:'web/public'+path});
     const id = Object.keys(images).find(key=>images[key]===path);
     if (id) return route.fulfill({path:'prototype/literary-intro/'+(images[id+'-sketch']?'posters':'photos')+'/'+id+'.jpg'});
@@ -33,7 +33,8 @@ async function checkSetup(browser,template) {
       return route.fulfill({json:{initial}});
     }
     return route.abort();
-  });
+  };
+  await phone.route('**/*',serve);
   const checkLayout = async ()=>{
     await phone.evaluate(async()=>{
       await Promise.all([...document.querySelectorAll('.pick img')].map(img=>img.decode()));
@@ -59,7 +60,15 @@ async function checkSetup(browser,template) {
   for(const [width,height] of [[320,510],[390,760],[1280,760]]){
     await phone.setViewportSize({width,height});
     await phone.goto('https://echoes.test/initial-visit.html?start=onboarding');
+    const ticket=phone.getByRole('button',{name:'去挑卡片'});
+    await ticket.waitFor();
+    await snap('welcome-'+width);
+    const bounds=await ticket.boundingBox();
+    assert(bounds.y + bounds.height <= height && bounds.height>=44,'Greeting button at '+width);
+    if (width===1280) await ticket.click();
+    else await ticket.tap();
     await phone.locator('.pair-screen').waitFor();
+    assert.equal(await phone.locator('.pair-screen .pick').count(),2);
 
     if (width===320 || width===390) {
       const seen = new Set();
@@ -103,6 +112,7 @@ async function checkSetup(browser,template) {
       assert.match(await phone.locator('.encore-note').textContent(),/形式玩家/);
       await snap('encore-saved-'+width);
       await phone.goto('https://echoes.test/initial-visit.html?start=onboarding');
+      await ticket.press('Enter');
       await phone.locator('[data-setup=extras]').tap();
       await phone.locator('#setup-id').fill('sample');
       await phone.locator('.setup-import button').tap();
@@ -124,8 +134,26 @@ async function checkSetup(browser,template) {
   const base = {subject:'chungking',detail:'tape',mark:null};
   const extra = {...base,encore:{subject:'starry',detail:'hong-kong'}};
   assert.deepEqual(requests,[extra,extra,base]);
-  assert.deepEqual(errors,[]);
   await phone.close();
+
+  // A real mouse context must reach the same saved pair without touch emulation.
+  const desktop=await browser.newPage({viewport:{width:1280,height:760}});
+  desktop.setDefaultTimeout(5000);
+  desktop.on('pageerror',error=>errors.push(error.message));
+  await desktop.route('**/*',serve);
+  await desktop.goto('https://echoes.test/initial-visit.html?start=onboarding');
+  await desktop.getByRole('button',{name:'去挑卡片'}).click();
+  const film=desktop.locator('.pick [data-photo=chungking]');
+  for (let i=0;i<12 && !await film.count();i++) await desktop.locator('[data-setup=swap]').click();
+  await film.click();
+  await desktop.locator('[data-setup=back]').click();
+  await film.click();
+  await desktop.locator('.pick [data-photo=tape]').click();
+  await desktop.locator('[data-setup=save]').click();
+  await desktop.locator('.setup-saved').waitFor();
+  assert.deepEqual(requests,[extra,extra,base,base]);
+  assert.deepEqual(errors,[]);
+  await desktop.close();
 }
 
 module.exports = async function checkCards(template) {
