@@ -3,9 +3,60 @@ const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 
+async function checkSetup(browser,template) {
+  const phone = await browser.newPage({viewport:{width:390,height:760},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
+  phone.setDefaultTimeout(5000);
+  const images = JSON.parse(template.match(/const pairGroups=.*?, pairImages=(\{[^\n]+\});/)[1]);
+  const requests = [], errors = [];
+  phone.on('pageerror',error=>errors.push(error.message));
+  await phone.route('**/*',route=>{
+    const path = new URL(route.request().url()).pathname;
+    if (path==='/initial-visit.html') return route.fulfill({contentType:'text/html;charset=utf-8',
+      body:template.replace('__READER_CARDS__',JSON.stringify({portrait:null,needsSetup:true}))});
+    if (['/first-visit.css','/first-pair.css','/ulysses.png'].includes(path))
+      return route.fulfill({path:'web/public'+path});
+    const id = Object.keys(images).find(key=>images[key]===path);
+    if (id) return route.fulfill({path:'prototype/literary-intro/'+(images[id+'-sketch']?'posters':'photos')+'/'+id+'.jpg'});
+    if (path==='/api/onboarding/setup') {
+      const value = route.request().postDataJSON();
+      requests.push(value);
+      return route.fulfill({json:{initial:{...value,name:'重庆森林',focus:'那盘磁带'}}});
+    }
+    return route.abort();
+  });
+  const snap = async name=>{
+    await phone.evaluate(async()=>{
+      await Promise.all([...document.querySelectorAll('main img')].map(img=>img.decode()));
+      if (document.documentElement.scrollWidth>innerWidth) throw Error('Horizontal overflow');
+    });
+    if (process.env.ECHOES_INTRO_SHOTS==='1') await phone.screenshot({path:'output/playwright/live-'+name+'.png',fullPage:true});
+  };
+  for(const [width,height] of [[320,510],[390,760],[1280,760]]){
+    await phone.setViewportSize({width,height});
+    await phone.goto('https://echoes.test/initial-visit.html?start=onboarding');
+    await phone.locator('.pair-screen').waitFor();
+    await snap('open-'+width);
+    assert.equal(await phone.locator('.pick').count(),2);
+    await phone.locator('.pick').first().tap();
+    await phone.locator('.pair-crumb').waitFor();
+    await snap('choice-'+width);
+    await phone.locator('.pick').first().tap();
+    await phone.locator('.setup-review').waitFor();
+    await snap('review-'+width);
+  }
+  await phone.setViewportSize({width:390,height:760});
+  await phone.locator('[data-setup=save]').tap();
+  await phone.locator('.setup-saved').waitFor();
+  await snap('saved');
+  assert.deepEqual(requests,[{subject:'chungking',detail:'tape',tags:[],mark:null}]);
+  assert.deepEqual(errors,[]);
+  await phone.close();
+}
+
 module.exports = async function checkCards(template) {
   const browser = await chromium.launch({channel:'chrome'});
   try {
+    await checkSetup(browser,template);
     const page = await browser.newPage({viewport:{width:319,height:655},reducedMotion:'reduce'});
     page.setDefaultTimeout(5000);
     const portrait = {trait:'live',greeting:'私信',conversation:{work:'私人作品',replies:[{text:'私人回答'}]}};

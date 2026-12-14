@@ -82,6 +82,7 @@ def reading_tables(c):
             db.select_room(c, slot)
             db.migrate(c)
             dialogue.migrate(c)
+            c.execute("GRANT INSERT(initial_preferences), UPDATE(initial_preferences) ON profile TO echoes_preview")
             c.execute("GRANT INSERT ON editions,jobs,edition_sources,revisions,paragraphs TO echoes_preview")
             c.execute("GRANT INSERT,UPDATE(publisher,byline) ON articles TO echoes_preview")
             c.execute("GRANT SELECT,INSERT,DELETE ON saved_editions TO echoes_preview")

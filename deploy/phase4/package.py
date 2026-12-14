@@ -9,6 +9,7 @@ import subprocess
 ROOT = Path(__file__).resolve().parents[2]
 BRANCH = "codex/echoes-preview"
 COPIES = {
+    "echoes/first-pairs.json": "server/echoes/first-pairs.json",
     "app.py": "deploy/phase4/app.py", "phase3.py": "deploy/phase3/app.py",
     "base.py": "deploy/phase2/app.py", "cloud.py": "deploy/phase3/cloud.py",
     "vercel.json": "deploy/phase2/vercel.json",

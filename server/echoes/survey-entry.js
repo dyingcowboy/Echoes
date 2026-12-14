@@ -53,6 +53,7 @@ function tagsScreen20(q) {
     <div class="visit-foot">${visitButton('mode','← 换种聊法')}${leaveVisit()}</div>
     <section class="visit-topic">${byUlysses()}
       <h2 tabindex="-1">最近，哪部作品让你想找个人聊聊？</h2>
+      ${data.initial?.mark ? visitButton('pickedMark','接着聊我'+esc(data.initial.mark.status)+'的《'+esc(data.initial.mark.title)+'》 →') : ''}
       <form class="own-title">
         <div class="visit-field"><input name="title" aria-label="作品名" required maxlength="100" autocomplete="off"
           placeholder="书名、电影名或歌名" value="${esc(view.manualTitle||'')}">
@@ -70,7 +71,7 @@ function tagsScreen20(q) {
         </div>
       </details>
     </section>
-    <section class="visit-interests"><form class="starter-form taste-form20"><fieldset>
+    ${data.initial ? '' : `<section class="visit-interests"><form class="starter-form taste-form20"><fieldset>
       <legend id="interest-start" tabindex="-1">没想好？我们一起挑。</legend>
       <p>点几个感兴趣的方向，我每次拿三张卡给你看。</p>
       <div class="interest-grid">${featured.map(interest).join('')}</div>
@@ -79,14 +80,14 @@ function tagsScreen20(q) {
     </fieldset><p class="match-count20" aria-live="polite" data-matched20></p>
     <div class="visit-actions"><button type="submit" class="visit-primary">看看第一组 →</button>
       ${action('survey18/any','随便看看','chat-link')}</div>
-    </form>${surveyCredits19([...new Set(Object.values(tasteTags20).map(t => t.ids[0]))])}</section></div>`;
+    </form>${surveyCredits19([...new Set(Object.values(tasteTags20).map(t => t.ids[0]))])}</section>`}</div>`;
 }
 
 function surveyScreen() {
   const q = survey18();
   shell(coverSurvey(), 'narrow');
   if (q.stage === 'areas') {
-    describeFilter20(document.querySelector('.taste-form20'));
+    if (!data.initial) describeFilter20(document.querySelector('.taste-form20'));
     focusVisit('.visit-topic h2');
     return;
   }
@@ -375,11 +376,11 @@ function changePrompt() {
 
 function rememberSources() {
   const form = document.querySelector('.taste-form20');
+  view.manualTitle=document.querySelector('.own-title input')?.value ?? view.manualTitle;
   if (!form) return;
   const q=survey18();
   q.tags20=selectedFilters20(form,'taste20');
   q.areas=selectedFilters20(form,'area');
-  view.manualTitle=document.querySelector('.own-title input').value;
 }
 
 document.addEventListener('click', event => {
@@ -407,6 +408,11 @@ document.addEventListener('click', event => {
 
     case 'local': askNext(chat,localQuestion(chat)); break;
     case 'moreWorks': chat.page=(chat.page+1)%Math.ceil(chat.entries.length/3); chooseWork(); break;
+    case 'pickedMark': {
+      const mark=data.initial.mark;
+      beginChat({route:'douban',mark,work:mark.title});
+      break;
+    }
     case 'continueShelf': delete view.replyMode; beginShelf(data.portrait.entries); break;
     case 'flip': flipCard(button); break;
     case 'share': shareCard(characterKey(data.portrait)); break;
@@ -419,7 +425,7 @@ document.addEventListener('click', event => {
       if (!form) {chatScreen(); break;}
       rememberReply(form);
       if (chat.step) {chat.step=0; chatScreen();}
-      else if (chat.route==='douban') {view.stage='chooseWork'; chooseWork();}
+      else if (chat.route==='douban' && chat.entries) {view.stage='chooseWork'; chooseWork();}
       else {view.stage='works'; meet();}
       break;
     case 'startOver':
