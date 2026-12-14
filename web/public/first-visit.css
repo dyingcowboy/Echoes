@@ -214,8 +214,9 @@ button.culture-flip {width:min(310px,calc(100vw - 76px));aspect-ratio:0.72;displ
 .culture-face strong {font:600 clamp(24px,4vw,30px)/1.3 var(--visit-serif);margin:6px 0 8px}
 .card-verse {font:15px/1.55 var(--visit-serif);max-width:17em;text-wrap:balance}
 /* Reserve the full inscription first. Only the square print may shrink. */
+.paper-front .culture-face {container-type:inline-size}
 .paper-front .culture-face>* {flex-shrink:0}
-.paper-front .character-print {flex-shrink:1;min-height:0;height:235px;width:auto;max-width:100%}
+.paper-front .character-print {flex-shrink:1;min-height:0;height:235px;max-height:100cqi;width:auto;max-width:100%}
 .wax-seal,.cat-letter {align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 32px;gap:14px;box-sizing:border-box}
 .wax-seal {background:repeating-linear-gradient(130deg,transparent 0 11px,#e7dbbc0e 12px 13px);font-family:var(--visit-serif)}
 .wax-seal img,.cat-letter img {width:58px;height:58px;object-fit:contain;border:1px solid #c4aa76;background:#ede1bf;padding:5px;border-radius:50%}

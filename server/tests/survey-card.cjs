@@ -21,14 +21,16 @@ module.exports = async function checkCards(template) {
     assert.equal(await page.locator('.card-actions button').count(),2);
     for (const width of [319,390,768]) {
       await page.setViewportSize({width,height:655});
-      const results = await page.evaluate(() => characterOrder.map(trait => {
+      const results = await page.evaluate(() => characterOrder.flatMap(trait => [false,true].map(short => {
         showCultureCard({...data.portrait,trait});
+        // A narrow fallback font may leave a single line and more room for the print.
+        if(short)document.querySelector('.card-verse').textContent='一句话。';
         const bounds = selector => document.querySelector(selector).getBoundingClientRect();
         const front = bounds('.paper-front'), art = bounds('.character-print'), verse = bounds('.card-verse');
-        return {trait,square:Math.abs(art.width-art.height)<1 && art.height>100,
+        return {trait,short,art:[art.width,art.height],square:Math.abs(art.width-art.height)<1 && art.height>100,
           fits:verse.bottom<=front.bottom-12 && verse.left>=front.left+12 && verse.right<=front.right-12};
-      }));
-      assert.equal(results.length,9);
+      })));
+      assert.equal(results.length,18);
       for (const result of results) assert(result.fits && result.square,JSON.stringify({width,...result}));
     }
     await page.setViewportSize({width:319,height:655});
