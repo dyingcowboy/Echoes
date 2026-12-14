@@ -251,12 +251,92 @@ function showCultureCard(card) {
     </span></button><p class="flip-hint" aria-live="polite">${sealed?'轻触卡片揭晓':'翻到背面，有一句话写给你'}</p>
     <div class="visit-actions card-actions" ${sealed?'hidden':''}>
       ${action(view.welcome21?'home':'study',view.welcome21?'开始漫游 →':'回到书房','visit-primary')}
-      ${card.conversation ? visitButton('talk','和尤利西斯接着聊') : ''}
-      ${visitButton('share','预览分享卡面')}
-      ${card.source==='douban' && card.entries?.length ? visitButton('continueShelf','从这些作品接着聊') : ''}
-      ${visitButton('startOver','重新认识我')}</div>
+      ${characterKey(card) ? visitButton('share','分享文艺卡') : ''}
+      ${card.source==='douban' && !characterKey(card) && card.entries?.length ? visitButton('continueShelf','完成初访') : ''}</div>
     <div class="visit-afterword" ${sealed?'hidden':''}>${reviewVisit(card)}${history18()}</div></section>`,'narrow');
   window.scrollTo(0,0);
+}
+
+// Export only the public catalogue entry. The private letter and answers never enter the canvas.
+async function printCard(key) {
+  const [title, verse] = traits18[key], index = characterOrder.indexOf(key);
+  const art = new Image();
+  art.src = '/culture-characters.webp';
+  await art.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = 900;
+  canvas.height = 1250;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#f8ecd9';
+  ctx.fillRect(0,0,900,1250);
+  ctx.strokeStyle = '#aa915f';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(24,24,852,1202);
+  ctx.strokeRect(34,34,832,1182);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#776340';
+  ctx.font = 'bold 30px Georgia, serif';
+  ctx.fillText('E X   L I B R I S   ·   E C H O E S',450,112);
+  const w = art.naturalWidth/3, h = art.naturalHeight/3;
+  ctx.drawImage(art,index%3*w+2,Math.floor(index/3)*h+2,w-4,h-4,130,165,640,640);
+  const serif = getComputedStyle(document.documentElement).getPropertyValue('--visit-serif');
+  ctx.fillStyle = '#26392f';
+  ctx.font = '600 80px ' + serif;
+  ctx.fillText(title,450,920,770);
+  ctx.font = '46px ' + serif;
+  const comma = verse.indexOf('，') + 1;
+  const split = comma && verse.length-comma<=16 ? comma : Math.ceil(verse.length/2);
+  ctx.fillText(verse.slice(0,split),450,1030,760);
+  ctx.fillText(verse.slice(split),450,1104,760);
+  const png = await new Promise(resolve => canvas.toBlob(resolve,'image/png'));
+  if (!png) throw new Error('图片生成失败');
+  return new File([png],'Echoes.png',{type:'image/png'});
+}
+
+async function shareCard(key) {
+  shell(`<section class="card-table"><h1 class="card-heading" tabindex="-1">分享文艺卡</h1>
+    <p role="status">正在印制卡面……</p><div class="visit-actions card-actions"></div>
+    ${visitButton('returnCard','回到我的文艺卡')}</section>`, 'narrow');
+  focusVisit('.card-heading');
+  const status = document.querySelector('.card-table [role=status]');
+  const actions = document.querySelector('.card-actions');
+  let file;
+  try {
+    file = await printCard(key);
+  } catch {
+    status.textContent = '卡面未能印好，请返回重试。';
+    return;
+  }
+  if (!actions.isConnected) return;
+  const image = new Image();
+  image.className = 'static-print';
+  image.alt = traits18[key].slice(0,2).join(' · ');
+  image.src = URL.createObjectURL(file);
+  status.before(image);
+  status.textContent = '只分享正面，信和回答留在书房。';
+  const save = document.createElement('a');
+  save.href = image.src;
+  save.download = file.name;
+  save.textContent = '保存图片';
+  save.className = 'visit-primary';
+  actions.append(save);
+  const payload = {files:[file]};
+  if (!navigator.share || !navigator.canShare?.(payload)) return;
+  const share = document.createElement('button');
+  share.className = 'visit-primary';
+  share.textContent = '分享图片';
+  share.onclick = async () => {
+    share.disabled = true;
+    try {
+      await navigator.share(payload);
+    } catch (error) {
+      if (error.name !== 'AbortError') status.textContent = '暂时无法分享，可以先保存图片。';
+    } finally {
+      share.disabled = false;
+    }
+  };
+  save.className = 'chat-link';
+  actions.prepend(share);
 }
 
 function flipCard(button) {
@@ -327,12 +407,12 @@ document.addEventListener('click', event => {
     case 'moreWorks': chat.page=(chat.page+1)%Math.ceil(chat.entries.length/3); chooseWork(); break;
     case 'continueShelf': delete view.replyMode; beginShelf(data.portrait.entries); break;
     case 'flip': flipCard(button); break;
-    case 'talk': go('talk'); break;
-    case 'share':
-      shell(`<section class="card-table"><h1 class="card-heading">分享卡面</h1><div class="static-print">${cardFront(data.portrait)}</div>
-        ${visitButton('returnCard','回到我的文艺卡')}</section>`, 'narrow');
-      focusVisit('[data-visit=returnCard]'); break;
-    case 'returnCard': view.cardFace='front'; showCultureCard(data.portrait); focusVisit('.culture-flip'); break;
+    case 'share': shareCard(characterKey(data.portrait)); break;
+    case 'returnCard': {
+      const image = document.querySelector('.static-print');
+      if (image) URL.revokeObjectURL(image.src);
+      view.cardFace='front'; showCultureCard(data.portrait); focusVisit('.culture-flip'); break;
+    }
     case 'back':
       if (!form) {chatScreen(); break;}
       rememberReply(form);
@@ -341,9 +421,6 @@ document.addEventListener('click', event => {
       else {view.stage='works'; meet();}
       break;
     case 'startOver':
-      if (view.stage==='result') {
-        delete view.replyMode; delete view.manualTitle; delete view.survey18;
-      }
       delete view.chat; view.stage='works'; meet(); break;
     case 'leave': go(view.welcome21?'home':'study'); break;
   }
