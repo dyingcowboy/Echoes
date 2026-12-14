@@ -12,7 +12,9 @@ const library={profile:{onboarding_complete:true,taste:'帕特森'},media:[],pla
     {id:'test',revision:'demo',marked:true,title:'测试样文',url:'https://example.org/echoes/phase2'}],
   issues:[{id:'unread',title:'旧刊名',question:'旧问题',state:'ready'}]};
 let saved,exported,question;
-let dailyRequests=0;
+let dailyRequests=0, opens=0;
+let subscriptions={enabled:false,feeds:[],topics:[],version:0};
+library.bulletin=null;
 const issues=[], searches=[];
 w.scrollTo=()=>{};
 w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
@@ -26,6 +28,21 @@ w.fetch=async (route,options)=>{
   const item=options.body&&JSON.parse(options.body);
   let data;
   if(route==='/api/library')data=library;
+  else if(route==='/api/bulletin/settings'){
+    if(options.method==='PUT'){
+      assert.equal(item.version,subscriptions.version);
+      subscriptions={...item,version:item.version+1};
+      library.bulletin=item.enabled?{feature:{title:'一场长镜头',day:'2026-12-15',today:true,key:'morning',
+        publisher:'放映室',intro:'从江面上的一条船说起。',count:2}}:null;
+    }
+    data=subscriptions;
+  }
+  else if(route==='/api/bulletin/morning/open'&&options.method==='POST'){
+    opens++; data={id:'morning'};
+  }
+  else if(route==='/api/issues/morning')data={id:'morning',state:'ready',title:'一场长镜头',question:'每日选读',
+    from_subscription:true,introduction:'',sources:[{kind:'音频',title:'江面上的船',publisher:'放映室',
+      excerpt:'和导演聊摄影。',url:'https://example.org/podcast',reason:''}]};
   else if(route==='/api/study/topics'||route==='/api/wiki')data=[];
   else if(route==='/api/issues'){issues.push(item);question=item.question;data={id:'new'};}
   else if(route==='/api/roam/search'){searches.push(item.query);data=[];}
@@ -255,6 +272,47 @@ async function wait(test){
   w.location.hash='#/study/wiki';
   await wait(()=>find('.study-archive h1')?.textContent==='知识条目');
   assert.equal(find('.study-archive a').hash,'#/study');
+  w.location.hash='#/study/settings';
+  await wait(()=>find('.subscriptions summary'));
+  find('.subscriptions summary').click();
+  await wait(()=>find('.subscriptions textarea'));
+  const input=find('.subscriptions textarea');
+  Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype,'value').set.call(input,'https://example.org/feed');
+  input.dispatchEvent(new w.Event('input',{bubbles:true}));
+  typeText('.subscriptions input','长镜头、 电影');
+  button('开启每日选读').click();
+  await wait(()=>find('.subscriptions summary').textContent.includes('已开启'));
+  assert.deepEqual(subscriptions.feeds,['https://example.org/feed']);
+  assert.deepEqual(subscriptions.topics,['长镜头','电影']);
+  w.location.hash='#/roam';
+  await wait(()=>find('.bulletin-cover'));
+  assert.match(find('.daily-edition').textContent,/今日精选.*一场长镜头.*一条船/);
+  assert.equal(opens,0);
+  const open=find('.bulletin-cover');
+  open.click();open.click();
+  await wait(()=>find('.magazine'));
+  assert.equal(w.location.hash,'#/issue/morning');
+  assert.match(find('.magazine').textContent,/节目简介.*和导演聊摄影/);
+  assert.doesNotMatch(find('.magazine').textContent,/AI 编选|双语字幕|检索预览/);
+  assert.equal(opens,1);
+  library.bulletin.feature.today=false;
+  w.location.hash='#/roam';
+  await wait(()=>find('.daily-edition')?.textContent.includes('往期荐读'));
+  assert.equal(find('.daily-edition time').dateTime,'2026-12-15');
+  w.location.hash='#/study/settings';
+  await wait(()=>find('.subscriptions summary'));
+  find('.subscriptions summary').click();
+  await wait(()=>find('.subscriptions textarea'));
+  const draft=find('.subscriptions textarea');
+  Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype,'value').set.call(draft,'unfinished');
+  draft.dispatchEvent(new w.Event('input',{bubbles:true}));
+  button('暂停每日选读').click();
+  await wait(()=>!subscriptions.enabled);
+  assert.deepEqual(subscriptions.feeds,['https://example.org/feed']);
+  w.location.hash='#/roam';
+  await wait(()=>find('.daily-space'));
+  assert.equal(find('.bulletin-cover'),null);
+  assert.equal(dailyRequests,0);
   console.log('OK: reserved daily space, no daily request, prompts, links, focus, skip, media exports, archive, reunion, legacy routes.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());
 

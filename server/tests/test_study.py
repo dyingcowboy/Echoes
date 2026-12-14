@@ -12,7 +12,7 @@ import unittest
 from unittest.mock import patch
 from uuid import UUID, uuid4
 
-from echoes import api, auth, companion, db, dialogue
+from echoes import api, auth, bulletin, companion, db, dialogue
 
 
 class ReplyChecks(unittest.TestCase):
@@ -101,6 +101,7 @@ class StudyChecks(unittest.TestCase):
         conn.execute("SET LOCAL search_path=" + schema)
         db.migrate(conn)
         dialogue.migrate(conn)
+        bulletin.migrate(conn)
 
         @contextmanager
         def transaction():

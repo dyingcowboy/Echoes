@@ -87,6 +87,13 @@ main.page:has(.roam-page) {margin-top:16px}
 .roam-spread :is(section,aside) {min-width:0}
 .roam-spread h2 {color:var(--rust);font:700 18px/1.4 var(--serif);letter-spacing:.04em;margin:0}
 .daily-space {min-height:clamp(24rem,64svh,36rem)}
+.daily-edition .bulletin-cover {display:grid;width:100%;gap:14px;padding:0;border:none;background:none;color:var(--ink);
+  text-align:left;white-space:normal;overflow-wrap:anywhere;font:17px/1.7 var(--serif)}
+.bulletin-cover img {width:100%;aspect-ratio:2.7;object-fit:cover}
+.bulletin-cover strong {font:700 clamp(26px,5vw,38px)/1.25 var(--serif);text-wrap:balance}
+.bulletin-credit {display:flex;align-items:baseline;justify-content:space-between;gap:14px;border-top:1px solid var(--line);padding-top:10px;font-size:15px}
+.bulletin-credit b {flex:none;color:var(--rust)}
+.daily-edition:has(.bulletin-cover) .edition-rule time {display:block}
 .edition-rule {display:flex;align-items:center;justify-content:space-between;min-height:59px}
 .edition-rule time {font:14px var(--serif)}
 .press-art {margin:0}

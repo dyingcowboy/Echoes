@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Byline,creditText} from './credit';
-import {go,type Library,type Medium} from './data';
+import {api,go,type Library,type Medium,type Run} from './data';
 import {PressArt,pressSources} from './pressArt';
 import {Glyph} from './print';
 import {youtubeId} from './links';
@@ -47,11 +47,42 @@ export function ProgramArt({url,image,caption,medium}:{url:string;image?:string;
   </span>;
 }
 
-export function Daily({library}:{library:Library}){
+export function Daily({library,refresh,run}:{library:Library;refresh:()=>Promise<void>;run:Run}){
+  const busy=useRef(false);
+  const enabled=!!library.bulletin;
+  useEffect(()=>{
+    if(!enabled)return;
+    function reload(){if(!document.hidden)run(refresh);}
+    const timer=window.setInterval(reload,60000);
+    window.addEventListener('focus',reload);
+    return ()=>{window.clearInterval(timer);window.removeEventListener('focus',reload);};
+  },[enabled]);
   if(isPreview)return <PreviewEdition library={library}/>;
+  const feature=library.bulletin?.feature;
+  function open(key:string){
+    if(busy.current)return;
+    busy.current=true;
+    const start=location.hash;
+    run(async()=>{
+      try{
+        const result=await api<{id:string}>('bulletin/'+key+'/open','POST');
+        if(location.hash===start)go('issue/'+result.id);
+        await refresh();
+      }finally{busy.current=false;}
+    });
+  }
   return <div className="roam-spread">
-    <section className="daily-edition daily-space" aria-labelledby="daily-title">
-      <h2 id="daily-title" className="edition-rule">今日精选</h2>
+    <section className={feature?'daily-edition':'daily-edition daily-space'} aria-labelledby="daily-title">
+      <div className="edition-rule">
+        <h2 id="daily-title">{feature&&!feature.today?'往期荐读':'今日精选'}</h2>
+        {feature&&<time dateTime={feature.day}>{feature.day.replaceAll('-',' · ')}</time>}
+      </div>
+      {feature&&<button className="bulletin-cover" onClick={()=>open(feature.key)}>
+        <img src="/reading-vignette.jpg" alt=""/>
+        <strong>{feature.title}</strong>
+        {feature.intro&&<span>{feature.intro}</span>}
+        <span className="bulletin-credit">{feature.publisher}<b>翻开本期 · {feature.count} 则 →</b></span>
+      </button>}
     </section>
     <aside className="roam-index"><ReadingLinks library={library}/></aside>
   </div>;

@@ -73,7 +73,45 @@ function Collection({ library, run, refresh }: Common) {
   </>;
 }
 
-function Settings({library,run}: Common) {
+type Subscription = {enabled:boolean;version:number;feeds:string[];topics:string[]};
+
+function Subscriptions({run,refresh}:Pick<Common,'run'|'refresh'>) {
+  const [current,setCurrent]=useState<Subscription|null>(null);
+  const [urls,setUrls]=useState(''),[keywords,setKeywords]=useState('');
+  const [pending,setPending]=useState(false);
+  const [saved,setSaved]=useState(false);
+  function update(enabled?:boolean){
+    if(pending)return;
+    setPending(true);
+    run(async()=>{
+      try{
+        const path='bulletin/settings';
+        const value=enabled===undefined ? await api<Subscription>(path) :
+          await api<Subscription>(path,'PUT',{
+            enabled,version:current!.version,
+            feeds:enabled?urls.split(/\s+/).filter(Boolean):current!.feeds,
+            topics:enabled?keywords.split(/[,，、\n]/).map(t=>t.trim()).filter(Boolean):current!.topics
+          });
+        setCurrent(value);setUrls(value.feeds.join('\n'));setKeywords(value.topics.join('、'));
+        setSaved(enabled!==undefined);
+        if(enabled!==undefined)await refresh();
+      }finally{setPending(false);}
+    });
+  }
+  return <details className="subscriptions" onToggle={e=>{if(e.currentTarget.open)update();}}>
+    <summary>每日选读{current?.enabled?' · 已开启':''}</summary>
+    {current&&<form onSubmit={e=>{e.preventDefault();update(true);}} onChange={()=>setSaved(false)}>
+      <label>公开 RSS / Atom 地址<textarea rows={3} value={urls} required disabled={pending}
+        placeholder="每行一个，最多 8 个" onChange={e=>setUrls(e.target.value)}/></label>
+      <label>关注的关键词<input value={keywords} disabled={pending} placeholder="选填，用逗号分隔" onChange={e=>setKeywords(e.target.value)}/></label>
+      <div><button disabled={pending}>{current.enabled?'保存订阅':'开启每日选读'}</button>
+        {current.enabled&&<button type="button" disabled={pending} onClick={()=>update(false)}>暂停每日选读</button>}
+        {saved&&<span role="status">{current.enabled?'已保存':'已暂停'}</span>}</div>
+    </form>}
+  </details>;
+}
+
+function Settings({library,run,refresh}: Common) {
   return <section className="study-settings">
     <a href="#/study">← 书房</a><h1>设置</h1>
     <h2>书房</h2>
@@ -82,6 +120,7 @@ function Settings({library,run}: Common) {
       <a href="#/study/thoughts">阅读档案</a>
       <a href="#/study/room">布置与陈列</a>
     </nav>
+    {'bulletin' in library && <Subscriptions run={run} refresh={refresh}/>}
     <h2>账号与退出</h2>
     <p>书房仅自己可见。</p>
     {invitedPreview && 'can_invite' in library && library.can_invite === true && <Invitations/>}

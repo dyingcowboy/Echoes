@@ -100,7 +100,7 @@ export function Roam({library, run, refresh}: {library: Library; run: Run; refre
       {isLink?'作为音视频打开':'粘贴音视频链接，提取字幕'}<Glyph name="arrow"/>
     </a>}
     {url && <ImportForm key={url} url={url} run={run}/>}</>}
-    <Daily library={library}/>
+    <Daily library={library} refresh={refresh} run={run}/>
   </div>;
 }
 
@@ -122,6 +122,12 @@ function SourceCard({source: s, issue, run, from}: {source: Link; issue: Issue; 
   const [importing, setImporting] = useState(false);
   if(!s.paragraph_id && ['视频','音频'].includes(s.kind)){
     const medium=s.kind==='视频'?'video':'audio';
+    if(issue.from_subscription)return <article className="source-card program-card">
+      <small>播客　／　<Byline item={s} medium={medium}/>{s.source_date&&"　·　"+s.source_date}</small>
+      <h2><a href={s.url} target="_blank" rel="noreferrer">{s.title}</a></h2>
+      {s.excerpt&&<div className="source-preview"><small>节目简介</small><p>{s.excerpt}</p></div>}
+      <div className="source-actions"><a href={s.url} target="_blank" rel="noreferrer">收听节目 ↗</a></div>
+    </article>;
     const target=sourceUrl(issue,s,from);
     return <article className="source-card program-card">
       <small>{s.kind}　／　<Byline item={s} medium={medium}/>　·　检索预览</small>
@@ -136,7 +142,7 @@ function SourceCard({source: s, issue, run, from}: {source: Link; issue: Issue; 
   return <article className="source-card">
     <small>{s.kind!=='检索节选' && (s.kind||'文章')+'　／　'}<Byline item={s}/>{s.source_date&&"　·　"+s.source_date}</small>
     <h2>{href?<a href={href}>{s.title}</a>:s.title}</h2><PressArt url={s.url} imageUrl={s.image_url} caption={s.image_caption} readHref={href}/>
-    {href ? <a className="source-quote" href={sourceUrl(issue,s,from,'quote')}>{s.kind!=='检索节选' && <small>{full?'定位原段':'原刊短摘 · 打开原段'} ↗</small>}<blockquote>{s.quote || s.excerpt}</blockquote></a> :
+    {href ? <a className="source-quote" href={sourceUrl(issue,s,from,'quote')}>{!['检索节选','订阅摘要'].includes(s.kind) && <small>{full?'定位原段':'原刊短摘 · 打开原段'} ↗</small>}<blockquote>{s.quote || s.excerpt}</blockquote></a> :
       <div className="source-preview"><small>{s.excerpt ? '搜索预览 · 原刊正文暂不可得' : '仅原刊链接'}</small>{s.excerpt && <p>{s.excerpt}</p>}</div>}
     {s.reason && <p className="editor-note"><b>入选理由</b>　{s.reason}</p>}
     <div className="source-actions">{href && <a href={href}>{full?'读全文':'打开选读'} →</a>}

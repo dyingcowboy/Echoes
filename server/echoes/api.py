@@ -19,7 +19,7 @@ from .source import RestrictedSource, public_page, short_excerpt, text_blocks
 
 LOCAL_PREREAD = os.getenv("ECHOES_PHASE2") != "1" and not db.invited()
 if LOCAL_PREREAD:
-    from . import preread
+    from . import bulletin, preread
 
 
 @asynccontextmanager
@@ -33,10 +33,15 @@ async def lifespan(app):
         dialogue.migrate(c)
         if LOCAL_PREREAD:
             preread.migrate(c)
+            bulletin.migrate(c)
         if os.getenv("ECHOES_PARALLEL_PREVIEW")!="1":
             c.execute("UPDATE jobs SET state='paused',error='服务已重启，可接着编选。' WHERE state='running'")
     app.state.provider=Provider(settings())
-    yield
+    if LOCAL_PREREAD:
+        with bulletin.worker():
+            yield
+    else:
+        yield
 
 
 app=FastAPI(title="回响",lifespan=lifespan)
@@ -135,6 +140,7 @@ def _require_editions():
 def library():
     with db.transaction() as c:
         return {**({"can_invite": db.room.get() == 0} if db.invited() else {}),
+          **({"bulletin": bulletin.front(c)} if LOCAL_PREREAD and db.room.get() == 0 else {}),
           "visits":db.shelf(c),"notes":dialogue.thoughts(c),"placements":db.rows(c,"""SELECT l.spot,l.paragraph_id,p.revision_id AS revision,p.original
           FROM placements l JOIN paragraphs p ON p.id=l.paragraph_id"""),
           "media":db.rows(c,"SELECT id,title,url,medium,publisher,byline,saved_at,jsonb_array_length(cues) AS count FROM media_items ORDER BY saved_at DESC"),
@@ -177,6 +183,8 @@ def get_issue(issue:str):
         data["total_sources"]=db.one(c,"SELECT COUNT(*) AS total FROM edition_sources WHERE edition_id=%s",(issue,))["total"]
         if db.invited():
             return data  # The shared Preview meter is not an individual reader’s ledger.
+        if LOCAL_PREREAD and db.room.get() == 0:
+            data["from_subscription"] = bool(c.execute("SELECT 1 FROM bulletins WHERE issue=%s", (issue,)).fetchone())
         costs=db.one(c,"SELECT COALESCE(SUM(accounted),0) AS total,COUNT(*) AS calls FROM requests WHERE edition_id=%s",(issue,))
         data["committed_upper_yuan"]=costs["total"]/1_000_000
         data["calls"]=costs["calls"]
@@ -301,7 +309,12 @@ def import_source(body:ImportBody):
 @app.get("/api/articles/{revision}")
 def article(revision:str):
     with db.transaction() as c:
-        return db.read_article(c,revision)
+        article = db.read_article(c,revision)
+        if LOCAL_PREREAD and article["coverage"] == "preview":
+            article["feed_excerpt"] = bool(c.execute("""SELECT 1 FROM edition_sources s
+                JOIN paragraphs p ON p.id=s.paragraph_id WHERE s.kind='订阅摘要' AND p.revision_id=%s
+                LIMIT 1""", (revision,)).fetchone())
+        return article
 
 
 @app.put("/api/visits/{paragraph}")
@@ -443,6 +456,7 @@ app.include_router(media.router)
 app.include_router(daily.router)
 if LOCAL_PREREAD:
     app.include_router(preread.router)
+    app.include_router(bulletin.router)
 
 dist=Path(os.getenv("ECHOES_WEB_DIST", Path(__file__).resolve().parents[2]/"web"/"dist"))
 if dist.is_dir():

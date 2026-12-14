@@ -12,7 +12,7 @@ import './reader.css';
 
 type Mode = '原文' | '译文' | '双语对照';
 type SourceNote = {id:string;paragraph_id:string;body:string};
-type ReadableArticle = Article & {notes:SourceNote[];synopsis:string|null;notice:string|null;image_url?:string;image_caption?:string};
+type ReadableArticle = Article & {notes:SourceNote[];synopsis:string|null;notice:string|null;image_url?:string;image_caption?:string;feed_excerpt?:boolean};
 type ReaderProps = {archive:Pick<Library,'visits'|'issues'>;revision:string;anchor:string;question:string;issue?:string;run:Run;refresh:()=>Promise<void>};
 const modes:Mode[] = ['原文','双语对照','译文'];
 const sizes = [17,19,22,25];
@@ -267,7 +267,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   const lead = <div className="reader-lead">
     {edition && <small className="reader-number">回响　／　№ {periodical(edition).number}</small>}
     <p className="eyeline">{isPreview?'回响　／　原创双语样文 · 只读':<>
-      <Byline item={article}/>　／　{article.coverage==='search'?'检索节选 · 以原刊为准':article.coverage==='link'?'来源预览':article.coverage==='preview'?'原刊短摘':'原刊阅读'}
+      <Byline item={article}/>　／　{article.feed_excerpt?'订阅摘要':article.coverage==='search'?'检索节选 · 以原刊为准':article.coverage==='link'?'来源预览':article.coverage==='preview'?'原刊短摘':'原刊阅读'}
     </>}</p>
     <h1>{title}</h1>
     {question && <p className="reader-origin">从「{question}」读到这里</p>}
@@ -333,7 +333,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
           if(!(event.target as Element).closest('a,button,textarea,input,form')&&!window.getSelection()?.toString())selectLine(p);
         }}>
         <div className="reader-folio"><button type="button" aria-pressed={active} onClick={()=>selectLine(p)}
-          aria-label={'选中第 '+n+' 段'}>{p.marked && <Glyph name="mark"/>} 第 {n} / {list.length} 段</button><span>{isPreview?'试读样文':article.coverage==='search'?'检索节选':article.coverage==='supplied'?'读者提供原文':'原刊文字'}</span></div>
+          aria-label={'选中第 '+n+' 段'}>{p.marked && <Glyph name="mark"/>} 第 {n} / {list.length} 段</button><span>{isPreview?'试读样文':article.feed_excerpt?'订阅摘要':article.coverage==='search'?'检索节选':article.coverage==='supplied'?'读者提供原文':'原刊文字'}</span></div>
         <div id={active?'reading-copy':undefined} className={'reader-columns'+(mode==='双语对照'?' pair':'')}>
           {(mode!=='译文' || !p.translation) && <div role="group" aria-label="原文"><p className={active?'original':'reader-original'}>{p.original}</p></div>}
           {mode!=='原文' && <div role="group" aria-label={isPreview?'样文译文':'由 AI 翻译'}>{p.translation ? <p className={active?'translated':'reader-translation'}>{p.translation}</p> :

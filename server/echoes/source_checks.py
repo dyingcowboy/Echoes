@@ -40,11 +40,13 @@ class SourceChecks:
     It returns an opaque version that changes with the grant or input, or None on withdrawal.
     """
     def __init__(self, *, room: int, transaction: Callable[[], ContextManager],
-                 version: Callable[[object, int, date, str], str | None], clock: Callable[[], datetime]):
+                 version: Callable[[object, int, date, str], str | None], clock: Callable[[], datetime],
+                 free: bool = False):
         if type(room) is not int or not 0 <= room <= 999:
             raise db.Problem("缺少有效书房。", 403)
         self.room, self.transaction = room, transaction
         self.version, self.clock = version, clock
+        self.reservation = 0 if free else RESERVATION
 
     def _valid(self, c, row):
         return self.version(c, self.room, row["day"], row["source"]) == row["version"]
@@ -59,20 +61,21 @@ class SourceChecks:
                       (task, self.room, day, source, version))
         return task
 
-    def claim(self) -> Claim | None:
+    def claim(self, task: str | None = None) -> Claim | None:
         while True:
             with self.transaction() as c:
                 now = self.clock()
                 row = c.execute("""SELECT * FROM source_checks WHERE room=%s AND state IN ('queued','ready')
+                    AND (%s::text IS NULL OR id=%s)
                     AND (lease_until IS NULL OR lease_until<=%s)
                     ORDER BY state='ready' DESC,reservation IS NOT NULL DESC,day,id
-                    LIMIT 1 FOR UPDATE SKIP LOCKED""", (self.room, now)).fetchone()
+                    LIMIT 1 FOR UPDATE SKIP LOCKED""", (self.room, task, task, now)).fetchone()
                 if not row:
                     return None
                 if not self._valid(c, row):
                     self._stop(c, row)
                     continue
-                reservation = row["reservation"] or db.reserve(c, "source_check", RESERVATION, 20_000_000)
+                reservation = row["reservation"] or db.reserve(c, "source_check", self.reservation, 20_000_000)
                 c.execute("""UPDATE source_checks SET run=run+1,lease_until=%s,reservation=%s
                              WHERE id=%s""", (now + LEASE, reservation, row["id"]))
                 return Claim(row["id"], row["run"] + 1)
@@ -131,7 +134,7 @@ class SourceChecks:
                                AND received_at IS NULL FOR UPDATE""", (self.room, key)).fetchone()
             if not row:
                 return False
-            if type(amount) is not int or not 0 <= amount <= RESERVATION:
+            if type(amount) is not int or not 0 <= amount <= self.reservation:
                 raise db.Problem("来源回执无效。", 409)
             if evidence is not None and (not isinstance(evidence, str) or not evidence.strip()):
                 raise db.Problem("来源凭据无效。", 409)

@@ -9,6 +9,12 @@
 | [普通对谈](../server/echoes/dialogue.py) | `recall_reading` | 应用 | 最多两篇已读材料各一段，相关手记及署名、有效修订。接续指定思想时才取该条续写 |
 | 普通对谈 | `recall_conversation` | 应用 | 初访线索、当前对谈前文、相关旧问题及联想反馈。兴趣和旧提问不证明读过原文 |
 
+## 外部只读工具
+
+本地[每日选读](../server/echoes/bulletin.py)独立调用 [MCP 客户端](../server/echoes/mcp_client.py)。仅允许 `read_feed({url})`，每次传一条读者启用的公开 HTTPS 订阅地址。内置[订阅服务](../server/echoes/feed_server.py)读取 RSS 或 Atom，仅允许同域 HTTPS 跳转。返回的订阅摘要、节目简介及链接只作候选。读者资料、关键词、对谈、密钥和书房编号都不发给该工具。
+
+可选的 `ECHOES_FEED_MCP` 只接受本机操作者信任的兼容可执行文件绝对路径。该进程以本机用户权限运行，应使用可信程序。它需支持 [MCP 2025-11-25 stdio](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports)，只列出 `read_feed`，通过 `structuredContent.items` 返回包含 `url`、`title`、`publisher`、`byline`、`excerpt`、`date`、`kind` 的数组。日期采用 ISO 日期或含时区时间，类别限「文章」和「播客」。一次会话限 20 秒、1 MiB。其他外部应用和账号尚未接入。
+
 ## 产品接口
 
 **以下路由都不直接开放给模型。** 表中操作由应用处理。登录和邀请注册可匿名发起，其余 `/api/` 请求与初访页面由[服务端会话](../server/echoes/api.py)绑定书房。书房编号由服务端确定，删除、改偏好、分享邀请和保存思想须由读者操作。
@@ -34,6 +40,8 @@
 | `GET /api/library` · `GET /api/study/topics` · `GET /api/budget` | 读书房索引、已读主题和本地额度记录。模型无权读取整库或改预算 |
 | `POST /api/issues` · `GET /api/issues/{issue}` | [手动编刊](../server/echoes/editorial.py)可外访、计费。按问题、起点、前问及品味复用刊号，凭刊号查进度与已核实来源 |
 | `POST /api/issues/{issue}/{operation}` · `POST /api/daily` | 暂停或恢复已有任务，恢复可计费。[当日推荐](../server/echoes/daily.py)按请求领取，重试可能再次外访、计费 |
+| `GET /api/bulletin/settings` · `PUT /api/bulletin/settings` | 本地订阅设置，按版本更新。开启后由后台外访。首页只从书房索引读已备好的封面，不调用旧的推荐接口 |
+| `POST /api/bulletin/{token}/open` | 核对当前推荐后，把该期写入往期。重复翻开返回同一刊号，失效后回漫游刷新 |
 | `PUT /api/issues/{issue}/shelf` · `DELETE /api/issues/{issue}/shelf` | 依刊号上架或取下。上架要求已有核实材料，重复上架不改时间 |
 | `POST /api/import` · `POST /api/import/text` · `GET /api/articles/{revision}` | 链接导入会外访，补取预览可计费。粘贴导入保留私人来源标识。按版本回查原段和可读范围 |
 | `PUT /api/visits/{paragraph}` · `DELETE /api/visits/{paragraph}` | 写足迹，可更新刊内进度。撤回还会移除对应标记、问题和陈列，不能由预读触发 |
@@ -50,6 +58,7 @@
 | `PUT /api/dialogue/{turn}/feedback` · `PUT /api/dialogue/{turn}/keep` | 更新联想反馈或主动收藏有依据的联想。已收藏时返回原手记编号 |
 | [预读](../server/echoes/preread.py) · `GET /api/pre-read` · `PUT /api/pre-read` | 读写平时的选法，修改或清除须匹配当前版本 |
 | `POST /api/pre-read` · `POST /api/pre-read/source` | 挑选可计费，登记请求编号，拒绝重复提交。回查核对同一请求、选法版本、在架来源、原文版本和段落，不写足迹 |
+| `POST /api/pre-read/feedback` · `PUT /api/pre-read/learning` | 每份有效选段回执只接受一次明确反馈。按版本暂停、恢复或遗忘所学。均不调用模型 |
 | `PUT /api/notes/{note}` · `DELETE /api/notes/{note}` · `PUT /api/thoughts/{key}` | 按编号保存、删除手记，或修订思想与个人补记 |
 | `GET /api/thoughts/{key}/trail` · `POST /api/thoughts/{key}/trail` | 读写续写记录。同一条目编号可重交相同内容，冲突时重新读取 |
 | `GET /api/wiki` · `GET /api/wiki/{article}` · `PUT /api/wiki/{article}` · `DELETE /api/wiki/{article}` | 按文章查已读依据与变更。修订、撤回都会追加版本，不自动重放 |
