@@ -1,40 +1,46 @@
 # 回响 · Echoes
 
-让每一次好奇都有回响。
+**让一次好奇有下文。**
 
-回响是一间个人阅读书房。从一个感兴趣的问题出发，选读一期专题，沿着原文和尤利西斯聊几句，留下自己的想法。隔日再来，可以从书房找回那一段，继续读、写或聊。
+在回响，你有一间私人书房，也有一位陪你阅读和思考的 AI 伙伴——尤利西斯（Ulysses）。
 
-**0.116 已可在本地持续试用。** 已验证真实检索、流式对谈、数据库重启与记录回读。真实跨日和 iPhone Safari 真机仍待验证，进度见[产品上下文](PRODUCT_CONTEXT.md#1-当前状态)。
+一个转眼就会忘记的问题，可以成为一期文化杂志。第一次来，尤利西斯帮你找到值得读的第一篇。相处久了，我们希望它能懂得你的兴趣和审美，把散落在不同年月里的阅读和思考联系起来，帮你看见自己一直在追问什么。
+
+## 一次尤里卡时刻
+
+假设你读了两篇影评，相隔几周。[《帕特森》](https://bleeckerstreetmedia.com/paterson)里，写诗的公交司机每天开着车走同一条路线。[《烟》](https://www.youtube.com/watch?v=JGV_h36uZ5E)里，烟店老板每天在同一时刻拍下同一个街角。
+
+> **你**　为什么他们的日子每天都一样，我却一点也不觉得无聊？
+>
+> **尤利西斯**　一个人固定了路线，一个人固定了取景框。要是每天都换一个街角，你还会发现那个天天路过的人，今天没来吗？
+
+两次阅读之间，忽然多了一条你没想到的联系。这就是回响想带来的「尤里卡时刻」（Aha Moment）。你可以回看两处原文，也可以说「没感觉」。只有点下「记下这一刻」，这条联想才会收入书房，等你接着写。
+
+## 从漫游到相遇
+
+| 板块 | 你可以做什么 |
+| --- | --- |
+| **漫游** | 从一个问题出发，翻开一期杂志，找到值得读的第一篇。 |
+| **对谈** | 指着一段原文和尤利西斯聊，把模糊的感受说清楚。 |
+| **书房** | 从书架取下旧刊，翻到上次读的那一页，接着写当时的想法。 |
+| **相遇**（未来） | 走进彼此愿意开放的书房，读对方喜欢的作品，也和对方的 AI 伙伴聊聊。 |
+
+## AI Native 架构
+
+漫游、对谈和书房共享同一位尤利西斯。我们的设计目标是让 **Agent 的判断与应用的执行解耦**。换一种发现联系的方法，读者的权限、预算和保存规则依然有效。
+
+![回响目标架构。读者通过漫游、对谈和书房与尤利西斯交流。应用管理权限、预算、记录和出处。自主记忆、主动探索及相遇待实现。](docs/architecture.svg)
+
+**[1] 尤利西斯 · Agent**　本地版能结合你读过的原文和写下的手记，在对谈中提出联想。未来，尤利西斯将有自己的长期目标和计划，在你离开后也能主动寻找材料。你也将能查看它记住了什么，纠正它，或请它忘记。
+
+**[2] 应用工程**　程序逐一核对尤里卡的两处原话，缺一处就不点亮。未来，应用可在你授权的范围和预算内执行尤利西斯的计划，超出任一限制就先征求你的同意。
+
+**[3] AI Native 开发**　人和编码 Agent 一起设计、实现和验证回响。[自动测试](server/tests/test_study.py)检查程序能否拦下虚构的引文。联想是否有启发，留给读者判断。
 
 ## 从哪里读源码
 
-前端从 [web/index.html](web/index.html) 加载 [main.tsx](web/src/main.tsx)。React 组件使用 TypeScript，文件扩展名为 `.tsx`。沿着一次阅读可以找到这些实现。
+[React + TypeScript](web/src/main.tsx) · [Python + FastAPI](server/echoes/api.py) · [PostgreSQL](server/echoes/schema.sql) · [DeepSeek](server/echoes/provider.py)
 
-| 想了解什么 | 从这里开始 |
-| --- | --- |
-| 漫游、提问和阅读 | [漫游](web/src/roam.tsx) · [阅读器](web/src/reader.tsx) |
-| 从原段对谈、保存想法 | [对谈](web/src/talk.tsx) · [服务端对谈](server/echoes/dialogue.py) · [思想轨迹](web/src/thoughtTrail.tsx) |
-| 在书房找回旧刊 | [书房](web/src/study.tsx) · [书架与续读](web/src/issueShelf.tsx) |
-| 请求怎样到达数据库 | [前端数据接口](web/src/data.ts) → [Python / FastAPI](server/echoes/api.py) → [PostgreSQL](server/echoes/db.py) |
+[漫游选材](server/echoes/editorial.py) · [对谈与尤里卡](server/echoes/dialogue.py) · [书房](web/src/study.tsx) · [思想轨迹](web/src/thoughtTrail.tsx)
 
-设计探索放在 [prototype/](prototype/)，历代 PRD、单文件原型与回归用例保留在 [releases/](releases/)。两处的 HTML 由 [.gitattributes](.gitattributes) 排除在 GitHub 语言统计之外，仍可打开和测试。
-
-## 本地运行
-
-准备 Git、Node.js、pnpm、uv 和 Docker Desktop（含 Compose）。从仓库根目录执行。
-
-1. **先检查。** `bash scripts/dev-local.sh check` 按锁文件安装依赖，构建前端并运行回归。无需模型密钥。没有测试数据库时，依赖 PostgreSQL 的测试会显示跳过。
-2. **准备私人书房。** 登录需要[认证模块](server/echoes/auth.py)可读的 bcrypt 格式 htpasswd 文件，默认路径为 `~/.config/echoes/mobile/reader.htpasswd`，也可用 `ECHOES_READER_AUTH` 指定。模型配置由[服务端](server/echoes/provider.py)读取，使用环境变量或 `~/.config/echoes/server.env`。凭据和私人资料保留在仓库外。
-3. **启动。** 运行 `bash scripts/dev-local.sh`，或在 Mac 双击[启动回响.command](启动回响.command)。服务就绪后打开 [127.0.0.1:8765](http://127.0.0.1:8765)。在服务终端按 Ctrl+C 停止应用。
-
-## 版本与交付
-
-`main` 是默认源码分支。开发中的改动先在独立分支验证。受保护的云端试用由 `codex/echoes-preview` 的独立部署包更新，功能范围见[邀请版说明](deploy/phase4/README.md)。更新源码不会自动发布生产服务。
-
-### 检查与发布
-
-- 推送源码分支或向 `main` 提 PR 后，查看 [Echoes CI](https://github.com/dyingcowboy/Echoes/actions/workflows/ci.yml) 的本地版和邀请版两项检查。先在功能分支跑绿，再将同一提交合入主线。
-- 更新邀请版时，等 `main` 的 CI 通过，在 [Publish invited Preview](https://github.com/dyingcowboy/Echoes/actions/workflows/preview.yml) 选 `main`，点 **Run workflow**。也可执行 `gh workflow run preview.yml --ref main`。选中 `dry_run` 可先查看差异。
-- 工作流使用这个提交已经测过的包。[发布、数据库变更和回退](deploy/phase4/README.md#github-actions-发布) · [打开固定入口](https://echoesroom.vercel.app/)。
-
-[开发和验收](docs/WORKFLOW.md#并行开发与集成) · [工程案例](docs/AI_NATIVE_ENGINEERING.md) · [部署与回退](deploy/README.md#git-分支预览)
+[本地运行](docs/WORKFLOW.md#本地开发和版本管理) · [技术选型](docs/ARCHITECTURE.md) · [工程指南](docs/AI_NATIVE_ENGINEERING.md) · [部署](deploy/README.md) · [邀请版试用](https://echoesroom.vercel.app/)（暂未开放尤里卡）

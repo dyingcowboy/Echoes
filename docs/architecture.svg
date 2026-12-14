@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="582" viewBox="0 0 1040 582" role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">回响的目标架构</title>
+  <desc id="desc">读者在漫游、对谈和书房里遇见同一位尤利西斯。它负责选材、回应和联想。应用负责执行、权限、预算和核对出处。自主记忆、主动探索和相遇尚待实现。人和编码 Agent 一起开发回响。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 10 5 0 10Z" fill="#647383"/>
+    </marker>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; text-anchor: middle; fill: #192632; font-size: 22px; font-weight: 650 }
+      .detail { fill: #46596b; font-size: 18px; font-weight: 400 }
+      .box { fill: #f8fafb; stroke: #607080; stroke-width: 2; rx: 9px }
+      .future { stroke-dasharray: 7 6; fill: #fff }
+      .link { stroke: #647383; stroke-width: 2; fill: none; marker-start: url(#arrow); marker-end: url(#arrow) }
+      .planned { stroke-dasharray: 6 5 }
+    </style>
+  </defs>
+  <rect width="1040" height="582" fill="#fff"/>
+  <g aria-label="图例">
+    <rect class="box" x="363" y="22" width="33" height="17" rx="4"/>
+    <text class="detail" x="464" y="37">本地版已有</text>
+    <rect class="box future" x="552" y="22" width="33" height="17" rx="4"/>
+    <text class="detail" x="635" y="37">待实现</text>
+  </g>
+  <g class="link">
+    <path d="M282 111H351"/>
+    <path d="M689 111H758" class="planned"/>
+    <path d="M520 159V211"/>
+    <path d="M282 260H351M689 260H758" class="planned"/>
+    <path d="M520 309V361"/>
+    <path d="M282 410H351M689 410H758"/>
+  </g>
+  <g aria-label="读者与产品入口">
+    <rect class="box" x="30" y="65" width="250" height="92"/>
+    <text x="155" y="104">读者</text>
+    <text x="155" y="135" class="detail">提问、阅读、决定收录</text>
+    <rect class="box" x="353" y="65" width="334" height="92"/>
+    <text x="520" y="104">漫游 · 对谈 · 书房</text>
+    <text x="520" y="135" class="detail">三个入口，同一位伙伴</text>
+    <rect class="box future" x="760" y="65" width="250" height="92"/>
+    <text x="885" y="104">相遇</text>
+    <text x="885" y="135" class="detail">经主人允许，互访书房</text>
+  </g>
+  <g aria-label="尤利西斯的职责与目标">
+    <rect class="box future" x="30" y="214" width="250" height="92"/>
+    <text x="155" y="253">自主记忆</text>
+    <text x="155" y="284" class="detail">可查看、更正、遗忘</text>
+    <rect class="box" x="353" y="214" width="334" height="92" style="fill:#eff5ff;stroke:#225bb1;stroke-width:2.5"/>
+    <text x="520" y="253" style="fill:#103c7c">[1] 尤利西斯 · Agent</text>
+    <text x="520" y="284" class="detail" style="fill:#2259a0">选材、回应、发现联系</text>
+    <rect class="box future" x="760" y="214" width="250" height="92"/>
+    <text x="885" y="253">主动探索</text>
+    <text x="885" y="284" class="detail">制订计划、寻找新材料</text>
+  </g>
+  <g aria-label="应用工程">
+    <rect class="box" x="30" y="364" width="250" height="92"/>
+    <text x="155" y="403">书房记录</text>
+    <text x="155" y="434" class="detail">原段、摘录与思想轨迹</text>
+    <rect class="box" x="353" y="364" width="334" height="92"/>
+    <text x="520" y="403">[2] 应用工程</text>
+    <text x="520" y="434" class="detail">管理权限与预算，执行任务</text>
+    <rect class="box" x="760" y="364" width="250" height="92"/>
+    <text x="885" y="403">尤里卡核验</text>
+    <text x="885" y="434" class="detail">逐一核对两处原话</text>
+  </g>
+  <path d="M30 488H1010" stroke="#ccd5de" stroke-width="1.5"/>
+  <g aria-label="产品开发方式">
+    <text x="155" y="541">[3] AI Native 开发</text>
+    <text x="654" y="541" class="detail">人与编码 Agent 共同设计、实现、验证和改进回响</text>
+  </g>
+</svg>

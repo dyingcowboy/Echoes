@@ -80,6 +80,8 @@
 
 ### 本地开发和版本管理
 
+首次使用时，可先运行 `bash scripts/dev-local.sh check`，无需模型密钥。登录私人书房前，按[认证模块](../server/echoes/auth.py)的约定准备 bcrypt 格式的 htpasswd 文件，默认路径为 `~/.config/echoes/mobile/reader.htpasswd`，也可用 `ECHOES_READER_AUTH` 指定。模型配置由[服务端](../server/echoes/provider.py)从环境变量或 `~/.config/echoes/server.env` 读取。凭据和私人资料留在仓库外。
+
 在项目根目录运行下表命令。本机需安装 Git、Node.js、pnpm、uv 和 Docker Desktop（含 Compose）。使用既有私人书房账号和模型配置。
 
 | 目的 | 命令或操作 |
