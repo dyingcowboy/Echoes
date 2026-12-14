@@ -66,6 +66,16 @@ def evidence(conn, question, anchor=None, seek_connection=False, *, focus=None):
     query = terms(question)
     visits = db.shelf(conn)
     notes = [focus] if focus else thoughts(conn, preview=False)
+    context_ids = focus["references"] if focus else []
+    if focus and focus["turn_id"] and not context_ids:
+        # A moment citing two reader messages can still have a reading context.
+        # Only rank those passages among current visits, without changing the cited sources.
+        context_ids = [row["paragraph_id"] for row in db.rows(conn, """
+            SELECT tp.paragraph_id FROM connections c
+            JOIN conversations t ON t.id=c.turn_id
+            JOIN turn_paragraphs tp ON tp.turn_id IN (t.id, t.previous_id)
+            WHERE c.turn_id=%s AND c.quotes ? ('turn:' || tp.turn_id)""", (focus["turn_id"],))]
+
     annotations = {}
     for note in notes:
         if note["paragraph_id"]:
@@ -85,7 +95,7 @@ def evidence(conn, question, anchor=None, seek_connection=False, *, focus=None):
             score += 1
         if anchor == visit["id"]:
             score += 1000
-        if focus and visit["id"] in focus["references"]:
+        if visit["id"] in context_ids:
             score += 500
         if score or compare:
             ranked.append((score, visit))

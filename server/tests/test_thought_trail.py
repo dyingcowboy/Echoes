@@ -43,6 +43,22 @@ class ThoughtRecallTests(unittest.TestCase):
             self.assertFalse(dialogue.evidence(None, "神话改编")[1])
             self.assertEqual(dialogue.evidence(None, "停顿")[1], notes)
 
+    def test_reader_quotes_keep_reading_context_only_on_explicit_continuation(self):
+        # The moment cites two reader messages. Its associated reading isn't a quoted source.
+        self.note["references"] = []
+
+        def rows(conn, sql, args=()):
+            if "turn_paragraphs" in sql:
+                self.assertEqual(args, ("original",))
+                return [{"paragraph_id": "p"}, {"paragraph_id": "removed"}]
+            return []
+        with patch.object(db, "rows", side_effect=rows):
+            hits, notes, _ = dialogue.dialogue_evidence(None, self.body)
+            self.assertEqual([h["id"] for h in hits], ["p"])
+            self.assertEqual(notes[0]["author"], "尤利西斯")
+            self.assertEqual(self.note["references"], [])
+            self.assertEqual(dialogue.evidence(None, "接着聊吧"), ([], []))
+
     def test_unknown_thought_cannot_fall_back_to_a_different_note(self):
         with self.assertRaises(db.Problem) as failure:
             dialogue.dialogue_evidence(None, dialogue.Chat(question="神话改编", thought_id=uuid4()))
@@ -141,6 +157,25 @@ class ThoughtPersistenceTests(unittest.TestCase):
         self.assertFalse(db.rows(self.c, "SELECT id FROM thought_entries WHERE note_id=%s", (str(second),)))
         with self.assertRaises(db.Problem):
             dialogue.get_trail(second)
+
+    def test_reading_from_quoted_turns_is_context_not_moment_evidence(self):
+        original = "两人几乎同时笑了。"
+        version = db.store_article(self.c, "https://example.org/voices", "访谈", [original], "full")
+        passage = db.read_article(self.c, version)["paragraphs"][0]
+        first = dialogue.Chat(question="我注意到停顿。", anchor=passage["id"])
+        second = dialogue.Chat(question="接话很有意思。", previous="one")
+        quotes = {"turn:one": first.question, "turn:two": second.question}
+        dialogue.save_reply(first, "one", "说说看。", [passage], [])
+        dialogue.save_reply(second, "two", "接着聊。", [], [],
+                            {"thought": "停顿和接话的关系。", "quotes": quotes})
+        note_id = dialogue.keep("two")["note_id"]
+        query = dialogue.Chat(question="接着聊吧", thought_id=note_id)
+        hits, _, _ = dialogue.dialogue_evidence(self.c, query)
+        self.assertEqual([(r["revision"], r["original"]) for r in hits], [(version, original)])
+        self.assertEqual(dialogue.notes_with_sources(self.c, note_id)[0]["references"], [])
+        self.assertEqual(dialogue.get_turn("two")["candidate"]["quotes"], quotes)
+        self.c.execute("DELETE FROM visits WHERE paragraph_id=%s", (passage["id"],))
+        self.assertFalse(dialogue.dialogue_evidence(self.c, query)[0])
 
     def test_saved_moment_reopens_with_latest_reader_quote_and_a_link_back(self):
         key = uuid4()
