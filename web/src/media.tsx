@@ -90,7 +90,9 @@ export function MediaDesk({params,id,library,refresh,run}:{params:URLSearchParam
   const [busy,setBusy]=useState(''),[status,setStatus]=useState(''),[saved,setSaved]=useState(id);
   const stop=useRef(false);
   const file=useRef<HTMLInputElement>(null);
-  const back=issue?'#/issue/'+encodeURIComponent(issue):id?'#/study/media':'#/roam';
+  const via=params.get('via');
+  const context=(via==='shelf'||via==='study')?via:'';
+  const back=issue?'#/issue/'+encodeURIComponent(issue)+(context?'?from='+context:''):id?'#/study/media':'#/roam';
   const backTitle=issue?'返回专题':id?'音视频收藏':'漫游';
   const medium=detectMedia(url)||(params.get('medium')==='audio'?'audio':'video');
   const known=library.media?.find(m=>m.url===url||(youtubeId(url)&&youtubeId(m.url)===youtubeId(url)));
@@ -98,7 +100,7 @@ export function MediaDesk({params,id,library,refresh,run}:{params:URLSearchParam
     if(cloudTest&&!id)return;
     stop.current=false;
     let active=true;
-    if(!id&&known){go('media/'+known.id+(issue?'?issue='+encodeURIComponent(issue):''));return;}
+    if(!id&&known){go('media/'+known.id+(issue?'?issue='+encodeURIComponent(issue)+(context?'&via='+context:''):''));return;}
     if(!id&&!url)return;
     const fields={url,title:params.get('title')||'',medium,publisher:params.get('publisher')||'',byline:params.get('byline')||''};
     if(!id&&youtubeId(url))setItem({...fields,url:'https://www.youtube.com/watch?v='+youtubeId(url),

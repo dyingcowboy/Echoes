@@ -7,6 +7,7 @@ COPY web/index.html web/tsconfig.json web/vite.config.ts ./
 COPY web/src/ src/
 COPY web/public/ public/
 COPY prototype/press/ /app/prototype/press/
+COPY prototype/study-shelf/prints.jpg /app/prototype/study-shelf/prints.jpg
 RUN pnpm run build
 
 FROM python:3.14-slim-bookworm@sha256:b295aff0442bf828c71e01c8e6f4eab2076635fd84acc31099132efda6baffb7 AS python-base

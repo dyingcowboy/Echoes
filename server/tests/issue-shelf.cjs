@@ -1,0 +1,107 @@
+// Run against the built local edition. A new DOM has no previous browser storage.
+const assert=require('node:assert/strict');
+const fs=require('node:fs'), path=require('node:path');
+const {JSDOM}=require('jsdom');
+const root=path.resolve(process.argv[2]||'web/dist');
+const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+const bundle=fs.readFileSync(path.join(root,html.match(/src="(\/assets\/[^"]+\.js)"/)[1]),'utf8');
+const url='https://example.org/interview';
+const issue={id:'film',number:4,title:'城堡里的魔术',question:'为什么是这座城堡？',state:'ready',saved:false};
+const other={...issue,id:'reading',title:'另一册',number:8,saved:true,saved_at:'2026-12-10'};
+const library={profile:{onboarding_complete:true},issues:[other,issue],visits:[],turns:[],notes:[],placements:[]};
+const paragraphs=['first','end'].map((id,ordinal)=>({id,ordinal,original:'段落 '+id,translation:'译文',marked:false}));
+const source={paragraph_id:'first',revision:'essay',url,title:'访谈',kind:'文章',quote:'段落 first'};
+const reply=(data,ok=true)=>({ok,json:async()=>structuredClone(data)});
+const writes=[],unexpected=[];
+async function fetch(route,{method,body}={}) {
+  if(route==='/api/library')return reply(library);
+  if(route==='/api/study/topics')return reply([]);
+  if(route==='/api/issues/film')return reply({...issue,sources:[source]});
+  if(route==='/api/issues/reading')return reply({...other,sources:[{...source,revision:null,paragraph_id:null}]});
+  if(route==='/api/issues/film/shelf'){
+    writes.push(method);
+    if(writes.length===1)return reply({detail:'连接中断'},false);
+    issue.saved=method==='PUT';
+    issue.saved_at=issue.saved?'2026-12-14':null;
+    return reply({saved:issue.saved});
+  }
+  if(route==='/api/articles/essay')return reply({id:'essay',title:'访谈',url,coverage:'full',notes:[],paragraphs});
+  if(route.startsWith('/api/visits/')&&method==='PUT'){
+    const para=paragraphs.find(p=>p.id===route.split('/').at(-1));
+    assert.deepEqual(JSON.parse(body),{question:issue.question,issue:'film'});
+    issue.resume_revision='essay';issue.resume_paragraph=para.id;
+    library.visits=[{...para,questions:[issue.question],revision:'essay',article_id:'article',url,title:'访谈',visited_at:'2026-12-14'}];
+    return reply({saved:true});
+  }
+  unexpected.push(route);
+  throw Error(route);
+}
+let w;
+function open(hash) {
+  w?.close();
+  w=new JSDOM(html,{url:'https://echoes.test/'+hash,runScripts:'outside-only',pretendToBeVisual:true}).window;
+  w.fetch=fetch;
+  w.scrollTo=w.scrollBy=w.HTMLElement.prototype.scrollIntoView=()=>{};
+  w.eval(bundle.replaceAll('import.meta.url','"https://echoes.test/assets/module.js"'));
+}
+const find=selector=>w.document.querySelector(selector);
+async function until(test) {
+  for(let i=0;i<180;i++){
+    if(test())return;
+    await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  throw Error('Timed out: '+test+' '+w.location.hash+' '+w.document.body.textContent.slice(0,350));
+}
+(async()=>{
+  open('#/issue/film');
+  await until(()=>find('.issue-cover'));
+  const cover=find('.issue-cover').outerHTML;
+  assert.match(cover,/№ 04/);
+  find('.issue-binding a').click();
+  await until(()=>find('#line-first') && issue.resume_paragraph==='first');
+  assert.deepEqual(writes,[]);
+  assert.ok(find('.reader-issue button'));
+  find('#line-end .reader-folio button').click();
+  await until(()=>issue.resume_paragraph==='end');
+  find('.reader-back').click();
+  await until(()=>find('.read-issue'));
+  assert.match(find('.read-issue').hash,/essay\/end/);
+  find('.shelf-control button').click();
+  await until(()=>find('.shelf-control [role=alert]'));
+  assert.equal(issue.saved,false);
+  assert.equal(find('.shelf-control a'),null);
+  find('.shelf-control button').click();
+  await until(()=>find('.shelf-control a'));
+  find('.shelf-control a').click();
+  await until(()=>find('.issue-rack'));
+  assert.equal(find('.issue-cover').outerHTML,cover);
+  assert.match(find('.shelf-book').textContent,/第 2 段/);
+  find('.issue-rack a').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
+  await until(()=>find('.rack-index strong').textContent===other.title);
+  find('.issue-rack a').click();
+  await until(()=>find('.issue-blurb'));
+  assert.match(find('.issue-blurb').textContent,/仅有来源预览或链接/);
+  assert.equal(find('.read-issue'),null);
+  open('#/study/reunion?issue=film');
+  await until(()=>find('.issue-rack a'));
+  find('.issue-rack a').click();
+  await until(()=>find('#line-end') && w.location.hash.startsWith('#/read/essay/end?'));
+  assert.match(find('.reader-back').hash,/from=shelf/);
+  find('.reader-back').click();
+  await until(()=>find('.magazine>a'));
+  find('.magazine>a').click();
+  await until(()=>find('.saved-issues button:not([aria-label])'));
+  find('.shelf-control button').click();
+  await until(()=>find('.rack-index strong')?.textContent===other.title);
+  assert.equal(issue.saved,false);
+  assert.equal(library.visits[0].id,'end');
+  assert.deepEqual(writes,['PUT','PUT','DELETE']);
+  assert.deepEqual(unexpected,[]);
+  library.visits=[];
+  open('#/study/reunion');
+  await until(()=>find('.issue-rack'));
+  assert.match(w.document.body.textContent,/还没有阅读足迹/);
+  assert.equal(find('.rack-index strong').textContent,other.title);
+  assert.equal(other.resume_paragraph,undefined);
+  console.log('OK: cover, explicit save and retry, unread shelf, links, resume after reopen, remove without losing visits.');
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w?.close());

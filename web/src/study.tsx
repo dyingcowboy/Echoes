@@ -5,6 +5,7 @@ import { TalkSources, type Conversation } from './talk';
 import { cloudTest, isPreview } from './preview';
 import { newThoughtId, talkTurnLink, ThoughtTrail, type ThoughtEditor } from './thoughtTrail';
 import './study.css';
+import {SavedIssues} from './issueShelf';
 import {StudyCollections} from './collections';
 import {StudyScene} from './studyScene';
 
@@ -126,13 +127,14 @@ function Shelf({ library, refresh, run, params }: Common & {params: URLSearchPar
   const visible = books.filter(b => (!theme || b.themes.includes(theme)) && (!kind || (b.kinds.length ? b.kinds : ['未标注']).includes(kind)));
   if (order === 'older') visible.reverse();
   const notes: Thought[] = library.notes;
-  return <><p>读过的文章按篇收在这里。展开一篇，找回原段、摘录和想法。</p>
+  return <>{!cloudTest && !isPreview && <SavedIssues issues={library.issues} selected={params.get('issue')||''} refresh={refresh}/>}
+    <h2>阅读足迹</h2><p>展开一篇读过的文章，找回原段、摘录和想法。</p>
     {books.length > 0 && <div className="shelf-filters">
       <label>体裁<select value={kind} onChange={e=>change('kind',e.target.value)}><option value="">全部体裁</option>{[...new Set(books.flatMap(b=>b.kinds.length?b.kinds:['未标注']))].map(k=><option key={k}>{k}</option>)}</select></label>
       <label>主题<select value={theme} onChange={e=>change('theme',e.target.value)}><option value="">全部主题</option>{[...new Set(books.flatMap(b=>b.themes))].map(k=><option key={k}>{k}</option>)}</select></label>
       <label>阅读时间<select value={order} onChange={e=>change('order',e.target.value)}><option value="">最近读过</option><option value="older">最早读过</option></select></label>
     </div>}
-    {!visible.length && <p>{books.length ? '没有符合筛选的文章。' : '书架等待第一篇阅读。'} <a href={books.length?'#/study/reunion':'#/roam'}>{books.length?'清空筛选':'去漫游'}</a></p>}
+    {!visible.length && <p>{books.length ? '没有符合筛选的文章。' : '还没有阅读足迹。'} <a href={books.length?'#/study/reunion':'#/roam'}>{books.length?'清空筛选':'去漫游'}</a></p>}
     {visible.map(({visits}) => {const recent = visits[0]; return <details className="shelf-book" key={recent.article_id}>
       <summary><small>{creditText(recent)} · {date(recent.visited_at)}</small><strong>{recent.title}</strong>
         <span>上次读到第 {recent.ordinal+1} 段 · {visits.length} 段足迹 · {visits.filter(v=>v.marked).length} 处摘录</span></summary>
