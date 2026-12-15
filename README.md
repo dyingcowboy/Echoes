@@ -80,10 +80,10 @@
 
 ![《镜头前的人》编刊示意。尤利西斯安排一人查导演访谈，另一人独立决定从被拍者入手。两路并行交稿后，主编先看备选稿，仍缺一手材料时再派人补查。](docs/readme/editorial-flow.svg)
 
-**让一位研究员自己选方向。** 以《镜头前的人》为例，尤利西斯请 A 查导演访谈，只把读者的问题交给 B。B 可以去读被拍者公开的日记，也可以找影片上映后他们接受的采访。两人各自拟定检索词、查阅原刊，交稿前看不到彼此的结论。
+**让一位研究员自己选方向。** 以《镜头前的人》为例，尤利西斯请 A 查导演访谈，只把读者的问题交给 B。B 可以去读被拍者公开的日记，也可以找影片上映后他们接受的采访。两路检索各自进行。应用读取候选原刊，核对正文和署名。
 
-**先看备选稿，再决定要不要补查。** 两人交回原句、出处和备选稿。碰上同一篇文章的不同转载，或两篇稿件出自同一位作者，系统会先从备选中另挑一篇。若仍然只有导演的转述，主编可以追加一次调查，专门找被拍者的原话。
+**先看备选稿，再决定要不要补查。** 两人交回原句、出处和备选稿。碰上同一篇文章的不同转载，或两篇稿件出自同一位作者，系统会先从备选中另挑一篇。若仍然只有导演的转述，主编可以发起补查，专门找被拍者的原话。
 
 **把不同的说法放在一起。** 主编只能从核实过的稿件中选篇。如果导演和被拍者记得的情形不同，主编可以把两篇访谈排在一起。读者从目录点开任一篇，就能逐段对照原文和中文译文。
 
-[正式编刊流程](server/echoes/editorial.py) 依次推进研究任务，同一步可以并发读取多篇原刊。图中的[多智能体编刊实验](https://github.com/dyingcowboy/Echoes/blob/8dc20c25fa23fbbffafa1da8c2a20b7b7d5e3b63/prototype/editorial/langgraph_lab/README.md) 目前只用合成样本在本地验证。实验分别用 Python 线程池和 LangGraph 调度研究员，两者共用[分工与审稿逻辑](https://github.com/dyingcowboy/Echoes/blob/8dc20c25fa23fbbffafa1da8c2a20b7b7d5e3b63/prototype/editorial/langgraph_lab/team.py)，选稿后交回正式流程翻译、成刊。
+[编刊服务](server/echoes/editorial.py)沿用回响的书房与原刊系统，参考 [DeepSeek SuperAgent](https://github.com/deepseek-ai/dsh-superagent-prototype) 重新设计了[任务分派](server/echoes/superagent.py)和[审稿流程](docs/magazine/ARCHITECTURE.md)。开放专题的独立研究员只看读者原问，自己选择检索角度。多个方向并行检索，先交回的报告先保存。主编根据核验过的原句和上下文选稿，遇到缺口可以换个方向再查。
