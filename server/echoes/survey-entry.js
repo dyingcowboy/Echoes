@@ -43,11 +43,6 @@ function welcomeVisit() {
   focusVisit('.mode-intro h1');
 }
 
-function firstVisitPrint() {
-  return `<figure class="visit-print"><img src="/douban-collage.webp" alt="张爱玲、男子与橘猫组成的豆瓣书影音拼贴海报" width="900" height="1190">
-    <figcaption>谢谢做这张图的豆瓣用户 <a href="https://www.douban.com/people/14188082/status/2532037238/" target="_blank" rel="noopener noreferrer">@mui</a> ·
-    <a href="https://rmd2.aeriszhu.com/" target="_blank" rel="noopener noreferrer">参考站</a><br>如有侵权，请联系删除。</figcaption></figure>`;
-}
 function chooseTopic() {
   const {first} = currentPair();
   const mark = view.setup?.mark || data.initial?.mark;
@@ -64,16 +59,6 @@ function chooseTopic() {
           <button class="visit-primary" type="submit">就聊它 →</button></div>
         <p class="shelf-status" role="status"></p>
       </form>
-      <details class="douban-start"><summary>从我的豆瓣里挑</summary>
-        <div class="douban-panel">${firstVisitPrint()}
-          <form class="shelf-import"><label for="shelf-account">豆瓣 ID</label>
-            <p>只看公开标记。挑中一部后，我只带着这一部和你聊。</p>
-            <div class="visit-field"><input id="shelf-account" name="account" required maxlength="64" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="个人主页里的 ID">
-              <button class="visit-primary" type="submit">看看作品 →</button></div>
-            <p class="shelf-status" role="status"></p>
-          </form>
-        </div>
-      </details>
     </section></div>`, 'narrow');
   focusVisit('.visit-topic h2');
 }
@@ -338,6 +323,20 @@ function artCredits() {
 
 function reviewVisit(card) {
   const conversation = card.conversation;
+  if (conversation?.initial?.trail && conversation.route==='cards') {
+    const {name,scene,focus,interest,trail,portrait} = conversation.initial;
+    const picks = [{name,interest:scene},{name:focus,interest},...trail];
+    const record = picks.map((pick,i)=>`<dt>0${i+1}　${esc(pick.name)}
+      ${portrait.matches.includes(i+1)?'<small>✦ '+esc(portrait.title)+'</small>':''}</dt>
+      <dd>${esc(pick.interest)}</dd>`).join('');
+    const sources = trail.map(({work})=>starterWorks[work]).filter(item=>item?.source && item.credit)
+      .map(item=>`<li><a href="${esc(item.source)}" target="_blank" rel="noopener noreferrer">${esc(item.title)} · ${esc(item.credit)}</a></li>`).join('');
+    return `<details class="visit-record trail-record"><summary>回看我的选择</summary>
+      <p>${esc(traits18[portrait.trait][1])}</p>
+      <p>第一张定下起点。后七张里，有 ${portrait.matches.length} 张指向「${esc(portrait.title)}」。${portrait.tied?'有几种兴趣一样多，我听了你最近一次的选择。':''}</p>
+      <dl>${record}</dl>
+      <details><summary>卡面出处</summary>${artCredits()}<ul>${sources}</ul></details></details>`;
+  }
   if (!conversation?.replies?.length) return '';
   const rows = conversation.replies.map(reply=>`<dt>${esc(reply.question)}</dt>
     ${reply.choice?`<dd><small>我选的</small>${esc(reply.choice)}</dd>`:''}
@@ -386,7 +385,7 @@ document.addEventListener('click', event => {
   switch (button.dataset.visit) {
     case 'summary':
       rememberSources();
-      if (data.needsSetup) setupFields(); else savedSetup();
+      if (data.needsSetup) setupScreen(); else savedSetup();
       break;
     case 'pickedPair': chatAboutPair(); break;
     case 'choices':
@@ -417,7 +416,7 @@ document.addEventListener('click', event => {
       if (!form) {chatScreen(); break;}
       rememberReply(form);
       if (chat.step) {chat.step=0; chatScreen();}
-      else if (data.needsSetup && chat.route==='cards') setupFields();
+      else if (data.needsSetup && chat.route==='cards') setupScreen();
       else if (chat.route==='douban' && chat.entries) {view.stage='chooseWork'; chooseWork();}
       else {view.stage='topics'; meet();}
       break;
@@ -448,7 +447,7 @@ document.addEventListener('input', event => {
 });
 
 async function issueCard(chat, replies) {
-  if (data.needsSetup) await savePair();
+  if (data.needsSetup) return;
   const card=await postVisit('finish',{route:chat.route, work:chat.work,
     marks:chat.mark?[{title:chat.mark.title,status:chat.mark.status}]:[],
     picks:chat.picks||[],tags:chat.tags||[],direction:chat.direction||'',note:chat.note||'',replies});
@@ -462,7 +461,7 @@ async function issueCard(chat, replies) {
 
 document.addEventListener('submit', async event => {
   const form=event.target;
-  if (!form.matches('.own-title,.shelf-import,.chat-reply')) return;
+  if (!form.matches('.own-title,.chat-reply')) return;
   event.preventDefault();
   if (form.getAttribute('aria-busy')==='true') return;
   const status=form.querySelector('[role=status]');
@@ -482,24 +481,13 @@ document.addEventListener('submit', async event => {
       form.querySelector('textarea,input').focus(); return;
     }
     if (!chat.step && !early) {listen(chat); return;}
-  } else {
-    if (!/^[A-Za-z0-9_-]+$/.test(form.elements.account.value.trim())) {
-      status.textContent='只填个人主页 /people/ 后面的 ID 就好。'; return;
-    }
-    rememberSources();
   }
   const controls = [...(form.closest('.intro-chat')||form).querySelectorAll('button,input,textarea')];
   form.setAttribute('aria-busy','true');
   controls.forEach(control=>{control.disabled=true;});
   try {
-    if (form.matches('.shelf-import')) {
-      status.textContent='正在翻阅你的公开书影音…';
-      const result=await postVisit('douban',{account:form.elements.account.value.trim()});
-      if (form.isConnected) beginShelf(result.entries);
-    } else {
-      status.textContent='尤利西斯正在给你写卡片…';
-      await issueCard(chat, early?chat.replies.slice(0,1):chat.replies);
-    }
+    status.textContent='尤利西斯正在给你写卡片…';
+    await issueCard(chat, early?chat.replies.slice(0,1):chat.replies);
   } catch (error) {
     if (!form.isConnected) return;
     status.textContent=error instanceof TypeError ? '没能连上书房。内容还在，可以再试一次。' : error.message;

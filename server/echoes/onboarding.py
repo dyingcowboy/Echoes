@@ -133,9 +133,74 @@ def select(body: QuestionSelection, request: Request):
     return select_question(body, request.app.state.provider)
 
 
+# Each angle already has a specific, illustrated choice in the 0.24 catalogue.
+# The browser sends only IDs. Keep the wording and the verdict under server control.
+@lru_cache(maxsize=1)
+def trail_catalogue():
+    return json.loads(Path(__file__).with_name("card-trail.json").read_text())
+
+
+class TrailPick(BaseModel):
+    work: ShortText
+    trait: ShortText
+
+
+TRAIL_LEADS = {
+    "people": "听听那个一直没开口的配角，想把话说给谁听。",
+    "echo": "在片尾多坐一会儿，听最后一点声音慢慢散去。",
+    "story": "沿着那条没交代完的线索，去找故事的下一页。",
+    "form": "把同一段倒回去，看一处停顿怎样改变整场戏。",
+    "era": "翻一翻当年的旧报纸，看看那天街上还发生了什么。",
+    "world": "偷偷改掉故事里的一条规矩，看看明天会怎样。",
+    "roots": "找来最早的版本，看看那个故事怎样一路传到这里。",
+    "live": "去坐最后一排，听全场笑声从哪个角落传过来。",
+    "ethics": "换到桌子对面坐坐，听另一个人讲他的难处。",
+}
+
+
+def resolve_trail(initial, picks):
+    seen = {initial["name"]}
+    votes = [initial["portrait"]["trait"]]
+    trail = []
+    for index, pick in enumerate(picks):
+        work = trail_catalogue().get(pick.work)
+        if not work or pick.trait not in work["angles"] or work["name"] in seen:
+            raise db.Problem("卡片与题库不符，请重新抽取。", 422)
+        if index in (1, 3) and pick.trait in votes:
+            raise db.Problem("这一轮需要尝试新的角度。", 422)
+        if index >= 4:
+            leaders = sorted(dict.fromkeys(reversed(votes)), key=votes.count, reverse=True)
+            if pick.trait not in leaders[:2]:
+                raise db.Problem("最后两张卡应来自之前选过的两个方向。", 422)
+        seen.add(work["name"])
+        trail.append({**pick.model_dump(), "name": work["name"], "interest": work["angles"][pick.trait]})
+        votes.append(pick.trait)
+    # The opening scene is context. Count only the seven explicit choices of angle.
+    high = max(votes.count(key) for key in votes)
+    leaders = {key for key in votes if votes.count(key) == high}
+    winner = next(key for key in reversed(votes) if key in leaders)
+    initial["trail"] = trail
+    initial["portrait"] = {"trait": winner, "title": CHARACTERS[winner], "lead": TRAIL_LEADS[winner],
+                           "matches": [i for i, key in enumerate(votes, 2) if key == winner],
+                           "tied": len(leaders) > 1}
+
+
+def trail_card(initial):
+    portrait = initial["portrait"]
+    names = [initial["name"], initial["focus"], *(item["name"] for item in initial["trail"])]
+    first, last = (names[portrait["matches"][i] - 1] for i in (0, -1))
+    greeting = f"从「{first}」到「{last}」，我给你夹了两枚书签。下次，一起{portrait['lead']}"
+    replies = [{"question": item["name"], "choice": item["interest"], "text": ""} for item in initial["trail"]]
+    return {"source": "conversation", "trait": portrait["trait"], "title": portrait["title"],
+            "greeting": greeting, "issuedAt": db.now(), "name": "Ulysses", "tone": 0,
+            "conversationKey": db.stable_id(initial),
+            "conversation": {"route": "cards", "work": initial["name"], "initial": initial, "replies": replies}}
+
+
 class FirstSetup(PairChoice):
     mark: Mark | None = None
     encore: PairChoice | None = None
+    trail: list[TrailPick] | None = Field(default=None, min_length=6, max_length=6)
 
     def preferences(self):
         subject, detail = self.resolve()
@@ -145,6 +210,10 @@ class FirstSetup(PairChoice):
                    "focus": detail["name"], "interest": detail["interest"],
                    "portrait": {"trait": trait, "title": CHARACTERS[trait], "lead": detail["lead"]},
                    "mark": self.mark.model_dump() if self.mark else None}
+        if self.trail:
+            if self.mark or self.encore:
+                raise db.Problem("这次只保留抽到的卡片。", 422)
+            resolve_trail(initial, self.trail)
         if self.encore:
             other, pick = self.encore.resolve()
             if not is_encore(other, subject, trait):
@@ -164,6 +233,8 @@ def initial_taste(initial):
     pieces = [f"初访点选「{initial['name']}」和「{initial['focus']}」"]
     if initial.get("interest"):
         pieces.extend([initial["scene"], initial["interest"]])
+    for item in initial.get("trail", []):
+        pieces.append(f"「{item['name']}」{item['interest']}")
     if extra := initial.get("encore"):
         pieces.append(f"加映题「{extra['name']}」里点选「{extra['focus']}」和「{extra['interest']}」")
     if mark := initial.get("mark"):
@@ -184,9 +255,15 @@ def save_setup(body: FirstSetup):
             RETURNING initial_preferences""", (initial_taste(initial), json.dumps(initial))).fetchone()
         if not saved:
             # A lost response can be retried. Another tab cannot replace a completed setup.
-            row = c.execute("SELECT initial_preferences FROM profile WHERE id=1").fetchone()
+            row = c.execute("SELECT initial_preferences,portrait FROM profile WHERE id=1").fetchone()
             if not row or row["initial_preferences"] != initial:
                 raise db.Problem("这间书房已完成初访，请刷新查看。", 409)
+            if body.trail:
+                return {"initial": initial, "card": row["portrait"]}
+        if body.trail:
+            card = trail_card(initial)
+            store_profile(c, Profile(taste=initial_taste(initial), portrait=card))
+            return {"initial": initial, "card": card}
     return {"initial": initial}
 
 

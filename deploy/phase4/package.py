@@ -39,6 +39,7 @@ def modules():
 COPIES = {
     **dict(modules()),
     "echoes/first-pairs.json": "server/echoes/first-pairs.json",
+    "echoes/card-trail.json": "server/echoes/card-trail.json",
     "app.py": "app.py", "deploy/phase4/app.py": "deploy/phase4/app.py",
     "cloud.py": "deploy/phase3/cloud.py",
     "vercel.json": "vercel.json",

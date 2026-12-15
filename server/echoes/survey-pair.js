@@ -17,35 +17,64 @@ const pairPrints = {
   bench:['gold',pairSun], taxi:['blue',pairMoon], letter:['lime',pairPen]
 };
 
-// Only the mark explicitly selected by this reader influences the order.
-function pairAffinity(subject, mark) {
-  if (!mark) return 0;
-  const normalize = name => name.toLowerCase().replace(/[\s《》「」·，。：、！!?.,:'’—-]/g,'');
-  const title = normalize(mark.title);
-  if (title && normalize(subject.name) === title) return 3;
-  if (title && subject.near.some(name=>normalize(name)===title)) return 2;
-  const medium = mark.status.includes('读') ? 'book' : mark.status.includes('看') ? 'movie' : 'music';
-  return subject.medium===medium ? 1 : 0;
-}
-
-function pairDeck(mark) {
-  const deck = pairGroups.slice();
+function shuffled(values) {
+  const deck = values.slice();
   for (let i=deck.length-1; i>0; i--) {
     const j = Math.floor(Math.random()*(i+1));
     [deck[i],deck[j]] = [deck[j],deck[i]];
   }
-  const rank = group => Math.max(...group.map(subject=>pairAffinity(subject,mark)));
-  return mark ? deck.sort((a,b)=>rank(b)-rank(a)) : deck;
+  return deck;
 }
 
-function encoreScenes(draft) {
-  // Offer the same angle against a different one, in another scene.
-  const score = subject => {
-    const fresh = [subject,...subject.options].every(item=>item.id!==draft.detail.id && item.id!==draft.first.id);
-    return 4*pairAffinity(subject,draft.mark) + 2*Number(subject.medium!==draft.first.medium) + Number(fresh);
-  };
-  return draft.deck.flat().filter(subject=>subject!==draft.first &&
-    subject.options.some(option=>option.trait===draft.detail.trait)).sort((a,b)=>score(b)-score(a));
+const trailPrompts = {
+  people:'再走近一个人，你想听谁说话？', echo:'余音还在，你想跟去哪儿？',
+  story:'顺着这条线，还想往哪儿走？', form:'再拆开一幕，你想看哪处巧思？',
+  era:'再翻过一页，想去哪个年代？', world:'再推开一扇门，你想去哪边？',
+  roots:'往前追一追，你对哪件事好奇？', live:'换一个现场，想坐在哪边？',
+  ethics:'换个位置，你想听听哪一边？'
+};
+
+function nextPair(draft, replacing=[]) {
+  const n = draft.trail.length;
+  const votes = [draft.detail,...draft.trail].map(c=>c.trait);
+  const previous = draft.trail.at(-1);
+  const last = votes.at(-1);
+  const routes = routes18[previous?.work || draft.first.id] || [];
+  const past = draft.rounds.slice(0,n).flat();
+  const used = new Set([...draft.deck[draft.group],...past,...replacing].map(c=>c.name));
+  const seen = new Set([draft.detail.trait,...past.map(c=>c.trait)]);
+  const fresh = shuffled(characterOrder.filter(key=>!seen.has(key)));
+  const leaders = [...new Set([...votes].reverse())].sort((a,b)=>
+    votes.filter(v=>v===b).length-votes.filter(v=>v===a).length);
+  // Revisit a choice in another medium, then offer two untried angles.
+  // In the closing rounds compare the two strongest interests in new works.
+  let angles;
+  if (replacing.length) angles = replacing.map(c=>c.trait);
+  else if (n>=4) angles = leaders.slice(0,2);
+  else {
+    const linked = fresh.find(key=>routes.some(([,angle])=>angle===key));
+    if (linked) fresh.unshift(...fresh.splice(fresh.indexOf(linked),1));
+    angles = n%2 ? fresh.slice(0,2) : [last,fresh[0]];
+  }
+  const recent = new Set(draft.trail.map(c=>c.medium));
+  const previousMedium = previous?.medium || {movie:'影视',book:'文学',music:'音乐'}[draft.first.medium];
+  const pair = [];
+  const inks = shuffled(['teal','gold','peach','blue','plum','jade','lime','red']);
+  for (const trait of shuffled(angles)) {
+    const candidates = shuffled(Object.keys(choices18).filter(id=>
+      choices18[id][trait] && !used.has(starterWorks[id].title)));
+    const score = id=>{
+      const medium = starterWorks[id].medium;
+      return 16*Number(medium!==pair[0]?.medium) + 8*Number(medium!==previousMedium) +
+        4*Number(routes.some(([target,angle])=>target===id && angle===trait)) +
+        2*Number(!recent.has(medium)) + Number(routes.some(([target])=>target===id));
+    };
+    const work = candidates.sort((a,b)=>score(b)-score(a))[0];
+    const {title:name,medium,image} = starterWorks[work];
+    used.add(name);
+    pair.push({work,trait,name,medium,image,interest:choices18[work][trait],ink:inks.pop()});
+  }
+  return pair;
 }
 
 function pairQuestion(group, first) {
@@ -80,29 +109,44 @@ function pairCard(item, index) {
   </button>`;
 }
 
+function trailCard(item,index) {
+  const {work,trait,ink,name,medium,image,interest} = item;
+  return `<button type="button" class="pick trail-pick" data-pick="${index}" data-work-id="${esc(work)}" data-trait="${trait}" data-ink="${ink}">
+    <img class="pair-pencil" src="${esc(pairImages.paper)}" alt="">
+    <span class="pair-copy">
+      <small>${esc(medium)}</small>
+      <strong class="${name.length>9?'long-title':''}">${esc(name)}</strong>
+      <svg class="pair-stroke" aria-hidden="true" viewBox="0 0 120 13">
+        <path d="M1 9C25 3 88 -1 119 5C94 5 48 7 39 10Q63 6 88 9L29 13L28 10L42 7L3 12Z"/>
+      </svg>
+      <span class="pair-cue">${esc(interest)}</span>
+    </span><span class="pair-art"><img src="${esc(image)}" alt=""></span>
+  </button>`;
+}
+
 function pairScreen(draft) {
-  const group = draft.deck[draft.group];
-  const first = draft.bonus || draft.first;
-  const choices = first ? first.options : group;
-  const aiOpening = draft.aiOpening===group;
-  const bonusLabel = draft.aiBonus===draft.bonus ? 'AI 加映' : '加映';
-  const previous = first ? `<span class="pair-crumb">${pairArt(first.id)}${esc(pairTitle(first))}</span>` : '';
-  const actions = draft.bonus
-    ? '<button type="button" data-setup="cancelBonus">← 返回题词</button><button type="button" data-setup="swapBonus">↻ 换一幕</button>'
-    : first
-    ? '<button type="button" data-setup="back">← 上一题</button>'
-    : `<button type="button" data-setup="swap">↻ 换一组</button>
-       ${data.needsSetup ? '<button type="button" data-setup="extras">从豆瓣带来一部作品（选填）</button>' : ''}`;
-  return `<section class="pair-visit pair-screen">
+  const group = draft.deck[draft.group], {first,detail,trail,rounds} = draft;
+  const step = detail ? 3 + trail.length : first ? 2 : 1;
+  const total = data.needsSetup ? 8 : 2;
+  const last = trail.at(-1) || detail || first;
+  const crumb = last ? `<span class="pair-crumb">${last.image ?
+    `<span class="pair-art"><img src="${esc(last.image)}" alt=""></span>` : pairArt(last.id)}
+    <span>${esc(pairTitle(last))}</span></span>` : '<span class="pair-edition">文艺人格卡</span>';
+  const prompts = detail && [trailPrompts[last.trait],'换个方向，哪一张留住了你？',
+    trailPrompts[last.trait],'要是今晚多一小时呢？','想从哪一幕接着走？','最后一张，想把什么带走？'];
+  const question = detail ? prompts[trail.length] : pairQuestion(group,first);
+  const choices = detail ? (rounds[trail.length] ??= nextPair(draft)) : first ? first.options : group;
+  return `<section class="pair-visit pair-screen${detail?' trail-screen':''}" data-step="${step}">
     <div class="pair-intro">
-      <div class="pair-progress">${previous || '<span class="pair-edition">文艺人格卡</span>'}<span>${draft.bonus?bonusLabel:first?'02 / 02':'01 / 02'}</span></div>
-      <h1 tabindex="-1">${esc(pairQuestion(group,first))}</h1>
-      ${!first ? '<p class="pair-goal">选两张卡，聊聊你在意的细节。</p>' : ''}
-      ${!first && draft.mark && (aiOpening || group.some(s=>pairAffinity(s,draft.mark))) ?
-        '<p class="pair-source">'+(aiOpening?'AI 选题 · ':'')+'从你选的《'+esc(draft.mark.title)+'》出发</p>' : ''}
-      ${draft.bonus ? '<p class="pair-goal">刚才你选了「'+esc(draft.detail.interest)+'」。换到这里呢？</p>' : ''}
+      <div class="pair-progress">${crumb}<span>0${step} / 0${total}</span></div>
+      <div class="trail-ruler" aria-hidden="true">${Array.from({length:total},(_,i)=>
+        `<i class="${i<step?'printed':''}"></i>`).join('')}</div>
+      <h1 tabindex="-1">${esc(question)}</h1>
     </div>
-    <div class="pair-choices${choices[0].film ? ' pair-films' : ''}">${choices.map(pairCard).join('')}</div>
-    <div class="pair-actions">${actions}</div>
+    <div class="pair-choices${choices[0].film ? ' pair-films' : ''}">${choices.map(detail?trailCard:pairCard).join('')}</div>
+    <div class="pair-actions">
+      ${first?'<button type="button" data-setup="back">← 上一题</button>':'<span></span>'}
+      ${!first || detail?'<button type="button" data-setup="swap">↻ 换一组</button>':''}
+    </div>
   </section>`;
 }

@@ -2,11 +2,14 @@
 const {chromium} = require('playwright');
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
+const {execFileSync} = require('node:child_process');
 
 async function checkSetup(browser,template) {
   const phone = await browser.newPage({viewport:{width:390,height:760},hasTouch:true,isMobile:true,reducedMotion:'reduce'});
   phone.setDefaultTimeout(5000);
-  const images = JSON.parse(template.match(/const pairGroups=.*?, pairImages=(\{[^\n]+\});/)[1]);
+  const images = JSON.parse(execFileSync('.venv/bin/python',['-c',
+    'from echoes.onboarding import survey_template; import json,base64; print(json.dumps({k:[t,base64.b64encode(b).decode()] for k,(t,b) in survey_template()[1].items()}))'
+  ],{env:{...process.env,PYTHONPATH:'server'},encoding:'utf8',maxBuffer:48*1024*1024}));
   const requests = [], errors = [];
   phone.on('pageerror',error=>errors.push(error.message));
   const serve = route=>{
@@ -15,22 +18,14 @@ async function checkSetup(browser,template) {
       body:template.replace('__READER_CARDS__',JSON.stringify({portrait:null,needsSetup:true}))});
     if (['/first-visit.css','/first-pair.css','/ulysses.png','/study.jpg'].includes(path))
       return route.fulfill({path:'web/public'+path});
-    const id = Object.keys(images).find(key=>images[key]===path);
-    if (id) return route.fulfill({path:'prototype/literary-intro/'+(images[id+'-sketch']?'posters':'photos')+'/'+id+'.jpg'});
-    if (path==='/api/onboarding/douban') {
-      return route.fulfill({json:{entries:[{title:'盗梦空间',status:'看过'}]}});
-    }
-    if (path==='/api/onboarding/select') {
-      const body = route.request().postDataJSON();
-      return route.fulfill({json:{subject:body.choice?'starry':'interstellar'}});
+    if (path.startsWith('/initial-art/')) {
+      const [contentType,bytes] = images[path.split('/').pop()];
+      return route.fulfill({contentType,body:Buffer.from(bytes,'base64')});
     }
     if (path==='/api/onboarding/setup') {
       const value = route.request().postDataJSON();
       requests.push(value);
-      const initial = {...value,name:'重庆森林',focus:'那盘磁带',interest:'听一首歌里的心事',
-        portrait:{trait:'echo',title:'余韵收藏家',lead:'找那些让一首歌替人说出心事的电影。'}};
-      if (value.encore) initial.encore = {...value.encore,name:'星月夜',trait:'form',title:'形式玩家',interest:'看冷暖色怎样交锋'};
-      return route.fulfill({json:{initial}});
+      return route.fulfill({json:{initial:{},card:{source:'conversation',trait:'form',title:'形式玩家',greeting:'私信'}}});
     }
     return route.abort();
   };
@@ -89,45 +84,17 @@ async function checkSetup(browser,template) {
     await phone.locator('.pair-crumb').waitFor();
     await snap('choice-'+width);
     await phone.locator('.pick').first().tap();
-    await phone.locator('.setup-review').waitFor();
-    await snap('review-'+width);
-    await phone.locator('[data-setup=bonus]').tap();
-    await phone.locator('.pair-crumb').waitFor();
-    assert.match(await phone.locator('.pair-progress').textContent(),/AI 加映/);
-    assert.equal(await phone.locator('.pair-crumb [data-photo=starry]').count(),1);
-    await checkLayout();
-    await snap('bonus-'+width);
-    await phone.locator('.pick').last().tap();
-    await phone.locator('.encore-pick').waitFor();
-    await snap('extra-'+width);
-    if (width!==1280) {
-      await phone.locator('[data-setup=save]').tap();
-      await phone.locator('.encore-note').waitFor();
-      assert.match(await phone.locator('.encore-note').textContent(),/形式玩家/);
-      await snap('encore-saved-'+width);
-      await phone.goto('https://echoes.test/initial-visit.html?start=onboarding');
-      await phone.locator('.pair-screen').waitFor();
-      await phone.locator('[data-setup=extras]').tap();
-      await phone.locator('#setup-id').fill('sample');
-      await phone.locator('.setup-import button').tap();
-      await phone.locator('[data-mark="0"]').tap();
-      await snap('ai-start-'+width);
-      await phone.locator('[data-setup=aiStart]').tap();
-      await phone.locator('.pair-source').waitFor();
-      assert.match(await phone.locator('.pair-source').textContent(),/AI 选题/);
+    for (let step=3;step<=8;step++) {
+      await phone.locator('.pair-screen[data-step="'+step+'"]').waitFor();
       await checkLayout();
-      assert.match(await phone.locator('.pair-source').textContent(),/盗梦空间/);
-      assert.match(await phone.locator('.pair-choices').textContent(),/星际穿越/);
-      await snap('personalized-'+width);
-    } else await phone.locator('[data-setup=dropBonus]').tap();
+      await snap('draw-'+width+'-'+step);
+      await phone.locator('.pick').nth(step%2).tap();
+    }
+    await phone.locator('.culture-flip[data-face=sealed]').waitFor();
+    assert.equal(requests.at(-1).trail.length,6);
+    assert.equal(requests.at(-1).subject,'chungking');
+    assert.equal(requests.at(-1).detail,'tape');
   }
-  await phone.setViewportSize({width:390,height:760});
-  await phone.locator('[data-setup=save]').tap();
-  await phone.locator('.setup-saved').waitFor();
-  await snap('saved');
-  const base = {subject:'chungking',detail:'tape',mark:null};
-  const extra = {...base,encore:{subject:'starry',detail:'hong-kong'}};
-  assert.deepEqual(requests,[extra,extra,base]);
   await phone.close();
 
   // A real mouse context must reach the same saved pair without touch emulation.
@@ -143,9 +110,10 @@ async function checkSetup(browser,template) {
   await desktop.locator('[data-setup=back]').click();
   await film.click();
   await desktop.locator('.pick [data-photo=tape]').click();
-  await desktop.locator('[data-setup=save]').click();
-  await desktop.locator('.setup-saved').waitFor();
-  assert.deepEqual(requests,[extra,extra,base,base]);
+  for (let i=3;i<=8;i++) await desktop.locator('.pair-screen[data-step="'+i+'"] .pick').first().click();
+  await desktop.locator('.culture-flip[data-face=sealed]').waitFor();
+  assert.equal(requests.length,4);
+  assert(requests.every(r=>r.trail.length===6 && !r.mark && !r.encore));
   assert.deepEqual(errors,[]);
   await desktop.close();
 }

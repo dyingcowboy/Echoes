@@ -11,6 +11,43 @@ from echoes import db, onboarding
 
 
 class SetupRules(unittest.TestCase):
+    def test_trail_uses_the_selected_angles_and_not_the_opening_scene(self):
+        picks = [("bach", "echo"), ("tea", "form"), ("radio", "people"),
+                 ("flatland", "world"), ("blue", "echo"), ("faye", "echo")]
+
+        def preferences():
+            return onboarding.FirstSetup(subject="chungking", detail="tape",
+                trail=[dict(work=work, trait=trait, interest="假线索") for work, trait in picks]).preferences()
+        result = preferences()
+        self.assertEqual(result["portrait"]["matches"], [2, 3, 7, 8])
+        self.assertFalse(result["portrait"]["tied"])
+        self.assertNotIn("假线索", onboarding.initial_taste(result))
+        self.assertIn("哥德堡变奏曲", onboarding.initial_taste(result))
+        picks[:] = [("bach","form"), ("radio","people"), ("tea","form"),
+                    ("flatland","world"), ("walden","world"), ("miles","form")]
+        result = preferences()
+        self.assertEqual(result["portrait"]["matches"], [3, 5, 8])
+        self.assertEqual(onboarding.trail_card(result)["title"], "形式玩家")
+        self.assertIn("哥德堡变奏曲", onboarding.trail_card(result)["greeting"])
+        picks[:] = [("bach","echo"), ("tea","form"), ("hamlet","form"),
+                    ("flatland","world"), ("walden","echo"), ("miles","form")]
+        result = preferences()
+        self.assertEqual(result["portrait"]["matches"], [4, 5, 8])
+        self.assertTrue(result["portrait"]["tied"])
+        self.assertEqual(result["portrait"]["trait"], "form")
+
+    def test_invalid_trail_never_writes_a_profile(self):
+        trail = [dict(work=k,trait=t) for k,t in [
+            ("bach","echo"), ("tea","form"), ("radio","people"),
+            ("flatland","world"), ("walden","world"), ("miles","echo")]]
+        with patch.object(db, "transaction") as transaction:
+            for bad in (trail[:-1], trail+trail[:1], [dict(work="unknown",trait="form"),*trail[1:]],
+                        [dict(work="bach",trait="ethics"),*trail[1:]], [*trail[:-1],trail[0]],
+                        [*trail[:-1],dict(work="hamlet",trait="story")]):
+                with self.assertRaises((ValidationError, db.Problem)):
+                    onboarding.save_setup(onboarding.FirstSetup(subject="chungking", detail="tape", trail=bad))
+            transaction.assert_not_called()
+
     def test_skip_route_is_removed(self):
         self.assertNotIn("/api/profile/skip", {route.path for route in onboarding.router.routes})
 

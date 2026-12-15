@@ -36,7 +36,8 @@ def check_first_visit(root):
 
     html = (root / "echoes/initial.html").read_text()
     assert html.count("__READER_CARDS__") == 1 and 'data-setup="save"' in html
-    assert '/api/profile/skip' not in html and '豆瓣 ID' in html
+    assert '/api/profile/skip' not in html and 'id="setup-id"' not in html and 'id="shelf-account"' not in html
+    assert "function nextPair(" in html and "我们怎么聊" not in html and "AI 加映" not in html
     assets = re.findall(r"/initial-art/[0-9a-f]{24}\.(?:jpg|png)", html)
     assert assets and len(assets) == html.count("/initial-art/")
     for name in assets + ["/first-visit.css", "/first-pair.css", "/culture-characters.webp"]:
