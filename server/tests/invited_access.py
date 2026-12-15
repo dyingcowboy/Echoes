@@ -36,6 +36,11 @@ def verify(c):
         assert row['path'] == [schema] and row['ready'] and not row['excess'], schema
         tables.add(row['notes'])
     assert len(tables) == SLOTS + 1
+    assert c.execute("""SELECT
+        has_function_privilege('echoes_access.guest_room(text,text)','EXECUTE') AND
+        NOT has_function_privilege('echoes_bulletin','echoes_access.guest_room(text,text)','EXECUTE') AND
+        NOT has_table_privilege('echoes_access.guest_archives','SELECT,INSERT,UPDATE,DELETE') AND
+        NOT has_table_privilege('echoes_bulletin','echoes_access.guest_archives','SELECT') AS ok""").fetchone()["ok"]
     for slot in range(1, GUEST_SLOTS+1):
         schema = f'guest_room_{slot}'
         c.execute(f"SET LOCAL search_path TO {schema}")

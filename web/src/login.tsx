@@ -5,15 +5,23 @@ import './login.css';
 
 type Step = 'hello' | 'register' | 'login';
 
-export function Login({ onLogin, registration, guest, active }: {
+export function Login({ onLogin, registration, guest, active, connecting, failed }: {
+  connecting:boolean; failed:boolean;
   registration:boolean; guest:boolean; active?:'guest'|'reader'; onLogin: () => Promise<void>;
 }) {
   const [step, setStep] = useState<Step>('hello');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [slow, setSlow] = useState(false);
   const [visible, setVisible] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const register = step === 'register';
+
+  useEffect(() => {
+    if (!connecting) return;
+    const timer = setTimeout(()=>setSlow(true), 8000);
+    return ()=>clearTimeout(timer);
+  }, [connecting]);
 
   useEffect(() => {
     document.title = (step === 'hello' ? '初次见面' : register ? '注册书房' : '登录') + ' · 回响 Echoes';
@@ -99,11 +107,14 @@ export function Login({ onLogin, registration, guest, active }: {
         <p className="login-letter">窗边那只黑猫就是我。在回响这间私人书房里，我陪你读书，也陪你聊电影。</p>
         <p className="login-letter">散场后，你还惦记着哪一幕？说给我听，我会顺着你的好奇，给你编一期杂志。</p>
         {error && <p role="alert">{error}</p>}
-        {guest && <button className="visit-primary" onClick={visit} disabled={busy}>
-          {busy ? '正在打开书房…' : active==='guest' ? '继续游客体验' : '游客尝鲜'} <Glyph name="arrow"/>
-          {active!=='guest' && <span>24 小时</span>}
+        {connecting && <button className="visit-primary" disabled={!slow && !failed} onClick={()=>location.reload()}>
+          {failed || slow ? '重新连接书房' : '正在打开书房…'}
         </button>}
-        {active ? <div className="guest-links">
+        {guest && !connecting && <button className="visit-primary" onClick={visit} disabled={busy}>
+          {busy ? '正在打开书房…' : active==='guest' ? '继续游客体验' : '游客尝鲜'} <Glyph name="arrow"/>
+          {active!=='guest' && <span>免注册</span>}
+        </button>}
+        {connecting ? null : active ? <div className="guest-links">
           {active==='reader' ? <button disabled={busy} onClick={()=>{location.hash='#/roam';}}>回到我的回响</button>
             : <button onClick={()=>leaveGuest().catch(()=>setError('退出失败，请刷新后再试。'))}>退出体验并清空书房</button>}
         </div> : <div className={guest?'guest-links':'login-links'}>

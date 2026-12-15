@@ -19,10 +19,8 @@ class Registration(auth.Login):
 def lookup(token):
     if token and re.fullmatch(r"g\.[\w-]{43}", token, re.ASCII):
         with db.shared() as conn:
-            row = conn.execute("""SELECT slot,digest,expires_at FROM echoes_access.guests
-                                  WHERE digest=%s AND expires_at>now()""",
-                               (auth.session_digest(token),)).fetchone()
-            return db.Guest(**row) if row else None
+            guest = db.Guest(auth.session_digest(token))
+            return guest if guest.room_for(conn, "resume") else None
     if not token or not re.fullmatch(r"[\w-]{43}", token, re.ASCII):
         return None
     with db.shared() as conn:
@@ -44,24 +42,8 @@ def throttle(name):
                 raise db.Problem("尝试较多，请一分钟后再试。", 429)
 
 
-def clear_guest(conn, slot):
-    # Only the locked guest schema. No CASCADE to other schemas or to the shared ledger.
-    schema = f"guest_room_{slot}"
-    tables = db.one(conn, """SELECT string_agg(quote_ident(schemaname)||'.'||quote_ident(tablename), ',') AS names
-                            FROM pg_catalog.pg_tables WHERE schemaname=%s""", (schema,))["names"]
-    if not tables:
-        raise db.Problem("游客书房暂不可用。", 503)
-    conn.execute("TRUNCATE " + tables)
-    conn.execute("SELECT set_config('search_path', %s, true)", (schema,))
-    conn.execute("INSERT INTO profile(id,taste,onboarding_complete) VALUES(1,'',false)")
-    conn.execute("INSERT INTO preread_preference(id,preference,version) VALUES(1,'',0)")
-
-
 def release_guest(conn, guest):
-    row = conn.execute("""UPDATE echoes_access.guests SET digest=NULL,expires_at=NULL
-                          WHERE slot=%s AND digest=%s RETURNING slot""", (guest.slot, guest.digest)).fetchone()
-    if row:
-        clear_guest(conn, row["slot"])
+    guest.room_for(conn, "leave")
 
 
 class GuestVisit(BaseModel):
@@ -77,22 +59,15 @@ def enter_guest(request: Request, body: GuestVisit | None = None):
     throttle("guest.visit")
     token = "g." + secrets.token_urlsafe(32)
     with db.shared() as conn:
-        row = conn.execute("""SELECT slot, digest FROM echoes_access.guests
-            WHERE digest IS NULL OR expires_at<=now()
-            ORDER BY expires_at NULLS FIRST,slot LIMIT 1 FOR UPDATE SKIP LOCKED""").fetchone()
-        if not row:
-            raise db.Problem("游客书房暂时坐满了，请稍后再来。", 409)
+        if not db.Guest(auth.session_digest(token)).room_for(conn, "start"):
+            raise db.Problem("暂时无法打开游客书房。", 503)
         if current is not None:
             # Switch only this browser, and only if the new room can be opened.
             removed = conn.execute("""DELETE FROM echoes_access.sessions
                 WHERE digest=%s AND slot=%s RETURNING slot""", (auth.session_digest(cookie), current)).fetchone()
             if not removed:
                 raise db.Problem("登录状态已变化，请刷新后继续。", 409)
-        if row["digest"] is not None:
-            clear_guest(conn, row["slot"])
-        conn.execute("""UPDATE echoes_access.guests SET digest=%s,expires_at=now()+interval '24 hours'
-                         WHERE slot=%s""", (auth.session_digest(token), row["slot"]))
-    return auth.signed_in(token, request, max_age=86400)
+    return auth.signed_in(token, request, max_age=auth.GUEST_COOKIE_AGE)
 
 
 @router.post("/api/invitations")

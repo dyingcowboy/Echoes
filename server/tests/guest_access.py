@@ -4,7 +4,6 @@ import os
 import secrets
 import sys
 from types import SimpleNamespace
-from uuid import uuid4
 from unittest.mock import patch
 
 import psycopg
@@ -23,7 +22,7 @@ def check(address):
     def occupy(slot):
         with psycopg.connect(admin, row_factory=dict_row) as c:
             row = c.execute("""UPDATE echoes_access.guests SET digest=%s,expires_at=now()+interval '1 day'
-                               WHERE slot=%s RETURNING *""", (uuid4().hex, slot)).fetchone()
+                               WHERE slot=%s RETURNING digest""", (secrets.token_hex(32), slot)).fetchone()
             return db.Guest(**row)
 
     def spend(guest):
@@ -77,8 +76,64 @@ def check(address):
         assert rooms.lookup(reader) == 0
     with db.shared() as c:
         c.execute("DELETE FROM echoes_access.sessions WHERE digest=%s", (auth.session_digest(reader),))
+    with db.shared() as c:
+        rooms.release_guest(c, replacement)
+    archives(admin, spend)
     print("Guest capacity failure preserves the reader session.")
     print("Guest reallocation, expiry, concurrent reservations, settlement, per-visit, pool and shared caps passed.")
+
+
+def archives(admin, spend):
+    visits = [db.Guest(secrets.token_hex(32)) for _ in range(10)]
+    first = visits[0]
+    for i, guest in enumerate(visits):
+        with db.shared() as c:
+            guest.room_for(c, "start")
+        db.room.set(guest)
+        with db.transaction() as c:
+            assert not c.execute("SELECT 1 FROM notes").fetchone()
+            c.execute("UPDATE profile SET taste=%s,onboarding_complete=true WHERE id=1", (str(i),))
+            c.execute("INSERT INTO notes(id,body,saved_at) VALUES('note',%s,'now')", (str(i),))
+            if guest == first:
+                c.execute("INSERT INTO articles(id,url) VALUES('one','https://example.org/story')")
+                c.execute("INSERT INTO wiki_changes(article_id,summary,withdrawn,created_at) VALUES('one','A',false,'now')")
+                c.execute("INSERT INTO editions(id,question,introduction,created_at) VALUES('e','Q','body','now')")
+                c.execute("INSERT INTO jobs(id,state,run,taste,error) VALUES('e','running','run','A','')")
+                c.execute("INSERT INTO saved_editions VALUES('e','now')")
+        if guest == first:
+            assert isinstance(spend(first), str)
+    with psycopg.connect(admin) as c:
+        assert c.execute("SELECT count(*) FROM echoes_access.guest_archives").fetchone()[0] == 2
+        assert c.execute("SELECT 1 FROM echoes_access.guest_archives WHERE digest=%s",(first.digest,)).fetchone()
+        assert c.execute("SELECT count(*) FROM echoes_access.guests WHERE expires_at='infinity'").fetchone()[0] == 8
+    db.room.set(visits[1])
+    with db.transaction() as c:
+        assert db.one(c,"SELECT taste FROM profile")["taste"] == "1"
+        assert isinstance(spend(visits[1]), str)
+    with ThreadPoolExecutor(2) as pool:
+        def resume(guest):
+            with db.shared() as c:
+                return guest.room_for(c, "resume")
+        slots = list(pool.map(resume, [first, first]))
+        assert slots[0] and slots[0] == slots[1]
+    assert spend(first) == 409
+    with db.transaction() as c:
+        assert c.execute("SELECT 1 FROM jobs j JOIN saved_editions s ON s.edition_id=j.id WHERE j.run='run'").fetchone()
+        row = c.execute("""INSERT INTO wiki_changes(article_id,summary,withdrawn,created_at)
+                            VALUES('one','B',false,'now') RETURNING id""").fetchone()
+        assert row["id"] == 2
+    for i, guest in enumerate(visits):
+        db.room.set(guest)
+        with db.transaction() as c:
+            assert db.one(c,"SELECT body FROM notes")["body"] == str(i)
+            assert db.one(c,"SELECT taste FROM profile")["taste"] == str(i)
+    for guest in visits:
+        with db.shared() as c:
+            rooms.release_guest(c, guest)
+        assert spend(guest) == 401
+    with psycopg.connect(admin) as c:
+        assert not c.execute("SELECT 1 FROM echoes_access.guest_archives").fetchone()
+    print("Ten guest visits, concurrent restoration, identity, notes, worker, shelf, budget and logout passed.")
 
 
 if __name__ == "__main__":

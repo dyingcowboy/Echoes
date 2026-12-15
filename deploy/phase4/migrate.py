@@ -1,6 +1,7 @@
 """Add invitation slots and reading tables only to phase3-ai or the disposable PG17 test DB."""
 import os
 import ssl
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import psycopg
@@ -208,9 +209,14 @@ def guest_rooms(c):
             c.execute("GRANT SELECT, INSERT, DELETE ON preread_examples TO echoes_preview")
             c.execute(f"GRANT TRUNCATE ON ALL TABLES IN SCHEMA {schema} TO echoes_preview")
             db.select_room(c, 0)
+    guest_archives(c)
 
 
-def migrate(*, editorial_only=False, agent_only=False, product_only=False, guests_only=False):
+def guest_archives(c):
+    c.execute(Path(db.__file__).with_name("guest_rooms.sql").read_text())
+
+
+def migrate(*, editorial_only=False, agent_only=False, product_only=False, guests_only=False, archives_only=False):
     dsn = os.environ["ECHOES_MIGRATION_DSN"]
     url = urlsplit(dsn)
     local = url.hostname == "127.0.0.1" and url.path == "/echoes_phase2"
@@ -228,6 +234,9 @@ def migrate(*, editorial_only=False, agent_only=False, product_only=False, guest
             raise SystemExit("Expected seeded Preview.")
         c.execute("SELECT token_ceiling FROM public.requests LIMIT 0")
         c.execute("SET LOCAL lock_timeout='3s'")
+        if archives_only:
+            guest_archives(c)
+            return
         if guests_only:
             guest_rooms(c)
             return
@@ -253,8 +262,9 @@ if __name__ == "__main__":
     mode.add_argument("--agent-only",action="store_true")
     mode.add_argument("--product-only",action="store_true")
     mode.add_argument("--guests-only",action="store_true")
+    mode.add_argument("--archives-only",action="store_true")
     args=parser.parse_args()
     try:
-        migrate(editorial_only=args.editorial_only, agent_only=args.agent_only,product_only=args.product_only,guests_only=args.guests_only)
+        migrate(**vars(args))
     except psycopg.Error as exc:
         raise SystemExit(f"Migration failed ({type(exc).__name__}, {exc.sqlstate}).") from None

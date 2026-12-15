@@ -65,26 +65,27 @@ def reading_tables_enabled():
 
 @dataclass(frozen=True)
 class Guest:
-    slot: int
     digest: str
-    expires_at: datetime
 
-    @property
-    def schema(self):
-        return f"guest_room_{self.slot}"
+    def room_for(self, conn, action):
+        slot = conn.execute("SELECT echoes_access.guest_room(%s,%s) AS slot",
+                            (self.digest, action)).fetchone()["slot"]
+        if slot == -1:
+            raise Problem("书房正在使用，请稍后重试。", 409)
+        return slot
 
     def check(self, conn):
-        # A worker can outlive a visit. Pin the same occupant until this transaction ends.
-        if not conn.execute("""SELECT 1 FROM echoes_access.guests
-                WHERE slot=%s AND digest=%s AND expires_at>clock_timestamp() FOR SHARE""",
-                (self.slot, self.digest)).fetchone():
-            raise Problem("游客书房已到期，欢迎重新体验。", 401)
+        # The same visit may be restored into another schema between worker steps.
+        slot = self.room_for(conn, "pin")
+        if slot is None:
+            raise Problem("游客体验已结束，欢迎重新进入。", 401)
+        return slot
 
 
 def select_room(conn, slot):
     if isinstance(slot, Guest):
-        slot.check(conn)
-        conn.execute("SELECT set_config('search_path', %s, true)", (slot.schema,))
+        schema = f"guest_room_{slot.check(conn)}"
+        conn.execute("SELECT set_config('search_path', %s, true)", (schema,))
         return
     # Never include public as a fallback for guests, even if a table is missing.
     if type(slot) is not int or not 0 <= slot <= 999:

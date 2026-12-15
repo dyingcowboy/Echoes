@@ -24,6 +24,25 @@ async function api(page,method,path,data,status=200) {
       await p.getByRole('button',{name:'用邀请码注册'}).waitFor();
       return p;
     }
+    step='slow guest entry';
+    const slow=await browser.newPage({viewport:{width:390,height:844}});
+    slow.setDefaultTimeout(12000);
+    await slow.route('**/assets/*.js',r=>r.abort(),{times:1});
+    await slow.goto(guestUrl);
+    await slow.getByRole('button',{name:'重新载入'}).waitFor();
+    let release;
+    const pending=new Promise(resolve=>{release=resolve;});
+    await slow.route('**/api/library',async r=>{await pending;await r.abort();},{times:1});
+    await slow.getByRole('button',{name:'重新载入'}).click();
+    await slow.locator('#login-heading').waitFor();
+    assert.equal(await slow.getByRole('button',{name:'正在打开书房…'}).isDisabled(),true);
+    await slow.getByRole('button',{name:'重新连接书房'}).waitFor();
+    release();
+    await slow.getByRole('button',{name:'重新连接书房'}).click();
+    await slow.getByRole('button',{name:/游客尝鲜/}).waitFor();
+    assert.equal(await slow.getByText('24 小时',{exact:true}).count(),0);
+    await slow.close();
+    console.log('Guest welcome, interrupted scripts, slow library and retry passed.');
     step='guest';
     const [visitor,other]=await Promise.all([open(guestUrl),open()]);
     await api(visitor,'GET','library',undefined,401);
@@ -34,7 +53,9 @@ async function api(page,method,path,data,status=200) {
     assert.equal(await visitor.locator('input[name=username]').count(),0);
     const me=()=>api(visitor,'GET','library');
     const guest=await me();
-    assert(guest.guest_expires_at && !guest.can_invite && !guest.capabilities.scheduled);
+    assert(guest.is_guest && !guest.guest_expires_at && !guest.can_invite && !guest.capabilities.scheduled);
+    const session=(await visitor.context().cookies()).find(c=>c.name==='echoes_reader');
+    assert(session.httpOnly && session.expires>Date.now()/1000+30*86400);
     assert.equal(guest.notes.length+guest.issues.length+guest.turns.length,0);
     await api(visitor,'POST','invitations',undefined,403);
     await api(visitor,'GET','bulletin/settings',undefined,403);
@@ -57,7 +78,8 @@ async function api(page,method,path,data,status=200) {
     assert.equal(await visitor.locator('#roam-query,.masthead nav,iframe.survey').count(),0);
     await visitor.getByRole('button',{name:'继续游客体验'}).click();
     await visitor.locator('#roam-query').waitFor();
-    assert.equal((await me()).guest_expires_at,guest.guest_expires_at);
+    assert((await me()).is_guest);
+    assert((await visitor.context().cookies()).some(c=>c.name==='echoes_reader' && c.value===session.value));
     step='guest issue and dialogue';
     await visitor.locator('#roam-query').fill('雨天');
     await visitor.locator('#topic-form button').click();
@@ -312,7 +334,7 @@ async function api(page,method,path,data,status=200) {
     await enter(first);
     await question(first).waitFor();
     const trial=await api(first,'GET','library');
-    assert(trial.guest_expires_at && !trial.notes.length && !trial.profile.onboarding_complete);
+    assert(trial.is_guest && !trial.notes.length && !trial.profile.onboarding_complete);
     await api(first,'DELETE','session');
     await first.goto(guestUrl);
     await first.reload();

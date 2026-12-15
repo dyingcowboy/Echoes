@@ -78,6 +78,8 @@ async def same_origin(request:Request, call_next):
         db.room.reset(scope)
     if private:
         response.headers["Cache-Control"] = "no-store"
+    if isinstance(slot, db.Guest) and path == "/api/library" and response.status_code == 200:
+        auth.set_session_cookie(response, cookie, request, auth.GUEST_COOKIE_AGE)
     return response
 
 
@@ -158,7 +160,7 @@ def library():
     with db.transaction() as c:
         return {"capabilities": {"registration": db.invited(), "shared_budget": db.invited(),
                                  "scheduled": db.invited() and not guest, **({"guest": True} if app.state.guest_enabled else {})},
-          **({"guest_expires_at": guest.expires_at.isoformat()} if guest else {}),
+          **({"is_guest": True} if guest else {}),
           **({"can_invite": slot == 0} if db.invited() else {}),
           **({"bulletin": bulletin.front(c)} if AGENT_ENABLED and type(slot) is int else {}),
           "visits":db.shelf(c),"notes":dialogue.thoughts(c),"placements":db.rows(c,"""SELECT l.spot,l.paragraph_id,p.revision_id AS revision,p.original

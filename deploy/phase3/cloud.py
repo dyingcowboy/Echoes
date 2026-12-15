@@ -48,8 +48,8 @@ def reserve(kind, amount, tokens):
         guest = db.room.get()
         if invited and guest is None:
             raise db.Problem("书房会话已失效。", 401)
-        if isinstance(guest, db.Guest):
-            guest.check(c)
+        if isinstance(guest, db.Guest) and not guest.room_for(c, "charge"):
+            raise db.Problem("游客体验已结束。", 401)
         # db.reserve checks the ceiling in one atomic UPDATE. The shared ledger
         # cannot reference a guest's private edition via public.requests.edition_id.
         key = db.reserve(c, kind, amount, INVITED_LIMIT if invited else LIMIT)
