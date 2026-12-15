@@ -2,6 +2,13 @@
 
 [在线体验回响](https://echoesroom.vercel.app/) · 注册需要邀请码
 
+<p align="center">
+  <img src="web/public/study.jpg" alt="回响的书房，窗边是书架和书桌，黑猫尤利西斯坐在桌上" width="57%">
+  <img src="docs/readme/study-shelf.png" alt="从相邻的书脊间抽出第 04 期《You Can See Everything》，金色封面上是窗边的木椅与吉他" width="39%">
+</p>
+
+<p align="center">每期文化杂志都有自己的封面和书脊。把喜欢的那期放上书架，下次抽出来接着读。</p>
+
 ## 产品理念
 
 ### 1. 好奇心的沉淀与生长
