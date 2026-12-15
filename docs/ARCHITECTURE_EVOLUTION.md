@@ -30,7 +30,7 @@
 | 我上次觉得那对导演一唱一和好笑，在哪篇采访里？ | 否 | 换种表达后没有重合的检索词 |
 | 《奥德赛》有哪些中译本？ | 是 | 仅凭“奥德”“德赛”就可入选，是否有用还需判断 |
 
-**检查二，找到后能否使用。** 在本地重建的第三阶段包里运行 [context](../deploy/phase3/app.py)。用内存数据替代数据库，旧答复为“你喜欢科恩兄弟的神话改编。”，新手记为“我喜欢科恩兄弟接话的幽默。”。新开对谈问“再给我推荐一篇科恩兄弟的访谈。”，旧答复和新手记同时进入了待发送的上下文。
+**检查二，找到后能否使用。** 在本地重建的第三阶段包里运行 [context](https://github.com/dyingcowboy/Echoes/blob/4767dfe/deploy/phase3/app.py)。用内存数据替代数据库，旧答复为“你喜欢科恩兄弟的神话改编。”，新手记为“我喜欢科恩兄弟接话的幽默。”。新开对谈问“再给我推荐一篇科恩兄弟的访谈。”，旧答复和新手记同时进入了待发送的上下文。
 
 两次检查均未调用模型。第一项只说明这三个例子的召回行为，第二项说明现有接口缺少明确表达更正关系的手段。它们不能说明模型一定会答错。**先解决“哪些材料允许用于这次判断”，再优化“从中找出哪些材料”。** 单纯提高召回率可能把更多旧判断带回来。
 
@@ -43,7 +43,7 @@
 | 初访与身份 | [auth.py](../server/echoes/auth.py) 验证单读者，[onboarding.py](../server/echoes/onboarding.py) 写入初访偏好、画像和部分历史 | 初访回答与后来更正如何合并。多人前还需要数据归属 |
 | 阅读、影音与书房 | [db.py](../server/echoes/db.py) 从网址、内容版本和序号生成定位标识。[source.py](../server/echoes/source.py) 解析原刊，[media.py](../server/echoes/media.py) 保存带时间的字幕 | 让文章段落和音视频片段都能作为出处，保留各自定位方式 |
 | 读后探索 | [reader.tsx](../web/src/reader.tsx) 判断是否滚到末行，[readingTrail.ts](../web/src/readingTrail.ts) 匹配旧段、专题和三个电影例题 | 保留浏览器对阅读时机的判断。选材规则可独立替换，主动确认后才启动新搜索 |
-| 对谈与尤里卡 | [dialogue.py](../server/echoes/dialogue.py) 组合书房、对谈、初访与反馈，核对两处依据。[第三阶段入口](../deploy/phase3/app.py) 另组精简上下文，流式返回正文 | 两条入口已共用部分召回和保存函数，仍各自决定历史范围、提示和输出格式 |
+| 对谈与尤里卡 | [dialogue.py](../server/echoes/dialogue.py) 组合书房、对谈、初访与反馈，核对两处依据。[第三阶段入口](https://github.com/dyingcowboy/Echoes/blob/4767dfe/deploy/phase3/app.py) 另组精简上下文，流式返回正文 | 两条入口已共用部分召回和保存函数，仍各自决定历史范围、提示和输出格式 |
 | 漫游专题 | [api.py](../server/echoes/api.py) 启动任务，[editorial.py](../server/echoes/editorial.py) 生成最多三步计划，检索、核对、选句、补查、发布 | 模型选编号，程序从原刊取句。任务暂停、接续与选材逻辑可以分开测试 |
 | 每日选荐 | [daily.py](../server/echoes/daily.py) 读取初访偏好、近期篇名和标记，按上海日期缓存 | 当天更正偏好后，旧结果和仍在运行的旧任务可能继续生效 |
 | 费用与执行 | [provider.py](../server/echoes/provider.py) 与 [cloud.py](../deploy/phase3/cloud.py) 分别处理服务调用和用量边界 | 预算上限、失败结算、是否能重试，需要独立于模型判断 |

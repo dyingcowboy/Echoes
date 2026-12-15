@@ -33,9 +33,9 @@
 
 | 已有能力 | 还缺什么 | 保留的接入点 |
 | --- | --- | --- |
-| [本地对谈](../server/echoes/dialogue.py#L398)和[邀请版对谈](../deploy/phase3/app.py#L63)都能读取历史，分别组装模型输入 | 一次更正可能从另一个入口或历史摘要再次出现 | 先统一哪些证据可用，保留各自的流式传输、[引文核对](../server/echoes/dialogue.py#L252)和保存逻辑 |
+| [对谈](../server/echoes/dialogue.py)统一召回、组装模型输入和保存 | 一次更正可能从另一个入口或历史摘要再次出现 | 先统一哪些证据可用，保留共用的流式传输、[引文核对](../server/echoes/dialogue.py#L252)和保存逻辑 |
 | [手动编刊](../server/echoes/editorial.py#L714)已有选材计划、进度、批次检查和分段写入 | 读者主动提问和定时选读有不同的来源与费用边界 | 手动编刊保留[当前批次检查](../server/echoes/editorial.py#L45)。每日选读在读者翻开时复用[刊物写入](../server/echoes/editorial.py#L669) |
-| 两版的[每日选读](../server/echoes/bulletin.py)都可在浏览器关闭时运行 | 自然跨日送达与长期选材质量仍待观察 | [漫游](../web/src/daily.tsx#L58)只读已备好的封面。[邀请版](../web/src/cloudAI.tsx#L44)没有封面时沿用往期荐读或《夜航三帖》 |
+| 两版的[每日选读](../server/echoes/bulletin.py)都可在浏览器关闭时运行 | 自然跨日送达与长期选材质量仍待观察 | [漫游](../web/src/daily.tsx#L58)只读已备好的封面。两端没有封面时沿用往期荐读或《夜航三帖》 |
 | 已有[书房选择](../server/echoes/db.py#L63)、[费用预留与结算](../server/echoes/db.py#L197)、[阅读和收藏记录](../server/echoes/schema.sql#L26) | 后台无法继承用户会话，迟到结果可能过期 | 每次事务重新绑定书房，复核订阅版本。付费请求沿用各环境账本 |
 
 ## 模块分工
@@ -79,7 +79,7 @@ flowchart TD
 
 ### 后端能力怎样开放
 
-**已接入的能力。** [本地对谈](../server/echoes/dialogue.py)和两版的[藏刊预读](../server/echoes/preread.py)共用[任务执行与权限检查](../server/echoes/runtime.py)。[邀请版对谈](../deploy/phase3/app.py#L109)沿用独立的流式入口。[能力目录](AGENT_TOOLS.md)区分产品接口和四项只读工具。应用绑定书房、选择工具、签发候选编号并负责写入。执行层拒绝任务范围外的调用、重复取材和没有新观察的下一轮模型请求。
+**已接入的能力。** [对谈](../server/echoes/dialogue.py)和两版的[藏刊预读](../server/echoes/preread.py)共用[任务执行与权限检查](../server/echoes/runtime.py)。两端使用同一流式接口。[能力目录](AGENT_TOOLS.md)区分产品接口和四项只读工具。应用绑定书房、选择工具、签发候选编号并负责写入。执行层拒绝任务范围外的调用、重复取材和没有新观察的下一轮模型请求。
 
 - 本地对谈先取关联前文与已读依据，再用一个模型步骤回答。发送前和提交前核对登录、所用原段、手记和条目修订。流式首段立即送出，后续相邻文字合并后复核会话。撤回的足迹不能被迟到回复重新写入。
 - 预读先看目录，随后由模型按编号取材，最多四个模型步骤。回查只接受本轮选中的原段。两条路径都在模型调用前结束读取事务，最终校验和交付写入处于同一事务。
@@ -224,7 +224,7 @@ sequenceDiagram
 2. [决策循环](../server/echoes/agent.py)先给 DeepSeek 题名、可读范围和有效选法，再按需返回预览或完整段落。每篇从前 20 个长度合适的段落取材，每段最多 1,000 字，每篇合计最多 2,000 字。模型可以继续查、选一段或相邻两段、选预览或放弃。每轮查阅必须取得新材料，最多四次模型请求，计入所在环境的额度。请求编号在调用前登记，重复提交和空回复都不会自动再请求。
 3. [界面](../web/src/preread.tsx)展示由应用按版本和段号取回的原文。点「看原段」再次校验登录、选法版本、在架状态、请求编号与原段摘要，返回前后各一段可用上下文。回执保存请求编号、选段校验值与可否评价，预读和回查均不写阅读足迹。选法在处理期间变更时，丢弃旧结果，已经发出的调用仍按原账本结算。
 
-[后端回归](../server/tests/test_preread.py)用合成书架和模拟模型响应检验原文、授权、学习和纠正。[浏览器回归](../server/tests/preread.cjs)覆盖桌面和手机尺寸。[邀请版测试](../server/tests/invited-editions.cjs)另外核对跨书房回执拒绝、重登后保留已学选法及主动遗忘，[计费测试](../server/tests/test_invited_meter.py)核对共享额度。另保留两间模拟书房的[离线原型](../prototype/agent-reading/index.html)和[试读说明](../prototype/agent-reading/README.md)。真实模型选材质量与长期学习收益仍待验证。以下是完整目标。
+[后端回归](../server/tests/test_preread.py)用合成书架和模拟模型响应检验原文、授权、学习和纠正。[浏览器回归](../server/tests/preread.cjs)覆盖桌面和手机尺寸。[邀请版测试](../server/tests/product-journey.cjs)另外核对跨书房回执拒绝、重登后保留已学选法及主动遗忘，[计费测试](../server/tests/test_invited_meter.py)核对共享额度。另保留两间模拟书房的[离线原型](../prototype/agent-reading/index.html)和[试读说明](../prototype/agent-reading/README.md)。真实模型选材质量与长期学习收益仍待验证。以下是完整目标。
 
 **输入**是读者的问题、当前书房和可用的三篇访谈。**输出**是一段可以直接打开的对话，附原刊、说话者和定位。
 

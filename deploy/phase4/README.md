@@ -23,7 +23,7 @@
 1. 先通过 Vercel 访问保护。书房主人在「右上角设置 → 邀请新读者」生成一次性邀请码。请单独保管，只交给已有访问权限的受邀人。邀请码仅在生成时显示，24 小时后失效。
 2. 受邀人在相同网址的登录页点「有邀请码？注册书房」。已登录的人可从「右上角设置 → 账号与退出」退出，或使用独立浏览器会话。注册成功自动登录，打开「初次见面」。
 3. 点两张卡，保存文艺 MBTI 初始画像后即可开始漫游。可选填豆瓣 ID 选一条公开标记，也可以自愿加映一道。旧书房保留已完成标记，在[书房 → 文艺人格](https://echoesroom.vercel.app/#/portrait)可翻看文艺卡。
-4. 仅填写合成测试资料。AI 选题、生成卡片、追问和其他 AI 功能会将必要内容发送给 DeepSeek。邀请版所有读者共用 ¥20 累计上限，包含原账本中已发生的费用。未开放豆瓣整库导入、尤里卡或自助找回密码。
+4. 仅填写合成测试资料。AI 选题、生成卡片、追问和其他 AI 功能会将必要内容发送给 DeepSeek。邀请版所有读者共用 ¥20 累计上限，包含原账本中已发生的费用。可保存带证据的尤里卡。未开放豆瓣整库导入和自助找回密码。
 
 ## 数据边界
 
@@ -52,10 +52,17 @@
 
 ## GitHub Actions 发布
 
+[同源交付清单](../../docs/PRODUCT_PARITY.md) · `bash scripts/versions.sh` 查看个人版和邀请版实际版本。部署包由 [package.py](package.py) 从已跟踪的 Python 模块和明确允许的资源构成。仅排除本机独立的 feed_server 进程。新路由必须通过路径和契约检查。
+
+**权限迁移。** 已有完整邀请库缺少业务授权时，先核对目标分支并在 Neon 建立恢复点。经授权使用环境变量传入直连，执行 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate --product-only`。仅向邀请应用角色补充所需权限。用受限角色运行 `PYTHONPATH=server:. .venv/bin/python server/tests/invited_access.py` 复核七间书房和调度限制。生产、私人库和发布工作流均不持有该迁移身份。
+
+
 1. 在获准公开的源码分支上提交并推送，经 [Echoes CI](../../.github/workflows/ci.yml) 两项检查通过后按授权合入 `main`。测试使用临时 PG17、Chrome 和模拟上游。主线的邀请版包保留 7 天，PR 和功能分支不上传可发布包。
 2. 推送到 `main` 后，两项检查都成功就自动更新邀请预览。自动发布只接受本仓库当前主线的推送检查，核对触发运行编号。PR、其他分支和手动启动的 CI 不自动发布。重跑主线推送产生的 CI 仍会触发自动发布。
 3. [发布工作流](../../.github/workflows/preview.yml) 只使用当前仓库、主线和精确源码提交匹配的成功运行。验证归档摘要和文件清单，在独立索引中生成树。检测到分支变化就停止，内容相同跳过推送。仅发布任务有 Git 写权限，仅快进 `codex/echoes-preview`。不执行下载包中的程序或云端迁移。发布任务无需持有 Vercel、Neon、读者或模型凭据。只有每日选读的独立环境保存受限的后台连接。
-4. 在任务摘要查看源码、前一版提交、包树和新部署提交。验证任务核对指定提交的 Vercel 回执、部署分支和固定入口匿名保护。回执超时先查 [Vercel 项目](https://vercel.com/echoes23/echoes) 和实际分支。推送已成功时可重跑验证。登录后的界面与真实 AI 效果仍需用合成账号复查。
+4. 在任务摘要查看源码、前一版提交、包树和新部署提交。验证任务核对指定提交的 Vercel 回执、部署分支和两个入口的匿名保护。[受保护检查](verify.py)再验证两个入口实际返回的源码、包提交及 JS/CSS 字节，用普通合成读者登录固定入口，检查初访、书房、预读、订阅、非法请求、临时手记的写入、回读、清理和退出。验收不调用模型。回执超时先查 [Vercel 项目](https://vercel.com/echoes23/echoes) 和实际分支。推送已成功时可重跑验证。登录后的界面与真实 AI 效果仍需用合成账号复查。
+
+**验收身份**　Vercel Trusted Sources 只允许本仓库 main 的 `Publish invited Preview` 工作流访问 Preview。只有 verify 任务可申请短期 GitHub OIDC 身份。GitHub 的 `invited-verification` 环境只允许 main 分支，环境密钥 `ECHOES_QA_READER` 只保存合成受邀读者的登录 JSON。凭据仅传给核验步骤，不进入产物或 PR。工作流改名要同步修改受信规则和身份校验。
 
 **暂停和手动发布**　只同步源码或准备回退时，先将 GitHub 仓库 Actions 变量 `ECHOES_AUTO_PREVIEW` 设为 `false`，检查[发布队列](https://github.com/dyingcowboy/Echoes/actions/workflows/preview.yml)中已启动的任务。删除该变量后，下次主线推送恢复自动发布。手动预演用 `gh workflow run preview.yml --ref main -f dry_run=true`，手动发布用 `gh workflow run preview.yml --ref main`。包过期时先用 `gh workflow run ci.yml --ref main` 重跑检查。
 
@@ -63,7 +70,7 @@
 
 **主线保护**　规则集要求 GitHub Actions 的 `Echoes / local` 和 `Echoes / preview` 通过，并禁止删除或强推。要改名时先并行运行新检查，再切换必过项。外部贡献使用只读 `pull_request`，审核工作流和构建脚本后再合入。不要把部署分支合回源码。
 
-**回退**　在发布摘要中找到前一版部署提交。单独检出最新 `codex/echoes-preview`，确认分支顶端就是待回退版本，用 `git revert --no-edit HEAD` 新增反向提交。核对 `git rev-parse 'HEAD^{tree}'` 与前一版树一致后，按发布授权只快进该分支，并重新验证 Vercel 和固定入口。手动回退后先修复或回退源码，再运行下一次发布。数据库另行核对。
+**回退**　在发布摘要中找到前一版部署提交。单独检出最新 `codex/echoes-preview`，确认分支顶端就是待回退版本，用 `git revert --no-edit HEAD` 新增反向提交。核对 `git rev-parse 'HEAD^{tree}'` 与前一版树一致后，按发布授权只快进该分支，并重新验证 Vercel 和固定入口。验收失败时别把新地址视为可用，先暂停自动发布。优先在源码主线以反向提交修复并重走完整交付。紧急回退包后，先对照已验收的旧源码和新包提交核验两个入口，再修复或回退源码。数据库授权与迁移单独核对，不能通过回滚应用恢复数据，未经批准不得覆盖书房。
 
 ## 复测
 

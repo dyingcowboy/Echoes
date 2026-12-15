@@ -72,14 +72,14 @@
 
 **GitHub Actions 检查与自动发布**
 
-构建和核对邀请包后运行 `bash scripts/check-integration.sh "$stage"`，其中 `stage` 是本次验过的完整包目录。发布前可查看预期差异。发布后再次获取远端记录，命令应以 0 退出。文档变化或输出文件相同时工作流复用已有部署包，包提交说明中的源码号可能早于最新主线，按文件内容和对应发布回执判断。
+构建和核对邀请包后运行 `bash scripts/check-integration.sh "$stage"`，其中 `stage` 是本次验过的完整包目录。发布前可查看预期差异。发布后再次获取远端记录，命令应以 0 退出。部署包内的 `echoes/source.sha` 绑定本次源码提交。同一次提交重跑可以复用相同的包。
 
 推送 `main` 后，两项检查通过就按[邀请版发布说明](../deploy/phase4/README.md#github-actions-发布)自动发布同一次检查的包。调整 CI 名称时同步更新发布触发器。只同步源码时先将仓库变量 `ECHOES_AUTO_PREVIEW` 设为 `false`。
 
 **暂停自动发布后的手动流程**
 
 - 在获准公开的源码分支推进提交。[CI](../.github/workflows/ci.yml) 自动运行 `Echoes / local` 和 `Echoes / preview`。等同一提交两项都通过，再按授权范围合入远端 `main`。主线前进后先在独立工作树集成新版本，重新推送分支并检查。同步前核对改动历史，公开仓库的 CI 无法阻止已经推送的敏感文件外泄。
-- 主线通过后，按[邀请版发布说明](../deploy/phase4/README.md#github-actions-发布)单独触发部署。优先复用工作流产物。变更工作流名称或任务名时同步核对 GitHub 规则集，保留只读测试和独立发布权限。
+- 主线通过后，按[邀请版发布说明](../deploy/phase4/README.md#github-actions-发布)自动部署已验收的主线产物。变更工作流名称或任务名时同步核对 GitHub 规则集，保留只读测试和独立发布权限。
 
 **同步源码到 GitHub**
 
@@ -91,19 +91,26 @@
 
 ### 本地开发和版本管理
 
+**一次实现。** 普通产品功能在 `web/src` 和 `server/echoes` 开发。只维护一种请求、响应和业务状态。新增 API 在[部署入口](../deploy/phase4/app.py)核准最小路径，在[共同旅程](../server/tests/product-journey.cjs)补场景。受 Git 跟踪的 Python 模块自动入包，新增资源要显式核准。账本、会话、调度等例外见[差异清单](PRODUCT_PARITY.md)。
+
+1. 在任务工作树运行 `bash scripts/dev-local.sh dev`，打开 http://127.0.0.1:5173 。前端由 Vite 提供，API 代理到本机 18765。Python 变更会重启服务。开发书房沿用本机账号与模型配置，模型调用仍可能花费，数据库只活到本次进程结束。日常阅读使用双击入口。
+2. 提交前运行 `bash scripts/check-ci.sh` 和 `bash deploy/phase4/test.sh`。后者逐字节比较前端，核对 OpenAPI 模型、路径授权、迁移、隔离和读者旅程。外部服务使用合成数据。只在需要时另行验证真实模型、跨日调度与真机。
+3. 按并行开发约定审阅、提交和集成。经授权推送主线后观察 Echoes CI 和 Publish invited Preview 的 verify 任务。已登录 Vercel CLI 时用 `bash scripts/versions.sh` 比对源码、运行服务、邀请版、部署提交和 Vercel 地址。开发态、脏工作树和未启动服务都不能证明正式版本一致。
+
+
 首次使用时，可先运行 `bash scripts/dev-local.sh check`，无需模型密钥。登录私人书房前，按[认证模块](../server/echoes/auth.py)的约定准备 bcrypt 格式的 htpasswd 文件，默认路径为 `~/.config/echoes/mobile/reader.htpasswd`，也可用 `ECHOES_READER_AUTH` 指定。模型配置由[服务端](../server/echoes/provider.py)从环境变量或 `~/.config/echoes/server.env` 读取。凭据和私人资料留在仓库外。
 
 在项目根目录运行下表命令。本机需安装 Git、Node.js、pnpm、uv 和 Docker Desktop（含 Compose）。使用既有私人书房账号和模型配置。
 
 | 目的 | 命令或操作 |
 | --- | --- |
-| Mac 打开个人试用版 | 双击根目录的 [启动回响.command](../启动回响.command)，必要时会启动 Docker Desktop。服务就绪后浏览器自动打开。已运行时复用现有服务，代码更新后请先停旧版再启动 |
+| Mac 打开个人试用版 | 双击根目录的 [启动回响.command](../启动回响.command)，必要时会启动 Docker Desktop。服务就绪后浏览器自动打开。仅复用同一干净工作树、同一提交的正式服务 |
 | 终端启动个人试用版 | `bash scripts/dev-local.sh`，看到 Uvicorn 的启动地址后打开 `http://127.0.0.1:8765` |
 | 验证服务和书房登录 | `curl -fsS http://127.0.0.1:8765/health` 检查进程。未登录的 `/api/library` 返回 401，登录后在书房验证数据库 |
 | 停止与续用 | 在服务终端按 Ctrl+C。需要停数据库时执行 `docker compose stop db`。下次用同一条启动命令继续 |
 | 提交前检查 | `bash scripts/dev-local.sh check` 同步锁定依赖，运行 TypeScript 检查、Web 构建、Python 编译、后端回归、当前漫游／阅读／整期上架与续读／对谈／思想轨迹／初访等交互检查和 0.24 的六套 DOM 回归。已有依赖时可用 `bash scripts/dev-local.sh check --use-installed` 跳过依赖同步。检查构建写入临时目录，运行中的网页继续使用现有资产。本机数据库已启动时，后端回归使用独立 schema 并回滚；未配置数据库时 unittest 显示跳过的项目 |
 
-**并行验收** 工作树隔离源码，启动脚本仍会复用 `8765` 上的回响服务。Compose 项目 `echoes-local`、数据库端口 `55432` 和数据卷也由各目录共用。默认由一个工作树运行个人版，验收前核对启动目录和构建版本，不擅自停止其他会话的服务。
+**并行验收** 开发模式使用一次性 PG17，固定端口被占用就停止。正式启动检查 `8765` 上的服务身份和源码，避免打开其他工作树或旧版。Compose 项目 `echoes-local`、数据库端口 `55432` 和数据卷也由各目录共用。默认由一个工作树运行个人版，验收前核对启动目录和构建版本，不擅自停止其他会话的服务。
 
 **检查结果** 新工作树通常没有本地依赖和数据库密码文件。先确认测试库指向，检查输出中的 `skipped` 及原因。分别报告页面模拟、数据库读写与重启、真实模型调用的结果。即使检查命令退出码为 0，跳过的项目仍记为未验证。
 

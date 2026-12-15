@@ -1,6 +1,6 @@
 # 回响 · Agent 工具与产品接口
 
-**预读模型只能主动请求 `read_passage`。** 另外三项由应用按任务调用。两版共用预读工具，邀请版对谈沿用[独立流式入口](../deploy/phase3/app.py#L109)。下列四项只读当前书房，工具本身不调用外部服务。模型拿不到数据库连接、会话凭证或通用 HTTP 客户端。见[架构边界](AGENT_ARCHITECTURE.md#后端能力怎样开放)。
+**预读模型只能主动请求 `read_passage`。** 另外三项由应用按任务调用。两端共用预读工具和[流式对谈](../server/echoes/dialogue.py)。下列四项只读当前书房，工具本身不调用外部服务。模型拿不到数据库连接、会话凭证或通用 HTTP 客户端。见[架构边界](AGENT_ARCHITECTURE.md#后端能力怎样开放)。
 
 | 任务 | 内部能力 | 发起方 | 可用依据与限制 |
 | --- | --- | --- | --- |
@@ -66,7 +66,7 @@
 | [接口](../server/echoes/dialogue.py) | 数据、凭据与重试 |
 | --- | --- |
 | `POST /api/dialogue/recall` · `GET /api/dialogue/{turn}` | 只读相关段落和手记，或按轮次查已存对谈与出处 |
-| `POST /api/dialogue` | 本地对谈可流式回复，计费。应用保存完整回复与引用，可记录关联段落的提问。断线先查历史 |
+| `POST /api/dialogue` | 对谈可流式回复，计费。应用保存完整回复与引用，可记录关联段落的提问。断线先查历史 |
 | `PUT /api/dialogue/{turn}/feedback` · `PUT /api/dialogue/{turn}/keep` | 更新联想反馈或主动收藏有依据的联想。已收藏时返回原手记编号 |
 | [预读](../server/echoes/preread.py) · `GET /api/pre-read` · `PUT /api/pre-read` | 读写平时的选法，修改或清除须匹配当前版本 |
 | `POST /api/pre-read` · `POST /api/pre-read/source` | 点「挑一段」才触发预读，最多四次模型请求，登记请求编号后拒绝重复提交。邀请版按 `preread` 计费，每次输入上限 48 KiB，输出上限 180 tokens。回查核对同一请求、选法版本、在架来源、原文版本和段落，不计费、不写足迹 |
@@ -82,7 +82,7 @@
 | [影音](../server/echoes/media.py) · `POST /api/media/resolve` · `POST /api/media/subtitles` | 前者外访解析来源，后者本地解析字幕。无时间轴时无片段依据 |
 | `POST /api/media/translate` | 按编号返回字幕译文，重复提交可再次计费 |
 | `PUT /api/media` · `GET /api/media/{key}` · `DELETE /api/media/{key}` | 按链接保存影音，按编号回查或删除。重存可更新已有时间轴 |
-| [预览专用](../deploy/phase3/app.py) · `POST /api/dialogue/stream` · `GET /api/ai/usage` | 另行处理流式对谈，计费并保存完整轮次。用量接口读预览账本 |
+| [邀请账本](../deploy/phase4/app.py) · `GET /api/ai/usage` | 读共享用量。旧版流式请求由公共 API 转到同一对谈实现 |
 | `POST /api/roam/search` · `POST /api/roam/sample` | 检索或抓取固定样文可计费。邀请版可写入检索刊物，重试前先查往期 |
 
-部署时还受[基础版](../deploy/phase2/app.py)、[AI 版](../deploy/phase3/app.py)和[邀请版](../deploy/phase4/app.py)各自的路由清单限制。预读、反馈学习与每日选读已在本地个人版和邀请版开放，旧基础版和单人 AI 预览版未开放。
+部署时由[邀请入口](../deploy/phase4/app.py)限制可访问的路径。预读、反馈学习与每日选读已在本地个人版和邀请版开放，旧基础版和单人 AI 预览版未开放。

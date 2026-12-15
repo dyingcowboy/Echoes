@@ -47,7 +47,7 @@
 
 **案例。** [JYY 第 6 讲](https://jyywiki.cn/GSE/2026/lect6.md)区分业务语义，[第 7 讲](https://jyywiki.cn/GSE/2026/lect7.md)和[第 9 讲](https://jyywiki.cn/GSE/2026/lect9.md)讨论从历史事实推导当前视图。Harness 在 [ed72b56f53](https://github.com/deepseek-ai/deepseek-harness/commit/ed72b56f534f28968f7911249910011d94f19ebc) 梳理待办、计划、目标的重复处理，[fa331c6399](https://github.com/deepseek-ai/deepseek-harness/commit/fa331c63993db918df572b003bc8e08635824e2a) 引入共用投影接口，[035a99f922](https://github.com/deepseek-ai/deepseek-harness/commit/035a99f922019aa54325cc69956409fd8d80ebbf) 补恢复样本。对照 [Session.append](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/core/session/src/index.ts#L858)、[deriveMessages](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/core/session/src/index.ts#L1079) 和 [ProjectionDefinition.apply](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/session/session-projection/src/index.ts#L83)，看记录如何按用途被选取或重建。
 
-**回响。** D-114 已确认、待实现。用一段合成访谈构造样本，保留原文、读者的标记、AI 当时的猜测“喜欢神话改编”和读者更正“喜欢两人接话的幽默”。逐一检查[本地对谈](../server/echoes/dialogue.py)、[云端前文和其他对谈](../deploy/phase3/app.py)、[每日推荐及缓存](../server/echoes/daily.py)。云端会拼接部分历史问答，每日推荐另读画像、最近篇名和标记。即使回答听起来正确，也要检查发给模型的内容和缓存命中后的结果。
+**回响。** D-114 已确认、待实现。用一段合成访谈构造样本，保留原文、读者的标记、AI 当时的猜测“喜欢神话改编”和读者更正“喜欢两人接话的幽默”。逐一检查[两端共用的对谈上下文](../server/echoes/dialogue.py)、[每日推荐及缓存](../server/echoes/daily.py)。对谈会拼接部分历史问答，每日推荐另读画像、最近篇名和标记。即使回答听起来正确，也要检查发给模型的内容和缓存命中后的结果。
 
 | 用同一组记录重试 | 应当看到 | 反例 |
 | --- | --- | --- |
@@ -61,7 +61,7 @@
 
 **案例。** Harness 在 [1a1ce734ba](https://github.com/deepseek-ai/deepseek-harness/commit/1a1ce734ba158d344c534d2e017eb0180ba99cd4) 加入响应回放，[replayEntry](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/packages/test-support/llm-replay/src/index.ts#L956) 能模拟正常结束、输出一部分后抛错、挂起直到取消。[39c9bf3ef2](https://github.com/deepseek-ai/deepseek-harness/commit/39c9bf3ef2d617b1fd520d63b96f8179c868d811) 又补了模型上下文容量。文本相同，容量不同，应用也可能走不同的截断路径。
 
-**回响。** 将问题缩到一段合成输入，保留分片顺序、结束原因、用量到达时机和错误位置。先看 [decode_stream](../deploy/phase3/cloud.py) 如何判定上游完成，再看 [chat](../deploy/phase3/app.py) 何时保存、何时发送 `turn`，最后核对[网页](../web/src/cloudAI.tsx)与重载后的历史。
+**回响。** 将问题缩到一段合成输入，保留分片顺序、结束原因、用量到达时机和错误位置。先看 [decode_stream](../server/echoes/provider.py) 如何判定上游完成，再看 [chat](../server/echoes/dialogue.py) 何时保存、何时发送 `turn`，最后核对[网页](../web/src/streamReply.ts)与重载后的历史。
 
 **验证。** [StreamTests](../server/tests/test_phase3.py) 已有截断和用量顺序样本。另测两处断点。上游中断时不要把残句当作完整回复。数据库已写入但浏览器没收到确认时，先查历史再决定是否重试。回放能验证程序行为，选材是否贴切仍需用真实样本单独评判。
 

@@ -176,7 +176,7 @@ DeepSeek Harness 团队的[设计文章](https://mp.weixin.qq.com/s/zoS7GlReWPhf
 
 ### 先验证哪一条路径
 
-目前[本地每日推荐](../server/echoes/daily.py#L103)由请求触发，按天缓存三个媒介的推荐。[本地首页](../web/src/daily.tsx#L50)只留位置，[邀请版](../web/src/cloudAI.tsx#L41)从既有刊物中挑选。可复用[带时间的字幕解析](../server/echoes/media.py#L91)和[已有刊物及书架记录](../server/echoes/schema.sql#L1)。先在现有后端以规则分派事件，使用可恢复的后台任务，仅将有判断价值的步骤交给模型。无人访问时也要有进程能接收更新或按时唤醒任务。Mac 休眠期间无法靠本机保证准时，邀请版目前也未开放长任务。
+目前[本地每日推荐](../server/echoes/daily.py#L103)由请求触发，按天缓存三个媒介的推荐。[本地首页](../web/src/daily.tsx#L50)只留位置，[邀请版](https://github.com/dyingcowboy/Echoes/blob/3d33f2b/web/src/cloudAI.tsx#L41)从既有刊物中挑选。可复用[带时间的字幕解析](../server/echoes/media.py#L91)和[已有刊物及书架记录](../server/echoes/schema.sql#L1)。先在现有后端以规则分派事件，使用可恢复的后台任务，仅将有判断价值的步骤交给模型。无人访问时也要有进程能接收更新或按时唤醒任务。Mac 休眠期间无法靠本机保证准时，邀请版目前也未开放长任务。
 
 建议以两个合成书房和同一批模拟来源回放，先验证以下结果。
 
@@ -218,7 +218,7 @@ DeepSeek Harness 团队的[设计文章](https://mp.weixin.qq.com/s/zoS7GlReWPhf
 
 ## 在回响里如何验证
 
-当前[本地对谈](../server/echoes/dialogue.py#L326)把数据库读取、上下文组装、提示和模型调用放在同一函数。[邀请版](../deploy/phase3/app.py#L60)另组上下文。已有的[引文核验](../server/echoes/dialogue.py#L251)与[原刊选句](../server/echoes/editorial.py#L391)可以保留。建议用一次“预读收藏”验证两种入口能否共用判断逻辑，先用合成资料、模拟工具和固定模型输出。
+当前[本地对谈](../server/echoes/dialogue.py#L326)把数据库读取、上下文组装、提示和模型调用放在同一函数。[邀请版](https://github.com/dyingcowboy/Echoes/blob/3d33f2b/deploy/phase3/app.py#L60)另组上下文。已有的[引文核验](../server/echoes/dialogue.py#L251)与[原刊选句](../server/echoes/editorial.py#L391)可以保留。建议用一次“预读收藏”验证两种入口能否共用判断逻辑，先用合成资料、模拟工具和固定模型输出。
 
 | 要验证的变化 | 可观察的通过条件 |
 | --- | --- |
