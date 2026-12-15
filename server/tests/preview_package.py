@@ -122,9 +122,10 @@ async def check(root, production, wrong_ref):
     assert Path(api.__file__).resolve().is_relative_to(root)
     assert api.db.invited()
     page = (root / "reader_web/index.html").read_text()
-    entry = re.search(r'<script [^>]*src="/(assets/[^"]+\.js)"', page)
+    entry = re.search(r'<script type="module" data-src="/(assets/[^"]+\.js)">(.*?)</script>', page, re.S)
     assert entry, "Missing Web entry point"
     script = (root / "reader_web" / entry[1]).read_text()
+    assert entry[2] == script
     assert "invitations" in script and "talk?intro=1" in script
     check_contract(app)
     check_first_visit(root)

@@ -22,6 +22,12 @@ def exercise(stage):
     link.symlink_to(stage / "app.py")
     reject("Hidden entry or link")
     link.unlink()
+    page = stage / "reader_web/index.html"
+    original = page.read_bytes()
+    for closing in (b"</script>", b"</style>"):
+        page.write_bytes(original.replace(closing, b"changed" + closing, 1))
+        reject("Mismatched Web entry asset")
+    page.write_bytes(original)
     for name, message in (("vercel.json", "Package differs"), ("echoes/source.sha", "Mismatched source commit"),
                           ("echoes/db.py", "Missing files"), ("echoes/preread.py", "Package differs")):
         path = stage / name

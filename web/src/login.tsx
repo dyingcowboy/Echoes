@@ -45,12 +45,14 @@ export function Login({ onLogin, registration, guest, active, connecting, failed
   const [visible, setVisible] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const register = step === 'register';
+  const opening = connecting || (step === 'hello' && busy);
 
   useEffect(() => {
-    if (!connecting) return;
+    setSlow(false);
+    if (!opening) return;
     const timer = setTimeout(()=>setSlow(true), 8000);
     return ()=>clearTimeout(timer);
-  }, [connecting]);
+  }, [opening]);
 
   useEffect(() => {
     document.title = (step === 'hello' ? '初次见面' : register ? '注册书房' : '登录') + ' · 回响 Echoes';
@@ -133,11 +135,11 @@ export function Login({ onLogin, registration, guest, active, connecting, failed
         <p className="login-letter">窗边那只黑猫就是我。在回响，我陪你读书，也陪你聊电影。</p>
         <p className="login-letter">散场后，你还惦记着哪一幕？<br/>我会从那里开始，给你编一期杂志。</p>
         {error && <p role="alert">{error}</p>}
-        {connecting && <button className="visit-primary" disabled={!slow && !failed} onClick={()=>location.reload()}>
+        {opening && <button className="visit-primary" disabled={!slow && !failed} onClick={()=>location.reload()}>
           {failed || slow ? '重新连接书房' : '正在打开书房…'}
         </button>}
-        {guest && !connecting && <button className="visit-primary" onClick={visit} disabled={busy}>
-          {busy ? '正在打开书房…' : active==='guest' ? '继续游客体验' : '游客尝鲜'} <Glyph name="arrow"/>
+        {guest && !opening && <button className="visit-primary" onClick={visit}>
+          {active==='guest' ? '继续游客体验' : '游客尝鲜'} <Glyph name="arrow"/>
           {active!=='guest' && <span>免注册</span>}
         </button>}
         {connecting ? null : active ? <div className="guest-links">
