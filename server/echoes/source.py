@@ -55,6 +55,7 @@ class Element:
     kind: str = ""
     text: list | None = None
     tei: bool = False
+    scope: str = ""
 
 
 def incomplete_text(value):
@@ -79,6 +80,7 @@ class ArticleHTML(HTMLParser):
         self.restricted = False
         self.incomplete = False
         self.articles = 0
+        self.entry_bodies = 0
         self.body_rank = -1
         self.verse = False
         self.tei_roots = 0
@@ -98,8 +100,16 @@ class ArticleHTML(HTMLParser):
                   {"select-none","no-morph-link"}.issubset(classes))
         if parent and parent.tei and classes & {"tei-milestone","tei-note","tei-note-trigger","tei-pb"}:
             hidden = True
-        if (tag in ("link","a") and "next" in (attrs.get("rel") or "").lower().split()
-                or classes.intersection({"paywall","article-truncated","subscriber-only"})
+        if tag in ("link","a") and "next" in (attrs.get("rel") or "").lower().split():
+            # A post index after a closed h-entry can point at a sibling article.
+            # Keep ordinary pagination, head links and ambiguous destinations blocked.
+            sibling = (tag == "a" and self.entry_bodies == 1 and "post-nav-next" in classes
+                       and any(e.scope == "post-nav" for e in self.stack)
+                       and not any(e.tag == "article" for e in self.stack)
+                       and re.fullmatch(r"/[^/?#]*[^/?#\d]/?", attrs.get("href") or ""))
+            if not sibling:
+                self.incomplete = True
+        if (classes.intersection({"paywall","article-truncated","subscriber-only"})
                 or not hidden and (classes.intersection({"article-preview","post-excerpt"})
                                    or attrs.get("aria-label") and incomplete_text(attrs["aria-label"]))):
             self.incomplete = True
@@ -115,12 +125,22 @@ class ArticleHTML(HTMLParser):
         if tag in self.void:
             return
         rank = parent.rank if parent else 0
+        scope = ""
         if tag == "main" or attrs.get("role") == "main":
             rank = max(rank,1)
         if tag == "article":
             if not hidden:
                 self.articles += 1
+                if "h-entry" in classes:
+                    scope = "entry"
             rank = max(rank,2)
+        elif tag == "nav" and "post-nav" in classes:
+            scope = "post-nav"
+        elif (not hidden and tag in ("div","section") and "e-content" in classes
+              and any(e.scope == "entry" for e in self.stack)):
+            scope = "entry-body"
+            self.entry_bodies += 1
+            rank = 3
         if "rfcmarkup" in classes or "tei-elements" in classes or attrs.get("id") == "draft-content":
             rank = max(rank,3)
         tei = bool(parent and parent.tei)
@@ -154,7 +174,7 @@ class ArticleHTML(HTMLParser):
             elif rank and tag in ("dt","dd","blockquote") and not tei:
                 # Interviews often put each question in a p and its answer in a dd.
                 kind = "response"
-            elif rank == 2 and tag in ("h2","h3","li") and not tei:
+            elif tag in ("h2","h3","li") and not tei and (rank == 2 or any(e.scope == "entry-body" for e in self.stack)):
                 kind = "response"
             elif tag == "p" and not any(e.kind in ("pre","verse","tei-text","tei-container") for e in self.stack):
                 kind = "p"
@@ -166,7 +186,7 @@ class ArticleHTML(HTMLParser):
                     outer.text.clear()
         if tag == "script" and (attrs.get("type") or "").lower() == "application/ld+json":
             kind = "schema"
-        element = Element(tag, rank, bool(hidden), kind, [] if kind else None, tei)
+        element = Element(tag, rank, bool(hidden), kind, [] if kind else None, tei, scope)
         if kind == "link":
             element.text.append(attrs["href"])
         self.stack.append(element)
@@ -237,6 +257,8 @@ class ArticleHTML(HTMLParser):
         while self.stack:
             self.finish(self.stack.pop())
         rank = max((r for r,_ in self.blocks),default=0)
+        if self.entry_bodies and (self.entry_bodies != 1 or self.body_rank < 3):
+            self.incomplete = True
         # Headings and navigation alone, or paragraphs outside an empty article,
         # must not be mistaken for the body of a publication.
         if (self.articles and rank < 2) or (rank < 4 and self.body_rank < rank):

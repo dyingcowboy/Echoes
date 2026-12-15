@@ -42,6 +42,7 @@ async def lifespan(app):
 
 
 app=FastAPI(title="回响",lifespan=lifespan)
+app.state.guest_enabled = False
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=os.getenv("ECHOES_HOSTS","localhost,127.0.0.1,[::1],testserver").split(","))
 
 
@@ -51,8 +52,10 @@ async def same_origin(request:Request, call_next):
     if request.method not in ("GET","HEAD","OPTIONS") and origin and urlsplit(origin).netloc!=request.headers.get("host"):
         return JSONResponse({"detail":"请求来源不匹配。"},status_code=403)
     path = request.url.path
+    if path == "/api/guest" and not app.state.guest_enabled:
+        return JSONResponse({"detail": "未开放游客体验。"}, status_code=403)
     private = path.startswith("/api/") or path == "/initial-visit.html"
-    anonymous = request.method == "POST" and (path == "/api/session" or (db.invited() and path == "/api/register"))
+    anonymous = request.method == "POST" and (path == "/api/session" or (db.invited() and path in ("/api/register", "/api/guest")))
     slot = None
     if private and not anonymous:
         cookie = request.cookies.get(auth.COOKIE)
@@ -63,9 +66,11 @@ async def same_origin(request:Request, call_next):
                 return JSONResponse({"detail":str(exc)}, status_code=exc.status, headers={"Cache-Control":"no-store"})
         elif await run_in_threadpool(auth.authenticated, cookie):
             slot = 0
-        if slot is None:
-            return JSONResponse({"detail": "请先登录私人书房。", "registration": db.invited()}, status_code=401,
+        if slot is None or (isinstance(slot, db.Guest) and not app.state.guest_enabled):
+            return JSONResponse({"detail": "请先登录私人书房。", "registration": db.invited(), "guest": app.state.guest_enabled}, status_code=401,
                                 headers={"Cache-Control": "no-store"})
+    if isinstance(slot, db.Guest) and (path.startswith("/api/bulletin/") or path == "/api/ai/usage"):
+        return JSONResponse({"detail": "游客书房未开放此功能。"}, status_code=403)
     scope = db.room.set(slot)
     try:
         response = await call_next(request)
@@ -73,6 +78,8 @@ async def same_origin(request:Request, call_next):
         db.room.reset(scope)
     if private:
         response.headers["Cache-Control"] = "no-store"
+    if isinstance(slot, db.Guest) and path == "/api/library" and response.status_code == 200:
+        auth.set_session_cookie(response, cookie, request, auth.GUEST_COOKIE_AGE)
     return response
 
 
@@ -120,8 +127,17 @@ class Writing(BaseModel):
     paragraph:str|None=None
 
 
+# Keep task history available even when the issue cannot open a full article.
+_SHELF_READABLE="""j.state IN ('ready','partial') AND EXISTS(
+    SELECT 1 FROM edition_sources src
+    JOIN paragraphs cited ON cited.id=src.paragraph_id
+    JOIN revisions rev ON rev.id=cited.revision_id AND rev.coverage IN ('full','editorial')
+    JOIN paragraphs opening ON opening.revision_id=rev.id AND opening.ordinal=0
+    WHERE src.edition_id=j.id AND src.checked AND trim(opening.original, ' \t\n\r\u00a0\u3000')<>'')"""
+
 # Number the whole archive before filtering by issue or shelf membership.
-_ISSUES="""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,o.revision_id AS origin_revision,
+_ISSUES=f"""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,o.revision_id AS origin_revision,
+    {_SHELF_READABLE} AS shelf_readable,
     row_number() OVER (ORDER BY e.created_at,e.id) AS number,
     s.saved_at IS NOT NULL AS saved,s.saved_at,
     p.revision_id AS resume_revision,p.id AS resume_paragraph,
@@ -137,7 +153,7 @@ _ISSUES="""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,o.revision_id
 def _issue_list(c):
     if not db.reading_tables_enabled():
         return db.rows(c,"SELECT e.id,e.question,e.title,j.state FROM editions e JOIN jobs j ON j.id=e.id ORDER BY e.created_at DESC")
-    return db.rows(c,f"""SELECT id,question,title,state,number,saved,saved_at,resume_revision,resume_paragraph,lead_title
+    return db.rows(c,f"""SELECT id,question,title,state,number,saved,saved_at,shelf_readable,resume_revision,resume_paragraph,lead_title
         FROM ({_ISSUES}) i ORDER BY number DESC""")
 
 
@@ -148,11 +164,15 @@ def _require_editions():
 
 @app.get("/api/library")
 def library():
+    slot = db.room.get()
+    guest = slot if isinstance(slot, db.Guest) else None
     with db.transaction() as c:
         return {"capabilities": {"registration": db.invited(), "shared_budget": db.invited(),
-                                 "scheduled": db.invited()},
-          **({"can_invite": db.room.get() == 0} if db.invited() else {}),
-          **({"bulletin": bulletin.front(c)} if AGENT_ENABLED and db.room.get() is not None else {}),
+                                 "scheduled": db.invited() and not guest, **({"guest": True} if app.state.guest_enabled else {})},
+          # Previously opened tabs use the timestamp to require confirmation before clearing.
+          **({"is_guest": True, "guest_expires_at": "9999-01-01T00:00:00+00:00"} if guest else {}),
+          **({"can_invite": slot == 0} if db.invited() else {}),
+          **({"bulletin": bulletin.front(c)} if AGENT_ENABLED and type(slot) is int else {}),
           "visits":db.shelf(c),"notes":dialogue.thoughts(c),"placements":db.rows(c,"""SELECT l.spot,l.paragraph_id,p.revision_id AS revision,p.original
           FROM placements l JOIN paragraphs p ON p.id=l.paragraph_id"""),
           "media":db.rows(c,"SELECT id,title,url,medium,publisher,byline,saved_at,jsonb_array_length(cues) AS count FROM media_items ORDER BY saved_at DESC"),
@@ -198,6 +218,20 @@ def get_issue(issue:str):
     _require_editions()
     with db.transaction() as c:
         data=db.one(c,f"SELECT * FROM ({_ISSUES}) i WHERE id=%s",(issue,))
+        # Older editions appended unfinished research tasks as a final paragraph.
+        data["introduction"]=re.split(r"(?:^|\n\n)尚未找到可核对的材料：",data["introduction"],maxsplit=1)[0]
+        job=db.one(c,"SELECT research_plan,search_step,gaps FROM jobs WHERE id=%s",(issue,))
+        plan=job["research_plan"] or {}
+        data["collection"]=bool(plan.get("collection"))
+        if data["state"]=="empty":
+            data["empty_reason"]=editorial.empty_reason(plan)
+        if plan.get("bilingual") and job["search_step"]>=len(plan["steps"]) and data["first_ready"]:
+            data["translation_progress"]=db.one(c,"""SELECT COUNT(*) AS total,
+                COUNT(NULLIF(trim(p.translation),'')) AS done FROM edition_sources s
+                JOIN paragraphs cited ON cited.id=s.paragraph_id
+                JOIN revisions r ON r.id=cited.revision_id AND r.coverage='full'
+                JOIN paragraphs p ON p.revision_id=r.id WHERE s.edition_id=%s AND s.checked""",(issue,))
+            data["translation_progress"]["more_sources"]=bool(job["gaps"])
         data["sources"]=db.rows(c,"""SELECT s.*,p.revision_id AS revision,r.coverage,first.id AS first_paragraph,
           EXISTS(SELECT 1 FROM visits v JOIN paragraphs seen ON seen.id=v.paragraph_id
                  WHERE seen.revision_id=p.revision_id) AS visited
@@ -206,7 +240,7 @@ def get_issue(issue:str):
           LEFT JOIN paragraphs first ON first.revision_id=r.id AND first.ordinal=0
           WHERE edition_id=%s AND checked ORDER BY s.ordinal""",(issue,))
         data["total_sources"]=db.one(c,"SELECT COUNT(*) AS total FROM edition_sources WHERE edition_id=%s",(issue,))["total"]
-        if AGENT_ENABLED and db.room.get() is not None:
+        if AGENT_ENABLED and type(db.room.get()) is int:
             data["from_subscription"] = bool(c.execute("SELECT 1 FROM bulletins WHERE issue=%s", (issue,)).fetchone())
         if db.invited():
             if data["state"]=="running":
@@ -223,10 +257,9 @@ def get_issue(issue:str):
 def save_issue(issue:str):
     _require_editions()
     with db.transaction() as c:
-        job=db.one(c,"""SELECT EXISTS(SELECT 1 FROM edition_sources WHERE edition_id=j.id AND checked) AS ready
-          FROM jobs j WHERE j.id=%s""",(issue,))
+        job=db.one(c,f"SELECT {_SHELF_READABLE} AS ready FROM jobs j WHERE j.id=%s",(issue,))
         if not job["ready"]:
-            raise db.Problem("这期还没有可保存的已核实材料。",409)
+            raise db.Problem("这期还没有可上架的正文。",409)
         c.execute("""INSERT INTO saved_editions(edition_id,saved_at) VALUES(%s,%s)
                      ON CONFLICT(edition_id) DO NOTHING""",(issue,db.now()))
     return {"saved":True}

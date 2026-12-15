@@ -2,6 +2,7 @@ import React,{useState} from 'react';
 import {creditText} from './credit';
 import {sourceName,sampleUrl,type Library,type MediaSummary,type Note} from './data';
 import {periodical,Rack} from './folio';
+import {resumeUrl} from './issueShelf';
 import {Glyph} from './print';
 
 const states:Record<string,string>={running:'编选中',paused:'已暂停',partial:'待补充',failed:'可重试',empty:'未找到材料'};
@@ -92,7 +93,11 @@ export function ArchiveRack({library,section,params,searching}:{library:Library;
     {hits.length?<Rack books={hits.map(row=>row.book)} label={label} param={param} selected={params.get(param)||''}
       link={id=>hits.find(row=>row.book.id===id)!.href} actions={id=>{
         const row=hits.find(item=>item.book.id===id)!;
-        return <>{row.detail && <small>{row.detail}</small>}<a className="read-issue" href={row.href}>{row.action} →</a></>;
+        const issue=section==='issues' && library.issues.find(item=>item.id===id);
+        const resume=issue && resumeUrl(issue,'study');
+        return <>{row.detail && <small>{row.detail}</small>}
+          <a className={resume?'':'read-issue'} href={row.href}>{row.action} →</a>
+          {resume && <a className="read-issue" href={resume}>接着读 →</a>}</>;
       }}/> : <div className="empty-shelf"><h2>{items.length?'没有匹配的记录':label+'　0'}</h2></div>}
     {section==='media' && <a className="new-media" href="#/media">解析音视频 <Glyph name="arrow"/></a>}
   </section>;

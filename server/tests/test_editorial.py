@@ -17,6 +17,12 @@ class MagazineGuide(unittest.TestCase):
     opening = "镜头刚转过去，听的人已经笑过了。"
     bridge = {"left":"already smiled", "right":"wide shot", "text":"换成能收下整间屋子的广角，还会错过那个笑容吗？"}
 
+    def test_empty_issue_has_no_guide_or_research_instructions(self):
+        editor = Mock()
+        gaps = ["找到《You Can See Everything》的影评。", "查找镜头分析。", "寻找不同评价。"]
+        self.assertEqual(editorial.issue_introduction([], gaps, editor), "")
+        editor.generate.assert_not_called()
+
     def test_only_the_question_and_originals_in_reading_order_reach_the_editor(self):
         editor = Mock()
         editor.generate.return_value = json.dumps({"opening":self.opening, "bridges":[self.bridge]})
@@ -32,7 +38,7 @@ class MagazineGuide(unittest.TestCase):
         self.assertIn(self.opening + self.bridge["text"], intro)
         self.assertIn("幕后谈", intro)
         self.assertIn("预览", intro)
-        self.assertIn("剪辑手记", intro)
+        self.assertNotIn("剪辑手记", intro)
         self.assertNotIn("未听过", intro)
 
     def test_swapping_the_second_source_or_inventing_details_drops_only_the_bridge(self):
@@ -198,7 +204,9 @@ class EditorialRecovery(unittest.TestCase):
         self.assertEqual(db.one(conn,"SELECT gaps FROM jobs WHERE id=%s",(issue,))["gaps"],["other"])
         self.assertEqual(guides, [{"question":"Where does the sound of a silent city come from?",
                                   "passages":[{"title":"The interview","quote":original}]}])
-        self.assertIn("《The interview》",db.one(conn,"SELECT introduction FROM editions WHERE id=%s",(issue,))["introduction"])
+        intro=db.one(conn,"SELECT introduction FROM editions WHERE id=%s",(issue,))["introduction"]
+        self.assertIn("《The interview》",intro)
+        self.assertNotIn("other",intro)
 
     @unittest.skipUnless(os.getenv("DATABASE_URL"), "requires PostgreSQL DATABASE_URL")
     def test_fresh_search_recovers_only_verified_publications_and_reselects_the_quote(self):

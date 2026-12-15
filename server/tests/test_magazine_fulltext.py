@@ -1,6 +1,7 @@
 import json
 import os
 import unittest
+from concurrent.futures import Future
 from contextlib import nullcontext
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -9,6 +10,335 @@ from echoes import db, editorial, source
 
 
 class FullTextSelection(unittest.TestCase):
+    @unittest.skipUnless(os.getenv("DATABASE_URL"),"requires PostgreSQL DATABASE_URL")
+    def test_review_uses_checked_public_evidence_without_republishing_the_source(self):
+        from echoes import api
+        with db.transaction() as conn, patch.object(db,"transaction",lambda:nullcontext(conn)):
+            try:
+                schema="criticism_"+uuid4().hex
+                conn.execute("CREATE SCHEMA "+schema)
+                conn.execute("SET LOCAL search_path TO "+schema)
+                db.migrate(conn)
+                url="https://example.org/music"
+                question="请回响写一篇《醉乡民谣》的影评"
+                plan={"steps":[{"goal":"从配乐的角度看","query":"Llewyn Davis review","sites":["example.org"]}]}
+                review=["Cold morning. A singer searches the Village for his missing cat and a couch for the night.",
+                        "At the table, a woman joins in the harmony of the singer's late partner. He cannot go on.",
+                        "On stage he finally sings the song to the end, alone. The scattered applause lasts a moment.",
+                        "The same tune keeps bringing the listener back to the dinner, long after the film is over."]
+                draft={"title":"听众记得的声音","reason":"同一首歌，在饭桌和台上有了两种结尾。",
+                       "paragraphs":["在饭桌上，歌手唱到一半停了下来。有人接唱了已故搭档的声部。那一刻我很想知道，如果有人把你的歌记得这么熟，你会觉得高兴吗？",
+                                     "在这部片子里，熟悉一首歌是件危险的事情。听众记得还有一个人应该接唱，也记得在什么地方开口。她的声音让搭档的缺席变得具体。",
+                                     "等他独自在台上唱到最后，我却开始等那句没来的和声。迟来的掌声填了空白，先前那张饭桌也跟着回来了。"]}
+                def page(target,**kw):
+                    kw["metadata"].update(byline="Jo",publisher="Film Journal")
+                    return "Listening to Llewyn",review,[]
+                def generate(instruction,data,**kw):
+                    payload=json.loads(data)
+                    if "sources" in payload:
+                        self.assertEqual(payload["step"]["goal"],question)
+                        self.assertIn("只选择可供编者核对的原刊依据",instruction)
+                        return '{"ref":1,"answers_question":true}'
+                    if "draft" in payload:
+                        return json.dumps(dict(anchors=[2,2,3],unsupported=[],supported=True,independent=True))
+                    if "evidence" in payload:
+                        self.assertEqual(payload["goal"],question)
+                        self.assertEqual(payload["evidence"]["passages"][1],{"id":2,"text":review[1]})
+                        return json.dumps(draft)
+                    if "steps" in instruction:
+                        return json.dumps(plan)
+                    return '{}'
+                provider=Mock()
+                provider.generate.side_effect=generate
+                provider.search.return_value=[{"title":"Index title","url":url,"snippet":"Misleading snippet"}]
+                issue,run=editorial.create(conn,question)
+                with patch.object(editorial,"public_page",side_effect=page):
+                    editorial.run_issue(issue,run,provider,transaction=lambda:nullcontext(conn))
+                detail=api.get_issue(issue)
+                self.assertEqual(detail["state"],"ready",detail.get("error"))
+                for call in provider.generate.call_args_list[:4]:
+                    self.assertTrue(call.args[0].startswith(editorial.MAGAZINE_POLICY))
+                self.assertIn("原作者全文",editorial.MAGAZINE_POLICY)
+                self.assertTrue(detail["shelf_readable"])
+                item,=detail["sources"]
+                self.assertEqual((item["coverage"],item["url"]),("editorial",url))
+                copy=db.read_article(conn,item["revision"])
+                self.assertEqual([p["original"] for p in copy["paragraphs"]],draft["paragraphs"])
+                self.assertIn("Listening to Llewyn",copy["notice"])
+                self.assertIn("Jo",copy["notice"])
+                self.assertEqual(copy["publisher"],"回响")
+                self.assertEqual(api.save_issue(issue),{"saved":True})
+                self.assertEqual(editorial.create(conn,question),(issue,None))
+                # An old automatic fallback remains on the shelf but cannot answer a fresh request.
+                original="想看《醉乡民谣》的影评"
+                conn.execute("UPDATE editions SET question=%s WHERE id=%s",(original,issue))
+                fresh,new_run=editorial.create(conn,original)
+                self.assertNotEqual(fresh,issue)
+                self.assertIsNotNone(new_run)
+                self.assertTrue(api.get_issue(issue)["saved"])
+                self.assertEqual(conn.execute("SELECT COUNT(*) AS n FROM revisions WHERE coverage='full'").fetchone()["n"],0)
+                self.assertNotIn(review[1],json.dumps(detail,ensure_ascii=False))
+                self.assertNotIn("Misleading snippet",json.dumps(detail,ensure_ascii=False))
+
+                # Same first hit, but a reading request must keep searching for a full original.
+                plan["steps"][0]["sites"]=[]
+                alternate="https://journal.example.org/music"
+                mirror="https://journal.example.org/reprint"
+                other="https://journal.example.org/encore"
+                extra=["A different record.","The circular ending leaves the singer stranded back at his beginning."]
+                def open_copy(target,**kw):
+                    if target!=url:
+                        kw["metadata"]["license"]="https://creativecommons.org/licenses/by/4.0/"
+                    if target==other:
+                        kw["metadata"].update(byline="J.O. and Kate" if not second else "Kate")
+                        return "Circling back",extra,[]
+                    if target==mirror:
+                        kw["metadata"].update(byline="Bo")
+                        return "A copy",[review[0]+"  "+review[1],*review[2:]],[]
+                    return page(target,**kw)
+                second=False
+                provider=Mock()
+                provider.search.side_effect=[[{"url":url}],[{"url":alternate}],[{"url":mirror},{"url":other}]]
+                provider.generate.side_effect=[json.dumps(plan),'{"ref":1,"answers_question":true}',
+                    "歌手独自唱完那首歌。",'{"0":"清晨。","1":"桌边。","2":"台上。","3":"那首曲子。"}',"听一听歌声中的停顿。"]
+                with patch.object(editorial,"public_page",side_effect=open_copy), \
+                        patch.object(editorial,"independent_review") as writer:
+                    editorial.run_issue(fresh,new_run,provider,transaction=lambda:nullcontext(conn))
+                writer.assert_not_called()
+                self.assertEqual(provider.search.call_count,3)
+                detail=api.get_issue(fresh)
+                self.assertEqual(detail["state"],"partial",detail.get("error"))
+                self.assertTrue(detail["translation_progress"]["more_sources"])
+                item,=detail["sources"]
+                self.assertEqual((item["coverage"],item["url"],item["byline"]),("full",alternate,"Jo"))
+                article=db.read_article(conn,item["revision"])
+                self.assertEqual([p["original"] for p in article["paragraphs"]],review)
+                self.assertEqual(editorial.create(conn,original),(fresh,None))
+
+                def resume():
+                    with patch.object(api,"schedule_issue") as schedule:
+                        api.manage_issue(fresh,"resume",Mock())
+                    editorial.run_issue(fresh,schedule.call_args.args[-1],provider,transaction=lambda:nullcontext(conn))
+                    return api.get_issue(fresh)
+
+                second=True
+                provider.search.side_effect=[[{"url":other}]]
+                provider.generate.side_effect=['{"ref":1,"answers_question":true}',"歌手又回到开头。",'{"0":"另一张唱片。"}']
+                with patch.object(editorial,"public_page",side_effect=open_copy):
+                    detail=resume()
+                self.assertEqual(detail["state"],"partial",detail.get("error"))
+                self.assertEqual(detail["translation_progress"],dict(done=5,total=6,more_sources=False))
+                self.assertEqual([s["byline"] for s in detail["sources"]],["Jo","Kate"])
+                self.assertTrue(detail["shelf_readable"])
+                provider.generate.side_effect=['{"0":"结尾回到了开头。"}','{"opening":"清晨。","bridges":[]}']
+                detail=resume()
+                self.assertEqual(detail["state"],"ready",detail.get("error"))
+                self.assertEqual(provider.search.call_count,4)
+                self.assertEqual(json.loads(provider.generate.call_args_list[-2].args[1]),{"0":extra[1]})
+                self.assertEqual(detail["translation_progress"]["done"],6)
+                self.assertEqual([p["translation"] for p in db.read_article(conn,detail["sources"][1]["revision"])["paragraphs"]],
+                                 ["另一张唱片。","结尾回到了开头。"])
+                conn.execute("UPDATE jobs SET research_plan=research_plan-'collection' WHERE id=%s",(fresh,))
+                self.assertNotEqual(editorial.create(conn,original)[0],fresh)
+            finally:
+                conn.rollback()
+
+    def test_collection_scope_and_author_identity(self):
+        self.assertTrue(editorial.wants_collection("想看看这部片子的影评"))
+        self.assertTrue(editorial.wants_collection("想读多篇影评，每一篇都要有中文翻译",{"scope":"single"}))
+        self.assertFalse(editorial.wants_collection("想读一篇影评",{"scope":"collection"}))
+        self.assertFalse(editorial.wants_collection("找王某的影评",{"scope":"single"}))
+        self.assertFalse(editorial.wants_collection("请回响写一篇影评"))
+        for name in ("","佚名","Anonymous","Film Journal"):
+            self.assertFalse(editorial.author_keys(dict(byline=name,publisher="Film Journal")))
+        self.assertEqual(editorial.author_keys(dict(byline="J. M. Doe and Sam Poe")),{"jmdoe","sampoe"})
+        self.assertFalse(editorial.needs_chinese("等他独自唱完那首歌。"))
+        self.assertFalse(editorial.needs_chinese("1961"))
+        self.assertTrue(editorial.needs_chinese("映画の音楽と結末"))
+
+    @unittest.skipUnless(os.getenv("DATABASE_URL"),"requires PostgreSQL DATABASE_URL")
+    def test_reuse_second_hit_and_ignore_a_late_translation_after_pause(self):
+        from echoes import api
+        with db.transaction() as conn, patch.object(db,"transaction",lambda:nullcontext(conn)):
+            try:
+                schema="bilingual_"+uuid4().hex
+                conn.execute("CREATE SCHEMA "+schema)
+                conn.execute("SET LOCAL search_path TO "+schema)
+                db.migrate(conn)
+                issue,run=editorial.create(conn,"想读电影影评")
+                provider=Mock()
+                provider.search.return_value=[{"url":"https://example.org/"+name} for name in ("Jo","May")]
+                def page(url,**kwargs):
+                    name=url.rsplit("/",1)[1]
+                    kwargs["metadata"].update(byline=name,license="https://creativecommons.org/licenses/by/4.0/")
+                    return name,["原题",name+" wrote about a missing voice in the performance."],[]
+                def generate(instruction,data,**kwargs):
+                    if "steps" in instruction:
+                        return '{"steps":[{"query":"film review"}]}'
+                    if "忠实译为中文" in instruction:
+                        if "May" in data:
+                            api.manage_issue(issue,"pause",Mock())
+                            return '{"1":"迟到的译文"}'
+                        return '{"1":"乔写到演唱里缺席的声音。"}'
+                    if "sources" in json.loads(data):
+                        return '{"ref":1,"answers_question":true}'
+                    return "唱歌时少了一个声音。"
+                provider.generate.side_effect=generate
+                with patch.object(editorial,"public_page",side_effect=page):
+                    editorial.run_issue(issue,run,provider,transaction=lambda:nullcontext(conn))
+                detail=api.get_issue(issue)
+                self.assertEqual(detail["state"],"paused",detail["error"])
+                self.assertEqual(detail["translation_progress"]["done"],2)
+                self.assertEqual(provider.search.call_count,1)
+                self.assertIsNone(db.one(conn,"SELECT candidates FROM jobs WHERE id=%s",(issue,))["candidates"])
+                with patch.object(api,"schedule_issue") as schedule:
+                    api.manage_issue(issue,"resume",Mock())
+                provider.generate.side_effect=['{"1":"梅写到演唱里缺席的声音。"}','{"opening":"歌声。"}']
+                editorial.run_issue(issue,schedule.call_args.args[-1],provider,transaction=lambda:nullcontext(conn))
+                detail=api.get_issue(issue)
+                self.assertEqual(detail["state"],"ready",detail["error"])
+                self.assertEqual(provider.search.call_count,1)
+                self.assertEqual(detail["translation_progress"]["done"],4)
+                self.assertNotIn("Jo",provider.generate.call_args_list[-2].args[1])
+                self.assertEqual(db.read_article(conn,detail["sources"][1]["revision"])["paragraphs"][1]["translation"],
+                                 "梅写到演唱里缺席的声音。")
+            finally:
+                conn.rollback()
+
+    def test_only_a_writing_commission_allows_a_house_review(self):
+        for question in ("就是看看这片子的影评","想读醉乡民谣的影评","想看王某写的影评","想看你写的影评",
+                         "只看影评原文","帮我翻译这篇影评","我只读王某的影评","导演访谈","影评全文",
+                         "影评，不要 AI 生成","不要请回响写影评","请写出这篇影评的中英对照","find film reviews"):
+            self.assertFalse(editorial.review_commissioned(question),question)
+        for question in ("请回响写一篇影评","帮我写一篇《醉乡民谣》的影评","Write a film review"):
+            self.assertTrue(editorial.review_commissioned(question),question)
+
+    def test_intro_byline_requires_a_profile_for_each_writer(self):
+        line="An unexpected duet, write T.J. Doe and Sam Poe."
+        links=[("T J Doe","https://example.org/profile/doe"),("Sam Poe","https://example.org/author/poe")]
+        self.assertEqual(editorial.signed_intro(line,links),"T.J. Doe and Sam Poe")
+        self.assertEqual(editorial.signed_intro(line,links[:1]),"")
+        self.assertEqual(editorial.signed_intro(line,None),"T.J. Doe and Sam Poe")
+        self.assertEqual(editorial.signed_intro("Two guitars, write another song.",None),"")
+
+    def test_markdown_prefers_single_article_and_skips_restricted_or_repeated_pages(self):
+        def item(path,title):
+            return dict(url="https://example.org/"+path,title=title)
+        comments=item("film/user-reviews","Inside Llewyn Davis User Reviews")
+        blocked=item("reviews/closed","Music")
+        index=item("record","Record")
+        article=item("reviews/music","Listening to Llewyn")
+        options=[comments,blocked,index,article]
+        pages={s["url"]:Future() for s in options}
+        for s in options:
+            error=source.RestrictedSource("Denied",502) if s==blocked else db.Problem("Timeout",502)
+            pages[s["url"]].set_exception(error)
+        self.assertEqual(editorial.markdown_candidate(options,pages,set()),article)
+        self.assertIsNone(editorial.markdown_candidate(options,pages,{article["url"],index["url"]}))
+
+    def test_fetched_markdown_is_only_a_research_reference(self):
+        url="https://example.org/review"
+        candidate=dict(url=url,title="Listening to Llewyn",publisher="Journal")
+        step=dict(query="Llewyn",goal="影评",primary=False)
+        provider=Mock()
+        text="# Listening to Llewyn\n\nBy Jo Reader\n\n"+"\n\n".join(
+            "The singer leaves a considerable silence between the final chords of song number "+str(i)+"."
+            for i in range(5))
+        provider.fetch.return_value=dict(title=candidate["title"],content=text)
+        self.assertIsNone(editorial.fetch_article_reference(candidate,dict(step,sites=["other.org"]),provider))
+        ref=editorial.fetch_article_reference(candidate,step,provider)
+        provider.fetch.assert_called_once_with(url)
+        self.assertEqual(ref["byline"],"Jo Reader")
+        self.assertEqual(ref["fetch_url"],url)
+        self.assertNotIn("license",ref)
+        self.assertNotIn("blocks",candidate)
+        self.assertIsNone(editorial.select_source({},step,[ref],provider))
+        provider.generate.assert_not_called()
+        for change in (dict(title="Another film"),dict(url="https://example.org/other"),
+                       dict(content="Only a snippet"),dict(content=text+"\n\n# Next page"),
+                       dict(content=text+"\n\n[Subscribe to read more](https://example.org/pay)"),
+                       dict(content=text+"\n\nLog in to continue"),dict(content=text+"…")):
+            with self.subTest(fields=tuple(change)):
+                provider.fetch.return_value={**dict(title=candidate["title"],content=text),**change}
+                self.assertIsNone(editorial.fetch_article_reference(candidate,step,provider))
+        provider.fetch.side_effect=db.Problem("budget",409)
+        with self.assertRaises(db.Problem):
+            editorial.fetch_article_reference(candidate,step,provider)
+
+    def test_review_rejects_copying_and_failed_checks(self):
+        info={"question":"想读电影评论","earlier":[]}
+        original="Only the original reviewer wrote this sentence about the winter concert."
+        ref=dict(blocks=[original],title="Winter",publisher="Journal",byline="Jo",quote=original)
+        ok=dict(anchors=[1,1,1],unsupported=[],supported=True,independent=True)
+        for copied,verdict in ((True,ok),(False,dict(ok,supported=False)),(False,dict(ok,independent=False)),
+                               (False,dict(ok,unsupported=["醒来时看见有人进门"])),(False,dict(ok,anchors=[1])),
+                               (False,dict(ok,anchors=[1,2,1])),(False,dict(ok,anchors=[0,1,1])),
+                               (False,dict(ok,anchors=[True,1,1])),(False,{})):
+            paragraphs=["饭桌上出现了一个熟悉的声音。"*5,"歌声轻轻停了一停。"*6,"此时谁在等掌声？"*6]
+            if copied:
+                paragraphs[0]=original
+            provider=Mock()
+            provider.generate.side_effect=[json.dumps(dict(title="和声",reason="一曲终了",paragraphs=paragraphs)),
+                                           json.dumps(verdict)]
+            with patch.object(editorial,"select_source",return_value=ref):
+                self.assertIsNone(editorial.independent_review(info,{"goal":"电影评论"},[ref],provider,lambda:True))
+            self.assertEqual(provider.generate.call_count,1 if copied else 2)
+
+    def test_page_cache_is_scoped_to_one_run_and_rechecks_the_evidence(self):
+        url="https://example.org/review"
+        cache={}
+        with patch.object(editorial,"publication",side_effect=db.Problem("closed")) as fetch, \
+                patch.object(editorial,"active",return_value=True):
+            for pages in (cache,cache,{}):
+                source={"url":url,"title":"Review"}
+                editorial.prepare_candidates("issue","run",[source],{"full_text":True},None,nullcontext,set(),pages=pages)
+                self.assertNotIn("blocks",source)
+            self.assertEqual(fetch.call_count,2)
+
+    @unittest.skipUnless(os.getenv("DATABASE_URL"),"requires PostgreSQL DATABASE_URL")
+    def test_named_review_search_explains_why_no_article_was_selected(self):
+        from echoes import api
+        with db.transaction() as conn, patch.object(db,"transaction",lambda:nullcontext(conn)):
+            try:
+                schema="reviews_"+uuid4().hex
+                conn.execute("CREATE SCHEMA "+schema)
+                conn.execute("SET LOCAL search_path TO "+schema)
+                db.migrate(conn)
+                query='"You Can See Everything" film review'
+                goal="找到《You Can See Everything》的影评，确认导演与年份。"
+                step={"goal":goal,"query":query,"work":"You Can See Everything","primary":False}
+                for outcome in ("no_results","unavailable","restricted","unselected","denied","timeout"):
+                    with self.subTest(outcome=outcome):
+                        request="请回响写一篇影评 " if outcome=="timeout" else "想看影评 "
+                        issue,run=editorial.create(conn,request+outcome)
+                        editor=Mock()
+                        editor.generate.side_effect=[json.dumps({"steps":[step]}),'{"ref":null}']
+                        result={"title":"Review","url":"https://example.org/review"}
+                        editor.search.side_effect=[[] if outcome=="no_results" else [result],[]]
+                        def page(url,**options):
+                            if outcome=="denied":
+                                raise source.RestrictedSource("HTTP 403")
+                            if outcome=="timeout":
+                                raise db.Problem("timeout",502)
+                            if outcome=="unavailable":
+                                return "Review",["Only a preview."],[]
+                            if outcome=="unselected":
+                                options["metadata"]["license"]="https://creativecommons.org/licenses/by/4.0/"
+                            return "Review",["Opening","The camera turned to the audience at the last moment."],[]
+                        with patch.object(editorial,"public_page",side_effect=page):
+                            editorial.run_issue(issue,run,editor,transaction=lambda:nullcontext(conn))
+                        detail=api.get_issue(issue)
+                        self.assertEqual(detail["state"],"empty",detail["error"])
+                        self.assertEqual(detail["introduction"],"")
+                        self.assertEqual(detail["empty_reason"],"unavailable" if outcome in ("denied","timeout") else outcome)
+                        self.assertEqual(editor.fetch.call_count,1 if outcome=="timeout" else 0)
+                        self.assertNotIn(goal,json.dumps(detail,ensure_ascii=False))
+                        expected=[query] if outcome=="unselected" else [query,query+' "Creative Commons"']
+                        self.assertEqual([c.args[0] for c in editor.search.call_args_list],expected)
+                self.assertEqual(db.rows(conn,"SELECT id FROM revisions"),[])
+            finally:
+                conn.rollback()
+
     def test_interview_keeps_answers_and_drops_page_furniture(self):
         html = b"""<head><link rel="license" href="https://creativecommons.org/licenses/by/4.0/"></head>
         <main><h1>Interview</h1><p>Where do you find stories?</p>
@@ -22,6 +352,31 @@ class FullTextSelection(unittest.TestCase):
         self.assertEqual(title,"Interview")
         self.assertEqual(blocks,["Where do you find stories?","Jo: At the bus stop.","A sentence.","A face."])
         self.assertEqual(meta["license"],"https://creativecommons.org/licenses/by/2.5/")
+
+    def test_post_navigation_outside_an_entry_is_not_an_article_continuation(self):
+        url = "https://press.example.org/film/"
+        body = """<div class="e-content"><p>The first image.</p><h2>A second look</h2>
+                  <ol><li>A detail.</li></ol><p>The last image.</p>
+                  <section class="footnotes"><ol><li><p>A footnote.</p></li></ol></section></div>"""
+        nav = '<nav class="post-nav"><div><a rel="next" class="post-nav-next" href="/other-story/">Another story</a></div></nav>'
+
+        def extract(content, after):
+            html = f'<article class="h-entry"><header><h1>Film</h1><p>Print edition</p></header>{content}</article>{after}'
+            with patch.object(source, "public_resource", return_value=(url,"text/html",html.encode(),"utf-8")):
+                return editorial.publication(url)
+
+        title, blocks, _, meta = extract(body, nav)
+        self.assertEqual(title, "Film")
+        self.assertEqual(blocks, ["The first image.", "A second look", "A detail.", "The last image.", "A footnote."])
+        self.assertTrue(editorial.full_article(blocks, meta))
+        for content, after in [(body+nav, ""), (body, '<link rel="next" href="/film/2/">'),
+                               (body, nav.replace("/other-story/", "?page=2")),
+                               (body, '<nav><a href="/film/2/" rel="next">2</a></nav>'),
+                               (body+'<div class="paywall"></div>', nav), (body+body, nav),
+                               ('<div class="e-content"></div><p>Other stories</p>', nav)]:
+            with self.subTest(content=content, after=after):
+                _, blocks, _, meta = extract(content, after)
+                self.assertFalse(editorial.full_article(blocks, meta))
 
     def test_excerpts_and_paywalls_do_not_become_articles(self):
         for blocks in (["Just one line."],["First.","订阅后可继续阅读"],["First.","To be continued…"],

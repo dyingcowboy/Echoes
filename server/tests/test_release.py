@@ -22,7 +22,7 @@ class ReleaseTests(unittest.TestCase):
         self.sha = "a"*40
         self.enterContext(patch.dict(os.environ, GITHUB_SHA=self.sha))
         (self.folder / "echoes/source.sha").write_text(self.sha + "\n")
-        self.page = b'<script src="/assets/main.js"></script><link href="/assets/main.css">'
+        self.page = b'<script data-src="/assets/main.js">js</script><style data-href="/assets/main.css">css</style>'
         (self.web / "index.html").write_bytes(self.page)
         (self.web / "assets/main.js").write_bytes(b"js")
         (self.web / "assets/main.css").write_bytes(b"css")
@@ -52,6 +52,8 @@ class ReleaseTests(unittest.TestCase):
 
     def test_missing_page_or_wrong_assets_stop_before_login(self):
         with patch.object(verify, "client", return_value=self.send), patch.object(verify, "reader") as reader:
+            with patch.dict(self.live, {"/": self.page.replace(b">js<", b">wrong<")}), self.assertRaises(verify.Regression):
+                verify.verify(self.folder)
             for path in ("/", "/assets/main.js", "/assets/main.css", "/initial-art/one.jpg"):
                 with patch.dict(self.live, {path: b"wrong"}), self.assertRaises(verify.Regression):
                     verify.verify(self.folder)

@@ -17,6 +17,7 @@ from . import db
 
 router = APIRouter()
 COOKIE = "echoes_reader"
+GUEST_COOKIE_AGE = 400 * 86400
 attempts = deque()
 attempt_lock = Lock()
 
@@ -59,6 +60,12 @@ def require_reader(conn, request):
     if not db.invited():
         return require_local(conn, request)
     token = request.cookies.get(COOKIE)
+    guest = db.room.get()
+    if isinstance(guest, db.Guest):
+        # db.transaction already checked and locked this exact guest session.
+        if not token or session_digest(token) != guest.digest:
+            raise db.Problem("游客体验已结束。", 401)
+        return
     if not token or len(token) != 43 or not conn.execute(
             """SELECT 1 FROM echoes_access.sessions
                WHERE digest=%s AND slot=%s AND expires_at>now() FOR SHARE""",
@@ -100,18 +107,26 @@ def login(body: Login, request: Request):
     return signed_in(token, request)
 
 
-def signed_in(token, request):
-    response = JSONResponse({"signed_in": True}, headers={"Cache-Control": "no-store"})
-    response.set_cookie(COOKIE, token, max_age=30*86400, httponly=True, samesite="lax",
+def set_session_cookie(response, token, request, max_age):
+    response.set_cookie(COOKIE, token, max_age=max_age, httponly=True, samesite="lax",
                         secure=request.url.scheme == "https" or request.url.hostname not in ("localhost","127.0.0.1","::1","testserver"))
+
+
+def signed_in(token, request, max_age=30*86400):
+    response = JSONResponse({"signed_in": True}, headers={"Cache-Control": "no-store"})
+    set_session_cookie(response, token, request, max_age)
     return response
 
 
 @router.delete("/api/session")
 def logout(request: Request):
     with db.shared() as conn:
-        table = "echoes_access.sessions" if db.invited() else "reader_sessions"
-        conn.execute(f"DELETE FROM {table} WHERE digest=%s", (session_digest(request.cookies.get(COOKIE, "")),))
+        if isinstance(db.room.get(), db.Guest):
+            from . import rooms
+            rooms.release_guest(conn, db.room.get())
+        else:
+            table = "echoes_access.sessions" if db.invited() else "reader_sessions"
+            conn.execute(f"DELETE FROM {table} WHERE digest=%s", (session_digest(request.cookies.get(COOKIE, "")),))
     result = JSONResponse({"signed_in": False}, headers={"Cache-Control": "no-store"})
     result.delete_cookie(COOKIE)
     return result

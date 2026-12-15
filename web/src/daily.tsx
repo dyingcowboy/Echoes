@@ -89,7 +89,7 @@ function Recommendation({library,refresh,run}:{library:Library;refresh:()=>Promi
   const question=daily?'每日选读 · '+daily.day:'';
   const published=daily && issues.find(x=>x.question===question && x.title===daily.title);
   const special=issues.find(x=>x.title===feature.title && x.question===feature.question);
-  const archive=issues.filter(x=>x!==special && x!==published && !x.saved && x.state==='ready' && x.lead_title);
+  const archive=issues.filter(x=>x!==special && x!==published && !x.saved && x.state==='ready' && x.shelf_readable && x.lead_title);
   const books=archive.map(periodical);
   if(daily)books.unshift(periodical(published || {id:daily.day,title:daily.title,question}));
   if(!books.length)books.push(periodical(special || {...feature,id:'night-voyage'}));

@@ -91,9 +91,9 @@ def assets(send, web):
     def file(path):
         return (web / path.lstrip("/")).read_bytes()
 
-    pattern = rb'(?:src|href)="(/assets/[a-zA-Z0-9_.-]+\.(?:js|css))"'
-    paths = re.findall(pattern, file("/index.html"))
-    expect(paths and re.findall(pattern, send("/", raw=True)) == paths, "Different Web entry")
+    page = file("/index.html")
+    paths = re.findall(rb'data-(?:src|href)="(/assets/[a-zA-Z0-9_.-]+\.(?:js|css))"', page)
+    expect(paths and send("/", raw=True) == page, "Different Web entry")
     for path in paths:
         name = path.decode()
         expect(send(name, raw=True) == file(name), f"Asset mismatch {name}")
@@ -119,7 +119,8 @@ def remove_after(send, path):
 
 
 def reader(send):
-    expect(send("/api/library", expected=401, phase="anonymous")["registration"], "Invitation not available")
+    entry = send("/api/library", expected=401, phase="anonymous")
+    expect(entry.get("registration") and entry.get("guest"), "Missing invitation or guest entry")
     credentials = json.loads(os.environ["ECHOES_QA_READER"])
     require(send("/api/session", "POST", credentials)["signed_in"], "QA login failed")
     with remove_after(send, "/api/session"):

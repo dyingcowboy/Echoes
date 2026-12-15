@@ -36,7 +36,8 @@ def check_first_visit(root):
 
     html = (root / "echoes/initial.html").read_text()
     assert html.count("__READER_CARDS__") == 1 and 'data-setup="save"' in html
-    assert '/api/profile/skip' not in html and '豆瓣 ID' in html
+    assert '/api/profile/skip' not in html and 'id="setup-id"' not in html and 'id="shelf-account"' not in html
+    assert "function nextPair(" in html and "我们怎么聊" not in html and "AI 加映" not in html
     assets = re.findall(r"/initial-art/[0-9a-f]{24}\.(?:jpg|png)", html)
     assert assets and len(assets) == html.count("/initial-art/")
     for name in assets + ["/first-visit.css", "/first-pair.css", "/culture-characters.webp"]:
@@ -88,7 +89,7 @@ def check_contract(app):
         "import sys,json; sys.path.insert(0,'server'); from echoes.api import app; print(json.dumps(app.openapi()))"],
         env={k: v for k, v in os.environ.items() if not k.startswith(("ECHOES_", "VERCEL"))})
     source, package = json.loads(local), app.openapi()
-    invitation = {"/api/ai/usage", "/api/register", "/api/invitations"}
+    invitation = {"/api/ai/usage", "/api/guest", "/api/register", "/api/invitations"}
     assert "/initial-art/{key}" in source["paths"]
     assert set(package["paths"]) == (set(source["paths"]) - {"/initial-art/{key}"}) | invitation
     values = dict(spot="desk", issue="a"*32, operation="advance", key="a"*36, token="a"*32,
@@ -122,9 +123,10 @@ async def check(root, production, wrong_ref):
     assert Path(api.__file__).resolve().is_relative_to(root)
     assert api.db.invited()
     page = (root / "reader_web/index.html").read_text()
-    entry = re.search(r'<script [^>]*src="/(assets/[^"]+\.js)"', page)
+    entry = re.search(r'<script type="module" data-src="/(assets/[^"]+\.js)">(.*?)</script>', page, re.S)
     assert entry, "Missing Web entry point"
     script = (root / "reader_web" / entry[1]).read_text()
+    assert entry[2] == script
     assert "invitations" in script and "talk?intro=1" in script
     check_contract(app)
     check_first_visit(root)
@@ -153,6 +155,7 @@ async def check(root, production, wrong_ref):
         assert await status(deployment, "/health") == 403
         return
     hosts = [deployment, branch]
+    assert app.state.guest_enabled
     if production:
         hosts = [deployment, "echoesroom.vercel.app", "echoes-three-xi.vercel.app"]
         assert await status(branch, "/health") == 400
@@ -168,6 +171,9 @@ async def check(root, production, wrong_ref):
     for host in hosts:
         assert await status(host, "/health") == 200, host
         assert await status(host, "/api/library") == 401
+        assert await status(host, "/api/guest", "POST", "https://other.invalid") == 403
+        with patch.object(api.rooms, "throttle", side_effect=api.db.Problem("full", 409)):
+            assert await status(host, "/api/guest", "POST") == 409
         assert await status(host, "/api/dialogue/stream", "POST") == 401
         assert await status(host, "/api/session", "POST", "https://other.invalid") == 403
         for path in ("issues", "dialogue", "import", "import/text", "media/resolve", "media/subtitles", "media/translate"):

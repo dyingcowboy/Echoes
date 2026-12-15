@@ -3,7 +3,7 @@ import {creditText} from './credit';
 import { api, go, sourceName, type Library, type Note, type Run, type Visit } from './data';
 import { TalkSources, type Conversation } from './talk';
 import { isPreview, physicalEditions } from './preview';
-import { Invitations } from './login';
+import { Invitations, leaveGuest } from './login';
 import { newThoughtId, talkTurnLink, ThoughtTrail, type ThoughtEditor } from './thoughtTrail';
 import './study.css';
 import {Spread, bindingStyle, notebook} from './folio';
@@ -212,7 +212,10 @@ function Settings({library,run,refresh}: Common) {
     <h2>账号与退出</h2>
     {!physicalEditions && <p>书房仅自己可见。</p>}
     {library.can_invite === true && <Invitations/>}
-    {!isPreview && <button onClick={()=>run(async()=>{
+    {library.is_guest ? <>
+      <p>游客书房 · 在此浏览器继续阅读</p>
+      <button onClick={()=>run(leaveGuest)}>退出体验并清空书房</button>
+    </> : !isPreview && <button onClick={()=>run(async()=>{
       await api('session','DELETE');window.dispatchEvent(new Event('echoes-sign-out'));
     })}>退出登录</button>}
   </section>;
@@ -436,14 +439,15 @@ function Wiki({run,record}:Common & {record:string}) {
 }
 
 export function Study(props:StudyProps) {
-  const {library,run,refresh,section,record,params}=props;
+  const {run,refresh,section,record,params}=props;
+  const library={...props.library,issues:props.library.issues.filter(issue=>issue.shelf_readable)};
   const notes:Thought[]=library.notes;
   let content:React.ReactNode;
   if(section==='note') content=<NoteDetail key={record} {...props}/>;
   else if(section==='wiki') content=<Wiki key={record} {...props}/>;
   else if(section==='settings') content=<Settings {...props}/>;
   else if(physicalEditions && section==='reunion') content=<Bookcase library={library} refresh={refresh} params={params}/>;
-  else if(physicalEditions && ['thoughts','issues','marks','media'].includes(section)) content=<ReadingArchive {...props}/>;
+  else if(physicalEditions && ['thoughts','issues','marks','media'].includes(section)) content=<ReadingArchive {...props} library={library}/>;
   else if(section==='issues'||section==='media') content=<><ReunionTabs section={section}/><StudyCollections library={library} section={section}/></>;
   else if(['reunion','marks','thoughts'].includes(section)) content=<><ReunionTabs section={section}/>
     {section==='reunion'?<Shelf library={library} run={run} refresh={refresh} params={params}/>:

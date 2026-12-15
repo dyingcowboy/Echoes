@@ -4,8 +4,6 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(process.argv[2]||'web/dist-preview');
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
-const script=html.match(/src="(\/assets\/[^"]+\.js)"/)[1];
-const bundle=fs.readFileSync(path.join(root,script),'utf8');
 const w=new JSDOM(html,{url:'https://preview.test/',runScripts:'outside-only',pretendToBeVisual:true}).window;
 const d=w.document,find=selector=>d.querySelector(selector);
 const requests=[];
@@ -28,7 +26,7 @@ function swipe(x,y){
   }
 }
 (async()=>{
-  w.eval(bundle.replaceAll('import.meta.url',JSON.stringify(w.location.origin+script)));
+  require('./web-entry.cjs')(w, root);
   await wait(()=>find('.open-pick'));
   assert.match(d.body.textContent,/试读版/);
   assert.equal(find('.roam-search'),null);

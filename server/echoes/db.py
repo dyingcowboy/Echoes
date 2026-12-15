@@ -1,6 +1,7 @@
 """Transactions for the single-reader service. Rows expose column names."""
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -62,7 +63,30 @@ def reading_tables_enabled():
     return os.getenv("ECHOES_PHASE2") != "1" or (invited() and os.getenv("ECHOES_READING_TABLES") == "1")
 
 
+@dataclass(frozen=True)
+class Guest:
+    digest: str
+
+    def room_for(self, conn, action):
+        slot = conn.execute("SELECT echoes_access.guest_room(%s,%s) AS slot",
+                            (self.digest, action)).fetchone()["slot"]
+        if slot == -1:
+            raise Problem("书房正在使用，请稍后重试。", 409)
+        return slot
+
+    def check(self, conn):
+        # The same visit may be restored into another schema between worker steps.
+        slot = self.room_for(conn, "pin")
+        if slot is None:
+            raise Problem("游客体验已结束，欢迎重新进入。", 401)
+        return slot
+
+
 def select_room(conn, slot):
+    if isinstance(slot, Guest):
+        schema = f"guest_room_{slot.check(conn)}"
+        conn.execute("SELECT set_config('search_path', %s, true)", (schema,))
+        return
     # Never include public as a fallback for guests, even if a table is missing.
     if type(slot) is not int or not 0 <= slot <= 999:
         raise Problem("书房会话已失效。", 401)
@@ -148,6 +172,9 @@ def read_article(conn, revision):
         FROM paragraphs p LEFT JOIN marks m ON m.paragraph_id=p.id WHERE p.revision_id=%s ORDER BY ordinal""",(revision,))
     article["notes"] = rows(conn, """SELECT n.id,n.body,n.paragraph_id FROM notes n
         JOIN paragraphs p ON p.id=n.paragraph_id WHERE p.revision_id=%s ORDER BY n.saved_at DESC""",(revision,))
+    if article["coverage"]=="editorial":
+        article.update(publisher="回响",byline="尤利西斯")
+        return article
     illustration = conn.execute("""SELECT s.image_url,s.image_caption FROM edition_sources s
         JOIN editions e ON e.id=s.edition_id WHERE s.url=%s AND s.image_url<>''
         ORDER BY e.created_at DESC LIMIT 1""",(article["url"],)).fetchone()
@@ -174,7 +201,9 @@ def mark(conn, paragraph, enabled):
 
 def shelf(conn):
     hits=rows(conn,"""SELECT v.visited_at,p.id,p.ordinal,p.original,p.translation,r.id AS revision,
-        a.id AS article_id,r.title,a.url,a.publisher,a.byline,(m.paragraph_id IS NOT NULL) AS marked
+        a.id AS article_id,r.title,a.url,
+        CASE WHEN r.coverage='editorial' THEN '回响' ELSE a.publisher END AS publisher,
+        CASE WHEN r.coverage='editorial' THEN '尤利西斯' ELSE a.byline END AS byline,(m.paragraph_id IS NOT NULL) AS marked
         FROM visits v JOIN paragraphs p ON p.id=v.paragraph_id JOIN revisions r ON r.id=p.revision_id
         JOIN articles a ON a.id=r.article_id LEFT JOIN marks m ON m.paragraph_id=p.id ORDER BY v.visited_at DESC""")
     by_id={hit["id"]:hit for hit in hits}

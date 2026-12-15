@@ -1,7 +1,15 @@
-// The server resolves all labels from the IDs. No unselected shelf entries leave this screen.
+// The server resolves the chosen IDs and writes the card in one transaction.
 function setupScreen() {
-  const draft = view.setup ??= {deck:pairDeck(), group:0, first:null, detail:null, mark:null};
+  const draft = view.setup ??= {deck:[], openings:[], first:null, detail:null, trail:[], rounds:[]};
+  if (!draft.group) dealOpening(draft);
   shell(pairScreen(draft), 'narrow');
+  // Fetch the shared print while the reader chooses, without delaying the first pair.
+  if (draft.openings.length && !document.querySelector('link[href="/culture-characters.webp"]')) {
+    const print = document.createElement('link');
+    print.rel='preload'; print.as='image'; print.fetchPriority='low';
+    print.href='/culture-characters.webp';
+    document.head.append(print);
+  }
   focusVisit('.pair-screen h1');
 }
 
@@ -12,116 +20,6 @@ function setupSummary(first, detail, saved) {
     <h1 tabindex="-1">${esc(saved?.portrait?.title || detail.title)}</h1>
     <p>${saved?.portrait ? '你选了「'+esc(saved.interest)+'」。' : esc(detail.line)}</p>
   </div>`;
-}
-
-// Only explicit taps ask the model. Cancel a pending pick before changing the
-// draft, even if the remote response can no longer be interrupted.
-let cancelPairPick;
-
-function chooseSetupQuestion(button) {
-  const draft = view.setup;
-  const choice = draft.detail ? {subject:draft.first.id,detail:draft.detail.id} : null;
-  const body = {choice,mark:draft.mark};
-  const key = JSON.stringify(body);
-  const picks = draft.suggestions ??= new Map();
-
-  function show(subject) {
-    if (choice) {
-      const scenes = encoreScenes(draft);
-      draft.aiBonus = scenes.find(item=>item.id===subject);
-      draft.bonus = draft.aiBonus || scenes[0];
-    } else {
-      draft.aiOpening = draft.deck.find(group=>group[0].id===subject);
-      if (draft.aiOpening) draft.deck = [draft.aiOpening,...draft.deck.filter(g=>g!==draft.aiOpening)];
-      draft.group = 0;
-    }
-    setupScreen();
-  }
-
-  if (picks.has(key)) return show(picks.get(key));
-  picks.set(key,null);
-  const wait = document.createElement('div');
-  wait.className = 'pair-wait';
-  wait.innerHTML = '<span role="status">尤利西斯在挑题…</span><button type="button">直接看题 →</button>';
-  button.replaceWith(wait);
-  const controller = new AbortController();
-  const timer = setTimeout(()=>finish(null),3000);
-  function cancel() {
-    clearTimeout(timer);
-    controller.abort();
-    wait.replaceWith(button);
-    cancelPairPick = null;
-  }
-  function finish(subject) {
-    if (cancelPairPick!==cancel) return;
-    const current = wait.isConnected && view.setup===draft;
-    cancel();
-    if (!current) return;
-    picks.set(key,subject);
-    show(subject);
-  }
-  cancelPairPick = cancel;
-  const instant = wait.querySelector('button');
-  instant.onclick = ()=>finish(null);
-  instant.focus({preventScroll:true});
-  postVisit('select',body,controller.signal).then(result=>finish(result?.subject),()=>finish(null));
-}
-
-function changeSetupMark(mark) {
-  cancelPairPick?.();
-  const draft = view.setup;
-  const group = draft.deck[draft.group];
-  draft.mark = mark;
-  draft.aiOpening = draft.aiBonus = null;
-  draft.deck = pairDeck(mark);
-  draft.group = draft.first ? draft.deck.indexOf(group) : 0;
-  setupFields();
-}
-
-function encorePanel({encore}) {
-  if (!encore) return `<button type="button" class="encore-entry" data-setup="bonus">
-    AI 加映一题
-  </button>`;
-  return `<div class="encore-pick">
-    ${pairArt(encore.detail.id)}
-    <span>加映 · ${esc(pairTitle(encore.first))}<br><b>${esc(encore.detail.interest)}</b></span>
-    <button type="button" data-setup="bonus">改选</button>
-    <button type="button" data-setup="dropBonus">移除</button>
-  </div>`;
-}
-
-function setupFields() {
-  const {first,detail,mark} = view.setup;
-  shell(`<section class="setup-page setup-review">
-    <div class="pair-edition">${detail?'尤利西斯给你的题词':'豆瓣书影音'}</div>
-    ${detail ? setupSummary(first,detail) : '<h1 tabindex="-1">带哪部作品来认识回响？</h1>'}
-    <div class="shelf-status setup-error" role="alert"></div>
-    ${detail ? `<div class="setup-buttons">
-      <button type="button" data-setup="open" class="visit-primary">开启我的文艺卡 →</button>
-      <button type="button" data-setup="revise">改改选择</button>
-      <button type="button" data-setup="save">只保存画像</button>
-    </div>
-    ${encorePanel(view.setup)}` : ''}
-    <div class="setup-fields">
-      ${detail?'<details><summary>从豆瓣带来一部作品</summary>':''}
-      <form class="setup-import">
-        <label for="setup-id">豆瓣 ID <small>选填</small></label>
-        <div class="visit-field"><input id="setup-id" name="account" maxlength="64" autocomplete="off"
-          autocapitalize="none" spellcheck="false" placeholder="个人主页里的 ID">
-          <button type="submit">读取公开标记</button></div>
-        <p>只保存你选中的一部作品，ID 仅用于查询。</p>
-        <div class="shelf-status" role="status"></div>
-        <div class="setup-shelf"></div>
-      </form>
-      ${detail?'</details>':''}
-      <div class="setup-mark" ${mark?'':'hidden'}><span>${mark?esc(mark.status+' · '+mark.title):''}</span>
-        <button type="button" data-setup="clear">移除</button></div>
-    </div>
-    ${detail ? '' : `<div class="setup-buttons">
-      ${mark ? '<button type="button" data-setup="aiStart" class="visit-primary">让 AI 根据这部作品挑题 →</button>' : ''}
-      <button type="button" data-setup="save" class="${mark?'':'visit-primary'}">${mark?'直接开始':'去选两张卡 →'}</button>
-    </div>`}</section>`, 'narrow');
-  focusVisit('.setup-page h1');
 }
 
 // A returning reader can try another pair without replacing the original setup.
@@ -159,42 +57,52 @@ function savedSetup() {
   focusVisit('.setup-page h1');
 }
 
-function unreadSetupId(page) {
-  const account = page.querySelector('#setup-id');
-  if (!account.value.trim() || account.form.dataset.checked) return false;
-  page.querySelector('.setup-error').textContent = '这个 ID 还没有读取。请先读取公开标记，或清空 ID 继续。';
-  const panel = account.closest('details');
-  if (panel) panel.open = true;
-  account.focus();
-  return true;
+async function sealTrail() {
+  const draft = view.setup;
+  if (!draft || draft.saving || draft.trail.length!==6) return;
+  draft.saving = true;
+  const page = document.querySelector('.pair-screen');
+  page.querySelectorAll('button').forEach(b=>b.disabled=true);
+  const actions = page.querySelector('.pair-actions');
+  actions.innerHTML = '<span role="status">尤利西斯正在封信…</span>';
+  const controller = new AbortController();
+  const timer = setTimeout(()=>controller.abort(),10000);
+  try {
+    const [first,...additional] = [...draft.openings,draft].map(({first,detail})=>
+      ({subject:first.id,detail:detail.id}));
+    const result = await postVisit('setup',{
+      ...first, additional,
+      trail:draft.trail.map(({work,trait})=>({work,trait}))
+    },controller.signal);
+    if (!result.card) throw new Error('没有收到卡片，请再试一次。');
+    data.initial = result.initial;
+    data.portrait = result.card;
+    data.needsSetup = false;
+    delete view.setup;
+    view.stage = 'result';
+    view.cardFace = 'sealed';
+    meet();
+    focusVisit('.culture-flip');
+  } catch (e) {
+    const reason = e instanceof TypeError || controller.signal.aborted
+      ? '暂时连不上书房，选择还在。' : e.message;
+    actions.innerHTML = `<span role="alert">${esc(reason)}</span>
+      <button type="button" data-setup="save">重新封信 →</button>`;
+  } finally {
+    clearTimeout(timer);
+    draft.saving = false;
+  }
 }
 
-async function submitSetup(button) {
+// Older readers may already have a saved pair without a card.
+async function claimPair(button) {
   const page = button.closest('.setup-page');
   const error = page.querySelector('.setup-error');
-  const draft = view.setup;
-  const action = button.dataset.setup;
-  let body;
-  if (action !== 'card') {
-    if (unreadSetupId(page)) return;
-    if (!draft.detail) {setupScreen(); return;}
-    body = {subject:draft.first.id,detail:draft.detail.id,mark:draft.mark};
-    if (draft.encore) body.encore = {subject:draft.encore.first.id,detail:draft.encore.detail.id};
-  }
-  const controls = page.querySelectorAll('button,input');
+  const controls = page.querySelectorAll('button');
   controls.forEach(item=>item.disabled=true);
   error.textContent = '';
   const label = button.textContent;
   try {
-    if (body) {
-      button.textContent = '正在保存…';
-      const result = await postVisit('setup',body);
-      data.initial = result.initial;
-      data.needsSetup = false;
-      delete view.setup;
-      view.stage = 'saved';
-      if (action==='save') return meet();
-    }
     button.textContent = '尤利西斯正在写卡片…';
     const {first,detail} = currentPair();
     const group = pairGroups.find(items=>items.includes(first));
@@ -202,121 +110,71 @@ async function submitSetup(button) {
     await issueCard(chat, [
       {question:pairQuestion(group,null),choice:first.name,text:''},
       {question:first.question,choice:detail.name,text:''}
-    ], action==='open');
+    ]);
   } catch (e) {
-    const message = e instanceof TypeError ? '没能连上书房，请再试一次。' : e.message;
-    if (action==='open' && !data.needsSetup) {
-      // The first write succeeded. Retry only the card, never the saved answers.
-      savedSetup();
-      document.querySelector('.setup-error').textContent = '画像已保存。' + message;
-    } else error.textContent = message;
+    error.textContent = e instanceof TypeError ? '没能连上书房，请再试一次。' : e.message;
   } finally {
     button.textContent = label;
     controls.forEach(item=>item.disabled=false);
   }
 }
 
-document.addEventListener('submit',async event=>{
-  const form = event.target;
-  if (!form.matches('.setup-import')) return;
-  event.preventDefault();
-  cancelPairPick?.();
-  const input = form.elements.account, account = input.value.trim();
-  const status = form.querySelector('[role=status]');
-  if (!/^[A-Za-z0-9_-]{1,64}$/.test(account)) {
-    status.textContent = '请填写豆瓣个人主页 /people/ 后面的 ID。'; input.focus(); return;
+function chooseCard(draft, i) {
+  if (!draft.first) draft.first = draft.group[i];
+  else if (!draft.detail) {
+    draft.detail = draft.first.options[i];
+    if (!data.needsSetup) return savedSetup();
+    if (draft.openings.length<2) {
+      const {group,first,detail} = draft;
+      draft.openings.push({group,first,detail});
+      draft.first = draft.detail = null;
+      dealOpening(draft);
+    }
+  } else {
+    const n = draft.trail.length;
+    draft.trail.push(draft.rounds[n][i]);
+    if (draft.trail.length===6) return sealTrail();
   }
-  const read = form.querySelector('button');
-  if (read.disabled) return;
-  read.disabled = true;
-  delete form.dataset.checked;
-  form.closest('.setup-page').querySelector('.setup-error').textContent='';
-  form.querySelector('.setup-shelf').replaceChildren();
-  status.textContent = '正在读取公开书影音…';
-  try {
-    const result = await postVisit('douban',{account});
-    if (!form.isConnected || input.value.trim()!==account) return;
-    status.textContent = '选一部想留下的作品，或直接继续。';
-    form.querySelector('.setup-shelf').innerHTML = result.entries.map((item,i)=>
-      `<button type="button" data-mark="${i}">${esc(item.status)} · ${esc(item.title)}</button>`).join('');
-    form.querySelector('.setup-shelf').onclick = event=>{
-      const option = event.target.closest('[data-mark]');
-      if (!option) return;
-      const {title,status} = result.entries[Number(option.dataset.mark)];
-      changeSetupMark({title,status});
-    };
-  } catch (e) {
-    if (input.value.trim()===account) status.textContent = e instanceof TypeError ?
-      '暂时读不到公开标记。可以重试，或直接继续。' : e.message;
-  } finally {
-    if (input.value.trim()===account) form.dataset.checked='true';
-    read.disabled = false;
-  }
-});
-
-document.addEventListener('input',event=>{
-  if (event.target.id==='setup-id') {
-    cancelPairPick?.();
-    delete event.target.form.dataset.checked;
-    event.target.closest('.setup-page').querySelector('.setup-error').textContent='';
-    event.target.form.querySelector('.setup-shelf').replaceChildren();
-    event.target.form.querySelector('[role=status]').textContent='';
-  }
-});
+  setupScreen();
+}
 
 document.addEventListener('click',event=>{
   const button = event.target.closest('.pair-screen [data-pick], [data-setup]');
   if (!button || button.disabled) return;
-  cancelPairPick?.();
   const draft = view.setup;
   if (button.hasAttribute('data-pick')) {
     const screen = button.closest('.pair-screen');
     screen.querySelectorAll('button').forEach(b=>b.disabled=true);
     button.classList.add('chosen');
-    const choose = ()=>{
-      if (!screen.isConnected) return;
-      const i = Number(button.dataset.pick);
-      if (draft.bonus) {
-        draft.encore = {first:draft.bonus,detail:draft.bonus.options[i]};
-        draft.bonus = null;
-        setupFields();
-      } else if (!draft.first) {
-        draft.first = draft.deck[draft.group][i];
-        setupScreen();
-      } else {
-        draft.detail = draft.first.options[i];
-        if (data.needsSetup) setupFields();
-        else savedSetup();
-      }
-    };
-    if (window.matchMedia?.('(prefers-reduced-motion:no-preference)').matches) setTimeout(choose,220);
+    const choose = ()=>{if (screen.isConnected) chooseCard(draft,Number(button.dataset.pick));};
+    if (window.matchMedia?.('(prefers-reduced-motion:no-preference)').matches) setTimeout(choose,190);
     else choose();
     return;
   }
   switch(button.dataset.setup) {
     case 'start': setupScreen(); break;
-    case 'swap': draft.group=(draft.group+1)%draft.deck.length; setupScreen(); break;
-    case 'aiStart': case 'bonus':
-      if (unreadSetupId(button.closest('.setup-page'))) return;
-      if (!draft.encore) {chooseSetupQuestion(button); break;}
-      draft.bonus = draft.encore.first;
-      setupScreen(); break;
-    case 'swapBonus': {
-      const scenes = encoreScenes(draft);
-      draft.bonus = scenes[(scenes.indexOf(draft.bonus)+1)%scenes.length];
+    case 'swap': {
+      const n = draft.trail.length;
+      if (draft.detail) draft.rounds[n] = nextPair(draft,draft.rounds[n]);
+      else dealOpening(draft);
       setupScreen(); break;
     }
-    case 'cancelBonus': draft.bonus=null; setupFields(); break;
-    case 'dropBonus':
-      if (unreadSetupId(button.closest('.setup-page'))) return;
-      draft.encore=null; setupFields(); break;
-    case 'back': draft.first=null; setupScreen(); break;
-    case 'extras': setupFields(); break;
+    case 'back':
     case 'revise':
-      if (data.needsSetup && unreadSetupId(button.closest('.setup-page'))) return;
-      draft.encore=null; draft.detail=null; setupScreen(); break;
-    case 'clear': changeSetupMark(null); break;
-    case 'open': case 'save': case 'card': submitSetup(button); break;
+      if (draft.trail.length) draft.trail.pop();
+      else if (draft.detail) draft.detail = null;
+      else if (draft.first) draft.first = null;
+      else if (draft.openings.length) {
+        draft.deck.unshift(draft.group);
+        const previous = draft.openings.pop();
+        draft.group = previous.group;
+        draft.first = previous.first;
+      }
+      // Keep the exact pair the reader is returning to. Discard only later branches.
+      draft.rounds.length = draft.detail ? draft.trail.length+1 : 0;
+      setupScreen(); break;
+    case 'save': sealTrail(); break;
+    case 'card': claimPair(button); break;
     case 'more': view.stage='topics'; view.replyMode='choices'; meet(); break;
     case 'enter': go(view.welcome21?'home':'study'); break;
   }

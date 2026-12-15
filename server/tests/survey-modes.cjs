@@ -208,6 +208,15 @@ const sampleCard=conversation=>({title:'余韵收藏家',trait:'echo',greeting:'
 async function personalVisits() {
   await trial(async()=>{throw new Error('catalogue selection must be local');},async({doc,calls})=>{
     const win=doc.defaultView;
+    const scenes=win.eval('pairGroups.flat().flatMap(s=>s.options.map(detail=>({work:s.name,detail})))');
+    assert.equal(scenes.length,48);
+    for (const chat of scenes) {
+      const first=win.openingQuestion(chat);
+      assert(first.question.includes(chat.detail.name));
+      const next=first.choices.map(choice=>win.localQuestion({...chat,replies:[{choice,text:''}]}));
+      assert.equal(new Set(next.map(q=>q.question)).size,4);
+      assert(next.every(q=>new Set(q.choices).size===3));
+    }
     const catalogue=win.eval('Object.entries(starterWorks).map(([starter,work])=>({starter,work:work.title}))');
     assert.equal(catalogue.length,85);
     for (const chat of catalogue) {
@@ -273,27 +282,6 @@ async function personalVisits() {
     assert.equal(get('.culture-flip').dataset.face,'back');
     assert.match(get('.cat-letter').textContent,/那场雨/);
   });
-  await trial(async(path,body)=>path.endsWith('douban')?{entries:[
-    {medium:'book',title:'同名',status:'想读'},{medium:'movie',title:'同名',status:'看过'},
-    {medium:'music',title:'其他作品',status:'听过'}]}:sampleCard(body),
-    async({get,click,calls,submit})=>{
-      get('.shelf-import input').value='reader';
-      get('.shelf-import').requestSubmit(); await nextTurn();
-      get('[data-work="0"]').click();
-      assert.match(get('h1').textContent,/想读/);
-      get('input[name=choice]').click();
-      click('back');
-      get('[data-work="1"]').click();
-      assert.match(get('h1').textContent,/哪一幕/);
-      assert.equal(get('input[name=choice]').checked,false);
-      get('input[name=choice]').click();
-      submit();
-      assert.match(get('h1').textContent,/放慢/);
-      click('finishEarly'); await nextTurn();
-      assert.equal(calls.length,2);
-      assert.deepEqual(calls[1].body.marks,[{title:'同名',status:'看过'}]);
-      assert.equal(calls[1].body.replies.length,1);
-    });
   let release;
   await trial(async(path,body)=>{
     if (path.endsWith('finish')) return sampleCard(body);
@@ -315,223 +303,158 @@ async function personalVisits() {
     assert.match(calls[2].body.replies[0].text,/不好意思/);
     assert.equal(get('.culture-flip').dataset.face,'sealed');
   });
-  console.log('Passed adaptive prompts, revised answers, early finish, private card, fallback, late response, selected mark and retry.');
+  console.log('Passed adaptive prompts, revised answers, early finish, private card, fallback, late response and retry.');
 }
 
-async function personalizedSetup() {
-  const calls = [], selections = [];
-  const entries = [
-    {title:'盗梦空间',status:'看过'}, {title:'变形记',status:'想读'},
-    {title:'看不出风格的专辑',status:'想听'}, {title:'重庆森林',status:'想看'},
-    {title:'梵高传',status:'读过'}, {title:'片单外的作品',status:'看过'},
-    {title:'书架上的另一本',status:'读过'}, {title:'一张唱片',status:'听过'}
-  ];
-  const dom=new JSDOM(template.replace('__READER_CARDS__',JSON.stringify({needsSetup:true})),{
-    url:'https://echoes.test/initial-visit.html',runScripts:'dangerously', beforeParse(win) {
-      win.scrollTo=win.HTMLElement.prototype.scrollIntoView=()=>{};
-      win.fetch=async(path,options)=>{
-        if(path.endsWith('douban')) return {ok:true,json:async()=>({entries})};
-        if(path.endsWith('select')) {
-          selections.push(JSON.parse(options.body));
-          return {ok:false,json:async()=>({detail:'额度不足'})};
-        }
-        calls.push(JSON.parse(options.body));
-        return {ok:false,json:async()=>({detail:'连接中断'})};
-      };
-    }});
-  try {
-    const find=selector=>dom.window.document.querySelector(selector);
-    const click=key=>find('[data-setup="'+key+'"]').click();
-    const pick=i=>find('[data-pick="'+i+'"]').click();
-    startPairs(dom.window.document);
-    async function chooseMark(i) {
-      find('#setup-id').value='sample';
-      find('.setup-import').requestSubmit(); await nextTurn();
-      find('[data-mark="'+i+'"]').click();
-    }
-    const choices = [
-      [0,/星际穿越/],[1,/卡夫卡/],[2,/草地音乐节|黑胶市集/],
-      [5,/重庆森林|王家卫|午夜巴黎|千禧曼波|花样年华/],
-      [6,/卡夫卡|张爱玲|汪曾祺/],[7,/草地音乐节|黑胶市集/],[3,/重庆森林/]
-    ];
-    for (const [i,expect] of choices) {
-      click('extras'); await chooseMark(i); click('save');
-      assert.match(find('.pair-screen').textContent,expect);
-      assert(find('.pair-source').textContent.includes(entries[i].title));
-    }
-    pick(0); pick(0);
-    find('#setup-id').value='pending';
-    click('bonus'); assert.match(find('.setup-error').textContent,/还没有读取/);
-    await chooseMark(4);
-    assert.equal(selections.length,0);
-    click('bonus'); await nextTurn();
-    assert.doesNotMatch(find('.pair-progress').textContent,/AI/);
-    assert.match(find('.pair-crumb').textContent,/星月夜/);
-    click('swapBonus');
-    assert.doesNotMatch(find('.pair-crumb').textContent,/星月夜|重庆森林/);
-    click('cancelBonus'); click('bonus'); pick(1);
-    assert.match(find('.encore-pick').textContent,/看冷暖色/);
-    click('bonus'); pick(0);
-    assert.match(find('.encore-pick').textContent,/星光里的孤独/);
-    click('dropBonus'); assert(!find('.encore-pick'));
-    click('bonus'); pick(1);
-    click('save'); await nextTurn();
-    assert.deepEqual(selections,[{choice:{subject:'chungking',detail:'tape'},mark:entries[4]}]);
-    assert.deepEqual(calls[0],{subject:'chungking',detail:'tape',mark:entries[4],
-      encore:{subject:'starry',detail:'hong-kong'}});
-    click('revise'); pick(1);
-    assert(!find('.encore-pick'));
-    click('clear'); click('save'); await nextTurn();
-    assert.deepEqual(calls[1],{subject:'chungking',detail:'pineapple',mark:null});
-  } finally {dom.window.close();}
-}
-
-async function aiQuestionSelection() {
-  const requests=[], mark={title:'独立唱片',status:'想听'};
-  let timeout;
-  const dom=new JSDOM(template.replace('__READER_CARDS__',JSON.stringify({needsSetup:true})),{
-    url:'https://echoes.test/initial-visit.html',runScripts:'dangerously',beforeParse(win) {
-      win.scrollTo=win.HTMLElement.prototype.scrollIntoView=()=>{};
-      const timer=win.setTimeout;
-      win.setTimeout=(fn,ms,...args)=>ms===3000 ? (timeout=fn,0) : timer(fn,ms,...args);
-      win.fetch=async(path,options)=>{
-        if(path.endsWith('douban')) return {ok:true,json:async()=>({entries:[mark,{title:'未选书',status:'想读'}]})};
-        assert.equal(path,'/api/onboarding/select');
-        return new Promise(resolve=>requests.push({body:JSON.parse(options.body),signal:options.signal,
-          deliver:subject=>resolve({ok:true,json:async()=>({subject})})}));
-      };
-    }});
-  try {
-    const find=selector=>dom.window.document.querySelector(selector);
-    const click=key=>find('[data-setup="'+key+'"]').click();
-    const pick=i=>find('[data-pick="'+i+'"]').click();
-    startPairs(dom.window.document);
-    click('extras');
-    find('#setup-id').value='private-reader';
-    find('.setup-import').requestSubmit(); await nextTurn();
-    find('[data-mark="0"]').click();
-    assert.equal(requests.length,0);
-    click('aiStart');
-    assert.deepEqual(requests[0].body,{choice:null,mark});
-    requests[0].deliver('chungking'); await nextTurn();
-    assert.match(find('.pair-source').textContent,/AI 选题.*独立唱片/);
-    assert.match(find('.pair-choices').textContent,/重庆森林/);
-    pick(0); pick(0);
-    click('bonus');
-    assert.deepEqual(requests[1].body,{choice:{subject:'chungking',detail:'tape'},mark});
-    click('revise');
-    assert(requests[1].signal.aborted);
-    pick(1);
-    click('bonus');
-    requests[1].deliver('starry'); await nextTurn();
-    assert(find('.pair-wait'));
-    requests[2].deliver('kafka'); await nextTurn();
-    assert.match(find('.pair-progress').textContent,/卡夫卡.*AI 加映/);
-    click('cancelBonus'); click('bonus');
-    assert.equal(requests.length,3);
-    assert.match(find('.pair-progress').textContent,/卡夫卡/);
-    click('cancelBonus'); click('clear'); click('bonus');
-    assert.equal(requests[3].body.mark,null);
-    find('.pair-wait button').click();
-    const fallback = find('.pair-progress').textContent;
-    assert.doesNotMatch(fallback,/AI/);
-    requests[3].deliver('kafka'); await nextTurn();
-    assert.equal(find('.pair-progress').textContent,fallback);
-    click('cancelBonus'); click('revise'); pick(0); click('bonus');
-    timeout();
-    assert(requests[4].signal.aborted);
-    assert.doesNotMatch(find('.pair-progress').textContent,/AI/);
-    console.log('AI opening, scoped selection, cancellation, memoization, manual and timeout fallbacks passed.');
-  } finally {dom.window.close();}
-}
-
-async function requiredSetup(direct) {
-  const calls = [];
-  const dom = new JSDOM(template.replace('__READER_CARDS__',JSON.stringify({needsSetup:true,portrait:null})),{
-    url:'https://echoes.test/initial-visit.html?start=portrait',runScripts:'dangerously',
+async function cardTrail() {
+  const calls=[];
+  const dom=new JSDOM(template.replace('__READER_CARDS__',JSON.stringify({needsSetup:true,portrait:null})),{
+    url:'https://echoes.test/initial-visit.html?start=onboarding',runScripts:'dangerously',
     beforeParse(win) {
       win.scrollTo=win.HTMLElement.prototype.scrollIntoView=()=>{};
+      let seed=17;
+      win.Math.random=()=>((seed=seed*16807%2147483647)/2147483647);
       win.fetch=async (path,options)=>{
+        assert.equal(path,'/api/onboarding/setup');
         const body=JSON.parse(options.body);
-        calls.push({path,body});
-        const count=calls.filter(call=>call.path===path).length;
-        let value;
-        if (path.endsWith('douban')) value=count===1 ? {detail:'这个主页没有公开标记'} : {entries:[
-          {medium:'book',title:'不应外发',status:'读过'},{medium:'movie',title:'重慶森林',status:'想看'}]};
-        else if (path.endsWith('setup')) value=count===1 ? {detail:'保存失败'} :
-          {initial:{...body,name:'重庆森林',focus:'凤梨罐头',interest:'追问过期那天的结局',
-            portrait:{title:'故事追踪者',lead:'找那些把倒计时藏在日常小物里的故事。'}}};
-        else if (path.endsWith('finish')) value=count===1 ? {detail:'暂时不能写卡'} : sampleCard(body);
-        return {ok:!value.detail,json:async()=>value};
+        calls.push(body);
+        if(calls.length===1) throw new win.TypeError('lost response');
+        return {ok:true,json:async()=>({initial:{},card:{...sampleCard({}),source:'conversation'}})};
       };
     }});
+  const w=dom.window,doc=w.document;
   try {
-    const doc=dom.window.document;
-    const find=selector=>doc.querySelector(selector);
-    const click=key=>find('[data-setup="'+key+'"]').click();
-    const pick=i=>find('[data-pick="'+i+'"]').click();
-    startPairs(dom.window.document);
-    assert.equal(doc.querySelectorAll('.pair-screen .pick').length,2);
-    assert(!find('.taste-form20,[data-visit=leave]'));
-    assert.match(find('.pair-intro').textContent,/文艺人格卡.*01 \/ 02.*选两次/s);
-    const first = find('.pair-choices').textContent;
-    const seen = new Set();
-    for(let i=0;i<12;i++) {
-      seen.add(find('.pair-choices').textContent);
-      click('swap');
+    startPairs(doc);
+    const get=s=>doc.querySelector(s);
+    const click=key=>get('[data-setup="'+key+'"]').click();
+    const choose=i=>get('[data-pick="'+i+'"]').click();
+    const shown=()=>[...doc.querySelectorAll('.pick')].map(b=>b.dataset.workId);
+    const bank=JSON.parse(require('node:fs').readFileSync('server/echoes/card-trail.json','utf8'));
+    const result=w.eval(`Object.fromEntries(Object.entries(starterWorks).map(([id,work])=>
+      [id,{name:work.title,medium:work.medium,caption:work.caption,angles:choices18[id]}]))`);
+    assert.deepEqual(JSON.parse(JSON.stringify(result)),bank);
+    const titles=new Set([...Object.values(bank).map(item=>item.name),...w.eval('pairGroups.flat().map(s=>s.name)')]);
+    const open=w.openingDeck();
+    assert.equal(titles.size,107);
+    assert.deepEqual(new Set(open.flat().slice(0,titles.size).map(c=>c.name)),titles);
+    assert(open.every(([a,b])=>a.name!==b.name && a.ink!==b.ink));
+    const partners=new Map(),angles=new Set();
+    const seen=new Set(),roles=new Set(),starts=[new Set(),new Set(),new Set()];
+    for(let i=0;i<960;i++){
+      const groups=w.openingDeck().slice(0,3);
+      for (const [round,group] of groups.entries()) for (const card of group) {
+        starts[round].add(card.name);
+        if (!partners.has(card.id)) partners.set(card.id,new Set());
+        partners.get(card.id).add(group.find(c=>c!==card).id);
+        assert.equal(new Set(card.options.map(o=>o.trait)).size,2);
+        if (card.work) for (const option of card.options) {
+          assert.equal(bank[card.work].angles[option.trait],option.interest);
+          angles.add(card.work+':'+option.trait);
+        }
+      }
+      const openings=groups.map((group,j)=>{
+        const first=group[(i+j)%2];
+        return {group,first,detail:first.options[(i+j)%3?0:1]};
+      });
+      const votes=openings.map(o=>o.detail.trait),used=new Set(groups.flat().map(c=>c.name));
+      assert.equal(used.size,6);
+      const draft={...openings.pop(),openings,trail:[],rounds:[]};
+      for(let n=0;n<6;n++){
+        const pair=w.nextPair(draft);
+        assert.equal(pair.length,2);
+        assert.notEqual(pair[0].trait,pair[1].trait);
+        assert.notEqual(pair[0].medium,pair[1].medium);
+        if(n===0)assert(pair.some(c=>c.trait===(votes[0]===votes[1]?votes[0]:votes[2])));
+        if(n===2)assert(pair.some(c=>c.trait===votes.at(-1)));
+        if(n===1||n===3)assert(pair.every(c=>!votes.includes(c.trait)));
+        if(n>=4)assert(pair.every(c=>votes.includes(c.trait)));
+        for(const c of pair){
+          assert(!used.has(c.name));used.add(c.name);seen.add(c.work+':'+c.trait);
+          assert.equal(bank[c.work].angles[c.trait],c.interest);
+        }
+        const pick=pair[w.Math.random()<.5?0:1];
+        draft.rounds.push(pair);draft.trail.push(pick);votes.push(pick.trait);
+      }
+      const high=Math.max(...votes.map(v=>votes.filter(k=>k===v).length));
+      roles.add(votes.reverse().find(v=>votes.filter(k=>k===v).length===high));
     }
-    assert.equal(seen.size,12);
-    assert.equal(find('.pair-choices').textContent,first);
-    pick(0); click('back');
-    assert.equal(find('.pair-choices').textContent,first);
-    click('extras');
-    const account=find('#setup-id');
-    account.value='https://untrusted.invalid';
-    find('.setup-import').requestSubmit();
-    assert.equal(calls.length,0);
-    account.value='reader-88';
-    find('.setup-import').requestSubmit(); await nextTurn();
-    assert.match(find('.setup-import [role=status]').textContent,/没有公开/);
-    find('.setup-import').requestSubmit(); await nextTurn();
-    assert.deepEqual(calls[1].body,{account:'reader-88'});
-    find('[data-mark="1"]').click();
-    assert(!find('[name=tags]'));
-    click('save'); pick(0);
-    assert.match(find('[data-pick="0"]').textContent,/听一首歌里的心事/);
-    assert.match(find('[data-pick="1"]').textContent,/追问过期那天的结局/);
-    pick(0);
-    assert.match(find('.setup-review h1').textContent,/单曲循环/);
-    click('revise'); pick(1);
-    assert(!find('[name=tags]'));
-    assert.match(find('.setup-mark').textContent,/重慶森林/);
-    const proceed=direct?'open':'save';
-    click(proceed); click(proceed); await nextTurn();
-    assert.equal(calls.length,3);
-    assert.match(find('.setup-error').textContent,/保存失败/);
-    click(proceed); await nextTurn();
-    assert.deepEqual(calls[3],{path:'/api/onboarding/setup',body:{
-      subject:'chungking',detail:'pineapple',mark:{title:'重慶森林',status:'想看'}}});
-    assert.equal(find('.setup-saved h1').textContent,'故事追踪者');
-    assert.match(find('.setup-saved').textContent,/初始画像.*追问过期那天的结局.*倒计时/s);
-    if (direct) assert.match(find('.setup-error').textContent,/画像已保存.*暂时不能写卡/);
-    else {assert.equal(calls.length,4); click('card'); await nextTurn();}
-    assert(find('[data-setup=enter]:not(:disabled)'));
-    click('card'); await nextTurn();
-    assert.equal(calls.length,6);
-    assert.equal(calls[5].path,'/api/onboarding/finish');
-    assert.deepEqual(calls[4],calls[5]);
-    assert.deepEqual(calls[5].body.replies.map(r=>r.choice),['重庆森林','凤梨罐头']);
-    assert.doesNotMatch(JSON.stringify(calls.slice(2)),/reader-88|不应外发|单曲循环|过期日收藏家/);
-    assert(find('.culture-flip'));
-    console.log('Required pairs, personality, edits, selective Douban import, retry and deferred card passed.');
-  } finally {dom.window.close();}
+    for(const round of starts) assert.deepEqual(round,titles);
+    assert([...partners.values()].every(group=>group.size>1));
+    assert.equal(angles.size,305);assert.equal(roles.size,9);assert.equal(seen.size,305);
+    const firstPair=shown();
+    choose(0);
+    const focus=()=>[...doc.querySelectorAll('.pick')].map(b=>b.dataset.detail);
+    const options=focus();
+    click('back');
+    assert.deepEqual(shown(),firstPair);
+    choose(0);
+    assert.deepEqual(focus(),options);
+    choose(1);
+    const otherPrompt=get('.pair-crumb').textContent;
+    const otherPair=shown();
+    click('back');
+    choose(0);
+    assert.notEqual(get('.pair-crumb').textContent,otherPrompt);
+    assert.deepEqual(shown(),otherPair);
+    click('back');click('back');click('swap');
+    assert(shown().every(id=>!firstPair.includes(id)));
+    const start=shown()[0], firstGroup=shown();
+    choose(0);choose(0);
+    const third=shown();click('swap');
+    assert(shown().every(id=>!third.includes(id)));
+    const swapped=shown();
+    choose(0);click('back');
+    assert.deepEqual(shown(),swapped);
+    const additional=[];
+    for(const step of [3,5]) {
+      assert.equal(Number(get('.pair-screen').dataset.step),step);
+      assert(shown().every(id=>!firstGroup.includes(id)));
+      const subject=shown()[1];
+      choose(1);
+      const detail=focus()[1];
+      choose(1);
+      additional.push({subject,detail});
+    }
+    const seventh=shown();click('swap');
+    assert(shown().every(id=>!seventh.includes(id)));
+    const replacement=shown();choose(0);click('back');
+    assert.deepEqual(shown(),replacement);
+    const chosen=[];
+    for(let i=7;i<=12;i++) {
+      assert.equal(Number(get('.pair-screen').dataset.step),i);
+      assert(!get('main input,main textarea,.setup-review,.intro-chat'));
+      assert.doesNotMatch(get('main').textContent,/豆瓣|我们怎么聊|加映|先去漫游/);
+      assert.equal(calls.length,0);
+      const button=get('[data-pick="1"]');
+      chosen.push({work:button.dataset.workId,trait:button.dataset.trait});
+      choose(1);
+    }
+    await nextTurn();
+    assert.match(get('[role=alert]').textContent,/选择还在/);
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].subject,start);
+    assert.deepEqual(calls[0].trail,chosen);
+    assert.deepEqual(calls[0].additional,additional);
+    for(const extra of [[],additional]) {
+      const initial={...calls[0],additional:extra,portrait:{matches:[2,7],trait:'echo',title:'余韵收藏家'}};
+      const record=doc.createElement('div');
+      record.innerHTML=w.reviewVisit({conversation:{initial,route:'cards'}});
+      assert.equal(record.querySelectorAll('dt').length,8+extra.length*2);
+      assert.equal(record.querySelectorAll('dt small').length,2);
+    }
+    assert.deepEqual(Object.keys(calls[0]).sort(),['additional','detail','subject','trail']);
+    click('save');await nextTurn();
+    assert.deepEqual(calls[1],calls[0]);
+    assert.equal(get('.culture-flip').dataset.face,'sealed');
+    assert(get('.visit-afterword').hidden);
+    get('.culture-flip').click();
+    assert.equal(get('.culture-flip').dataset.face,'front');
+    console.log('Passed three draws, 107 mixed starts, 305 angles, nine characters, 12 steps, swap, back and retry.');
+  } finally {w.close();}
 }
 
 (async () => {
-  await aiQuestionSelection();
-  await personalizedSetup();
-  await requiredSetup(false);
-  await requiredSetup(true);
+  await cardTrail();
   await returningReader();
   returnFromPortrait(null);
   returnFromPortrait({source:'conversation', trait:'form', title:'形式玩家'});

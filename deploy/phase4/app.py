@@ -33,6 +33,7 @@ from cloud import INVITED_LIMIT, PreviewAI, meter, totals
 from echoes import db
 
 app.state.provider = PreviewAI()
+app.state.guest_enabled = environment == "preview" or production
 
 allowed = {
     "GET": r"/|/health|/api/(library|study/topics|articles/[^/]+|media/[^/]+)",
@@ -48,7 +49,7 @@ for method in ("PUT", "DELETE"):
     allowed[method] += r"|/api/issues/[a-f0-9]{32}/shelf"
 for method in ("GET", "POST"):
     allowed[method] += r"|/api/thoughts/[a-f0-9-]{36}/trail"
-allowed["POST"] += r"|/api/(register|invitations|onboarding/(setup|douban|select|follow-up|finish))"
+allowed["POST"] += r"|/api/(guest|register|invitations|onboarding/(setup|douban|select|follow-up|finish))"
 allowed["POST"] += r"|/api/(issues|dialogue|import(/text)?|media/(resolve|subtitles|translate))"
 allowed["GET"] += r"|/api/wiki(/[a-f0-9]{64})?"
 allowed["PUT"] += r"|/api/(room/(decor|(desk|shelf)/[a-f0-9]{64})|dialogue/[a-f0-9]{32}/(feedback|keep)|wiki/[a-f0-9]{64})"

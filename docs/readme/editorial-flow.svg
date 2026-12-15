@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="772" viewBox="0 0 1120 772" role="img" aria-labelledby="title desc">
+  <title id="title">动态多智能体编刊 · 镜头前的人</title>
+  <desc id="desc">读者问镜头是否会改变人的举止。主编尤利西斯分派两项独立研究，分别查导演访谈与被拍者自述，收到原文后统一审稿。若只有导演转述，研究员再查当事人原话。最后由主编安排篇序，编成一期杂志。</desc>
+  <style>
+    text { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; text-anchor: middle; fill: #253445; font-size: 24px }
+    .heading { font-size: 29px; font-weight: 700 }
+    .blue { fill: #285da2 }
+    .green { fill: #106e61 }
+    .orange { fill: #ad4625; font-size: 22px; font-weight: 600 }
+    .wire { fill: none; stroke: #315f9f; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }
+    .signals { display: none }
+    @media (prefers-reduced-motion: no-preference) {
+      .signals { display: inline; fill: none; stroke: #148e78; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 3 120 }
+      .signals use { opacity: 0; animation: pass 12s linear infinite }
+      @keyframes pass {
+        0% { stroke-dashoffset: 3; opacity: 0 }
+        1%, 10% { opacity: 1 }
+        12%, 100% { stroke-dashoffset: -97; opacity: 0 }
+      }
+    }
+  </style>
+  <defs>
+    <path id="follow-up" pathLength="100" d="M850 546H1050Q1062 546 1062 534V417"/>
+    <marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1 10 6 1 11" fill="none" stroke="#315f9f" stroke-width="2" stroke-linejoin="round"/>
+    </marker>
+    <marker id="retry" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1 10 6 1 11" fill="none" stroke="#b44824" stroke-width="2" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="1120" height="772" fill="#fffdf6"/>
+  <path d="M34 16H1086M34 756H1086" stroke="#273444" stroke-width="2"/>
+  <path d="M140 75 Q370 66 565 73 T968 72" stroke="#ffdf81" stroke-width="13" opacity=".65" fill="none"/>
+  <text x="560" y="72" style="font-size:36px;font-weight:700">纪录片里的人，面对镜头还会像平时一样吗？</text>
+  <g class="wire" marker-end="url(#arrow)">
+    <path d="M560 92V125"/>
+    <path id="assign-a" pathLength="100" d="M560 229V258H292Q281 258 281 269V296"/>
+    <path id="assign-b" pathLength="100" d="M560 229V258H828Q839 258 839 269V296"/>
+    <path id="report-a" pathLength="100" d="M281 413V442Q281 453 292 453H560V492"/>
+    <path id="report-b" pathLength="100" d="M839 413V442Q839 453 828 453H560V492"/>
+    <path id="publish" pathLength="100" d="M560 598V637"/>
+  </g>
+  <rect x="270" y="129" width="580" height="100" rx="12" fill="#eef5fd" stroke="#315f9f" stroke-width="2.5"/>
+  <text x="560" y="170" class="heading blue">主编 · 尤利西斯</text>
+  <text x="560" y="207">按选题组队 · 本期从两个视角并行查证</text>
+  <g fill="#eef8f3" stroke="#207968" stroke-width="2.5">
+    <rect x="32" y="300" width="498" height="113" rx="12"/>
+    <rect x="590" y="300" width="498" height="113" rx="12"/>
+  </g>
+  <text x="281" y="345" class="heading green">研究员 A · 查导演访谈</text>
+  <text x="281" y="386">导演怎样判断对方放松下来了？</text>
+  <text x="839" y="345" class="heading green">研究员 B · 找被拍者自述</text>
+  <text x="839" y="386">面对镜头时，他们自己有什么感受？</text>
+  <text x="560" y="442" class="blue" style="font-weight:600">交回原文与出处</text>
+  <rect x="270" y="496" width="580" height="102" rx="12" fill="#eef5fd" stroke="#315f9f" stroke-width="2.5"/>
+  <text x="560" y="537" class="heading blue">尤利西斯 · 审稿</text>
+  <text x="560" y="574">对照双方原话，保留不同看法，排定篇序</text>
+  <use href="#follow-up" fill="none" stroke="#b44824" stroke-width="3" stroke-dasharray="2.4 1.8" marker-end="url(#retry)"/>
+  <g class="signals" aria-hidden="true">
+    <use href="#assign-a"/>
+    <use href="#assign-b"/>
+    <use href="#report-a" style="animation-delay: 2s"/>
+    <use href="#report-b" style="animation-delay: 2s"/>
+    <use href="#follow-up" stroke="#ca5823" style="animation-delay: 4.3s"/>
+    <use href="#report-b" stroke="#ca5823" style="animation-delay: 6.4s"/>
+    <use href="#publish" stroke="#b98535" style="animation-delay: 8.6s"/>
+  </g>
+  <text x="959" y="483" class="orange">只有转述？</text>
+  <text x="959" y="517" class="orange">补查本人原话</text>
+  <rect x="270" y="641" width="580" height="96" rx="12" fill="#fff4d6" stroke="#b98535" stroke-width="2.5"/>
+  <text x="560" y="681" class="heading">《镜头前的人》</text>
+  <text x="560" y="717">本期目录 · 原刊全文 · 作者与出处</text>
+</svg>

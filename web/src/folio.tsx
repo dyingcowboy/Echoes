@@ -167,6 +167,7 @@ export function Volume({book,d=0,open,choose,solo=false}:{book:Binding;d?:number
       </span>
     </span>
     {d ? <button type="button" tabIndex={-1} aria-label={'选中《'+title+'》'} onClick={choose}/> :
+      solo && choose ? <button type="button" aria-label={'查看《'+title+'》目录'} onClick={choose}/> :
       typeof open==='function' ? <button type="button" aria-label={'翻开《'+title+'》'} onClick={open}/> :
       open && <a href={open} aria-label={'翻开《'+title+'》'} draggable={false}/>}
   </div>;

@@ -39,6 +39,7 @@ def modules():
 COPIES = {
     **dict(modules()),
     "echoes/first-pairs.json": "server/echoes/first-pairs.json",
+    "echoes/card-trail.json": "server/echoes/card-trail.json",
     "app.py": "app.py", "deploy/phase4/app.py": "deploy/phase4/app.py",
     "cloud.py": "deploy/phase3/cloud.py",
     "vercel.json": "vercel.json",
@@ -108,9 +109,15 @@ def validate(folder):
     required = set(copies) | {"reader_web/index.html", "echoes/initial.html", "echoes/source.sha"}
     if required - files:
         raise ValueError(f"Missing files: {sorted(required - files)}")
-    refs = re.findall(r'(?:src|href)="(/assets/[^"]+)"', (folder / "reader_web/index.html").read_text())
-    if not refs or any("reader_web" + ref not in files for ref in refs):
+    page = (folder / "reader_web/index.html").read_text()
+    scripts = re.findall(r'<script type="module" data-src="(/assets/[\w-]+\.js)">(.*?)</script>', page, re.S)
+    styles = re.findall(r'<style data-href="(/first-visit\.css|/assets/[\w-]+\.css)">(.*?)</style>', page, re.S)
+    if len(scripts) != 1 or len(styles) != 2 or "/first-visit.css" not in dict(styles) or len(dict(styles)) != 2:
         raise ValueError("Missing Web entry assets")
+    for ref, content in scripts + styles:
+        name = "reader_web" + ref
+        if name not in files or not content or (folder / name).read_text() != content:
+            raise ValueError(f"Mismatched Web entry asset: {ref}")
     source = json.loads((ROOT / "vercel.json").read_text())
     if source["git"]["deploymentEnabled"] != {"**": False, "main": True, "codex/*": True}:
         raise ValueError("Unexpected source deployment branches")

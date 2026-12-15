@@ -9,7 +9,7 @@ import { Reader } from './reader';
 
 import { Study } from './study';
 import { Talk } from './talk';
-import { Login } from './login';
+import { Login, leaveGuest } from './login';
 import { Portrait } from './portrait';
 import { Masthead } from './print';
 import { isPreview, unavailable } from './preview';
@@ -21,6 +21,7 @@ function App() {
   const [error, setError] = useState('');
   const [signedOut, setSignedOut] = useState(false);
   const [registration, setRegistration] = useState(false);
+  const [guestEntry, setGuestEntry] = useState(false);
   const catalog = useRef<Issue|null>(null);
   const latest = useRef(0);
   const tab = useRef<BroadcastChannel | null>(null);
@@ -29,7 +30,8 @@ function App() {
   async function refresh() {
     const request = ++latest.current;
     const result = await api<Library>('library');
-    if (request === latest.current) { hasSession.current = true; setRegistration(result.capabilities?.registration === true); setLibrary(result); setSignedOut(false); }
+    if (result.guest_expires_at) result.is_guest = true;
+    if (request === latest.current) { hasSession.current = true; setRegistration(result.capabilities?.registration === true); setGuestEntry(result.capabilities?.guest === true); setLibrary(result); setSignedOut(false); }
   }
   const run: Run = action => {
     setError('');
@@ -43,11 +45,16 @@ function App() {
     window.addEventListener('hashchange', navigate);
     if ('BroadcastChannel' in window) {
       tab.current = new BroadcastChannel('echoes-session');
-      tab.current.onmessage = () => { location.replace('/#/roam'); location.reload(); };
+      tab.current.onmessage = () => {
+        if (location.hash !== '#/guest') location.replace('/#/roam');
+        location.reload();
+      };
     }
     const signOut = (event: Event) => {
       if (event instanceof CustomEvent && typeof event.detail?.registration === 'boolean')
         setRegistration(event.detail.registration);
+      if (event instanceof CustomEvent && typeof event.detail?.guest === 'boolean')
+        setGuestEntry(event.detail.guest);
       if (hasSession.current) {
         tab.current?.postMessage('logout');
         location.hash = '#/roam';
@@ -66,7 +73,8 @@ function App() {
 
   const [path, query] = hash.slice(1).split(/\?(.*)/s, 2);
   const [page = 'roam', id = '', anchor = ''] = path.split('/').filter(Boolean);
-  const firstVisit = Boolean(library) && (page === 'welcome' || !library?.profile?.onboarding_complete);
+  const guestLanding = page === 'guest' && guestEntry;
+  const firstVisit = Boolean(library) && !guestLanding && (page === 'welcome' || !library?.profile?.onboarding_complete);
   const survey = firstVisit || (Boolean(library) && page === 'portrait');
   const params = new URLSearchParams(query);
   const props = { refresh, run };
@@ -75,12 +83,15 @@ function App() {
     if(!['issue','read','media'].includes(page))catalog.current=null;
     window.scrollTo(0, 0);
     const titles: Record<string, string> = {roam:'漫游', issue:'漫游专题', media:'音视频', read:'阅读', study:id==='settings'?'设置':id==='reunion'?'书架':'书房', talk:'对谈', portrait:'文艺人格'};
-    if (!signedOut) document.title = (firstVisit ? '初次见面' : titles[page] || '漫游') + ' · 回响 Echoes';
+    if (!signedOut) document.title = (firstVisit ? '初次见面' : page==='guest' ? '游客尝鲜' : titles[page] || '漫游') + ' · 回响 Echoes';
   }, [page, id, anchor, firstVisit, signedOut]);
 
   function content() {
-    if (signedOut) return <Login registration={registration} onLogin={async () => {
+    if (signedOut || guestLanding || (page==='guest' && !library)) return <Login registration={registration} guest={guestEntry}
+      connecting={!signedOut && !library} failed={!!error}
+      active={library ? library.is_guest ? 'guest' : 'reader' : undefined} onLogin={async () => {
       tab.current?.postMessage('login'); setError(''); await refresh();
+      if (page==='guest') location.hash = '#/roam';
     }} />;
     if (!library) return error ? <button onClick={() => run(refresh)}>重新连接</button> : <p>正在打开回响…</p>;
     if (isPreview && (survey || !['roam','read','study','talk'].includes(page))) {
@@ -102,11 +113,11 @@ function App() {
     (page==='issue' && ['shelf','study'].includes(params.get('from')||''));
   const active = inStudy ? 'study' : ['media','read','issue'].includes(page) ? 'roam' : page;
   const reader = Boolean(library && !survey && page==='read');
-  const navigation = Boolean(library && !firstVisit && !reader);
+  const navigation = Boolean(library && !guestLanding && !firstVisit && !reader);
   return <div className={navigation ? 'journal with-tabs' : 'journal'}>
-    {!reader && <Masthead active={active} navigate={navigation} visiting={!isPreview && page==='roam'}/>}
+    {!reader && <Masthead active={active} navigate={navigation} endGuest={firstVisit && library?.is_guest ? ()=>run(leaveGuest) : undefined} visiting={!isPreview && page==='roam'}/>}
     {isPreview && !reader && <p style={{textAlign:'center',fontSize:13,color:'#805332'}}>回响试读版 · 仅供浏览，未连接私人书房与 AI 服务</p>}
-    <main className={survey ? 'page survey-page' : 'page'}>{error && !signedOut && <p role="alert">{error}</p>}<OpenIssue.Provider value={catalog}>{content()}</OpenIssue.Provider></main>
+    <main className={survey ? 'page survey-page' : 'page'}>{error && !signedOut && (library || page!=='guest') && <p role="alert">{error}</p>}<OpenIssue.Provider value={catalog}>{content()}</OpenIssue.Provider></main>
   </div>;
 }
 

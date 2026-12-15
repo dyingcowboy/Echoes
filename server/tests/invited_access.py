@@ -3,7 +3,7 @@ import os
 import psycopg
 from psycopg.rows import dict_row
 
-from deploy.phase4.migrate import BRANCH, SLOTS
+from deploy.phase4.migrate import BRANCH, GUEST_SLOTS, SLOTS
 from echoes import db
 
 
@@ -36,6 +36,24 @@ def verify(c):
         assert row['path'] == [schema] and row['ready'] and not row['excess'], schema
         tables.add(row['notes'])
     assert len(tables) == SLOTS + 1
+    assert c.execute("""SELECT
+        has_function_privilege('echoes_access.guest_room(text,text)','EXECUTE') AND
+        NOT has_function_privilege('echoes_bulletin','echoes_access.guest_room(text,text)','EXECUTE') AND
+        NOT has_table_privilege('echoes_access.guest_archives','SELECT,INSERT,UPDATE,DELETE') AND
+        NOT has_table_privilege('echoes_bulletin','echoes_access.guest_archives','SELECT') AS ok""").fetchone()["ok"]
+    for slot in range(1, GUEST_SLOTS+1):
+        schema = f'guest_room_{slot}'
+        c.execute(f"SET LOCAL search_path TO {schema}")
+        row = c.execute("""SELECT 'notes'::regclass::oid AS notes,
+            has_table_privilege('notes','TRUNCATE') AND
+            has_table_privilege('echoes_access.guest_requests','INSERT') AND
+            NOT has_table_privilege('echoes_access.guest_requests','DELETE') AND
+            NOT has_table_privilege('public.notes','TRUNCATE') AND
+            NOT has_table_privilege('bookroom_1.notes','TRUNCATE') AND
+            NOT has_schema_privilege('echoes_bulletin',current_schema(),'USAGE') AND
+            NOT has_schema_privilege(current_schema(),'CREATE') AS ready""").fetchone()
+        assert row['ready'] and row['notes'] not in tables
+        tables.add(row['notes'])
     print(len(tables), 'distinct room schemas, product grants and scheduler restrictions verified')
 
 

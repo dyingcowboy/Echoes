@@ -7,7 +7,7 @@ import {detectMedia,mediaLink} from './links';
 import { Glyph } from './print';
 import {isPreview, physicalEditions} from './preview';
 import {bindingStyle,periodical} from './folio';
-import {IssueGuide, IssueOpening, OpenIssue, resumeUrl, SaveIssue, sourceUrl} from './issueShelf';
+import {inIssueContents, IssueGuide, IssueOpening, OpenIssue, resumeUrl, SaveIssue, sourceUrl} from './issueShelf';
 import './roam.css';
 import {focusedQuery, TopicFocus} from './topicFocus';
 
@@ -140,15 +140,16 @@ function SourceCard({source: s, issue, run, from}: {source: Link; issue: Issue; 
     </article>;
   }
   const href = sourceUrl(issue,s,from);
-  const full = s.coverage==='full';
+  const full = inIssueContents(s);
+  const editorial = s.coverage==='editorial';
   return <article className="source-card">
-    <small>{s.kind!=='检索节选' && (s.kind||'文章')+'　／　'}<Byline item={s}/>{s.source_date&&"　·　"+s.source_date}</small>
-    <h2>{href?<a href={href}>{s.title}</a>:s.title}</h2><PressArt url={s.url} imageUrl={s.image_url} caption={s.image_caption} readHref={href}/>
+    <small>{s.kind!=='检索节选' && (s.kind||'文章')+'　／　'}{editorial?'回响 · 尤利西斯':<Byline item={s}/>}{s.source_date&&"　·　"+s.source_date}</small>
+    <h2>{href?<a href={href}>{s.title}</a>:s.title}</h2>{!editorial && <PressArt url={s.url} imageUrl={s.image_url} caption={s.image_caption} readHref={href}/>}
     {href ? <a className="source-quote" href={sourceUrl(issue,s,from,'quote')}>{!['检索节选','订阅摘要'].includes(s.kind) && <small>{full?'定位原段':'原刊短摘 · 打开原段'} ↗</small>}<blockquote>{s.quote || s.excerpt}</blockquote></a> :
       <div className="source-preview"><small>{s.excerpt ? '搜索预览 · 原刊正文暂不可得' : '仅原刊链接'}</small>{s.excerpt && <p>{s.excerpt}</p>}</div>}
     {s.reason && <p className="editor-note"><b>入选理由</b>　{s.reason}</p>}
     <div className="source-actions">{href && <a href={href}>{full?'读全文':'打开选读'} →</a>}
-      <a href={s.url} rel="noreferrer" target="_blank">原刊 ↗</a>
+      <a href={s.url} rel="noreferrer" target="_blank">{editorial?'参考原刊':'原刊'} ↗</a>
       {!full && <button className="quiet" onClick={() => setImporting(!importing)} aria-expanded={importing}>导入原刊</button>}</div>
     {importing && <ImportForm url={s.url} issue={issue.id} question={issue.question} run={run}/>}
   </article>;
@@ -159,6 +160,8 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
   const from = params.get('from')==='shelf'?'shelf':params.get('from')==='study'?'study':'';
   const catalog=React.useContext(OpenIssue);
   const open = params.get('open')==='1' && from==='shelf';
+  const selected = params.get('selected');
+  const selectedEntry = React.useRef<HTMLAnchorElement>(null);
   const [issue, setIssue] = useState<Issue|null>(null), [error, setError] = useState(''), [reload, setReload] = useState(0);
   const [pending, setPending] = useState(false), [scope, setScope] = useState('全部');
   useEffect(() => {setIssue(null);setScope('全部');}, [id]);
@@ -190,27 +193,44 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
     }
     void poll(); return () => {live = false;clearTimeout(timer);};
   }, [id, reload, from, open]);
-  const labels: Record<string,string> = {running:'正在研究', empty:'未找到可核查的来源', paused:'已停止', failed:'研究中断', partial:'部分材料可读', ready:'本期专题'};
+  useEffect(()=>{
+    if(selected && issue?.id===id){
+      selectedEntry.current?.focus({preventScroll:true});
+      selectedEntry.current?.scrollIntoView?.({block:'nearest'});
+    }
+  },[selected,id,issue?.id]);
+  const emptyMessages = {
+    no_results:'这次没找到可核对的原刊。',
+    unavailable:'找到了网页，但没能读到完整正文。',
+    restricted:'暂时没找到能在回响读完的版本。',
+    unselected:'读到了全文，但没有选出切题的文章。'
+  };
+  const labels: Record<string,string> = {running:'正在研究', empty:issue?.empty_reason ? emptyMessages[issue.empty_reason] : '这次没找到合适的材料。', paused:'已停止', failed:'研究中断', partial:'部分材料可读', ready:'本期专题'};
   if (!issue && !error) return <p>正在打开专题…</p>;
   const readableCount = issue?.sources.filter(s => s.paragraph_id).length || 0;
   const programCount=issue?.sources.filter(s=>!s.paragraph_id&&['音频','视频'].includes(s.kind)).length||0;
   const back=from==='shelf'?'#/study/reunion?issue='+encodeURIComponent(id):from==='study'?'#/study/issues?issue='+encodeURIComponent(id):'#/roam';
-  const canOpen=!!issue && issue.state!=='running' && issue.sources.length>0;
-  const onShelf=canOpen && physicalEditions && (from==='study' || (from==='shelf' && issue.saved));
+  const progress=issue?.translation_progress;
+  const canOpen=!!issue && (issue.state!=='running' || issue.collection===true || !!progress) && issue.sources.length>0;
   const stateLabel = issue && !programCount && (issue.state === 'partial' || issue.state === 'ready') && !readableCount
     ? issue.sources.some(s => s.excerpt) ? '仅有来源预览' : '仅有原刊链接'
-    : issue?.state==='empty' ? '未找到回应这个问题的可用全文' : issue && labels[issue.state];
+    : issue && labels[issue.state];
+  const editQuery = issue && new URLSearchParams({q:issue.question});
+  if (editQuery && issue?.origin) editQuery.set('origin',issue.origin);
+  if (editQuery && issue?.previous_question) editQuery.set('previous_question',issue.previous_question);
   const subset = issue?.sources.filter(s => scope === '全部' || (scope==='文章'?!['视频','音频'].includes(s.kind):scope==='视频'||scope==='音频'?s.kind===scope:scope === '已读' ? s.visited : !s.visited)) || [];
-  const articles=canOpen ? issue.sources.filter(s=>s.coverage==='full' && s.revision && s.first_paragraph && s.paragraph_id) : [];
-  const contents=issue && articles.length>0 ? <nav className="magazine-contents" aria-label="本期目录">
+  const articles=canOpen ? issue.sources.filter(inIssueContents) : [];
+  const bound=canOpen && physicalEditions && (articles.length>0 || from==='study' || (from==='shelf' && issue.saved));
+  const contents=issue && articles.length>0 ? <nav className="magazine-contents" tabIndex={-1} aria-label="本期目录">
     <div className="contents-heading">
       <h2>本期目录 <i lang="en">Contents</i></h2>
       <SaveIssue key={issue.id} issue={issue} refresh={refresh}/>
     </div>
-    {articles.map((source,index)=><a key={source.url} href={sourceUrl(issue,source,from)}>
+    {articles.map((source,index)=><a key={source.url} href={sourceUrl(issue,source,from)}
+      ref={selected && source.revision===selected ? selectedEntry : undefined}>
       <i>{String(index+1).padStart(2,'0')}</i>
       <span><strong>{source.title || source.publisher}</strong>
-        {source.byline ? creditText(source) : source.publisher || sourceName(source.url)}
+        {source.coverage==='editorial' ? '回响 · 编者影评' : source.byline ? creditText(source) : source.publisher || sourceName(source.url)}
         {source.reason && <span className="selection">{source.reason}</span>}
       </span>
       <span aria-hidden="true">→</span>
@@ -225,27 +245,32 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
   return <div className="magazine"><a href={back}>← {from==='shelf'?'我的书架':from==='study'?'往期专题':'漫游'}</a>
     {error && <p role="alert">{error} <button onClick={() => setReload(n => n + 1)}>重试连接</button></p>}
     {issue && <>
-      {onShelf ? <IssueOpening issue={issue} from={from} refresh={refresh}>{contents}</IssueOpening> :
-        canOpen ? <><IssueFront issue={issue}/>{contents}</> : <h1>{issue.title || issue.question}</h1>}
-      {!contents && !onShelf && <IssueGuide issue={issue}/>}
+      {bound ? <IssueOpening issue={issue} from={from} refresh={refresh}>{contents}</IssueOpening> :
+        canOpen ? <><IssueFront issue={issue}/>{contents}</> : <h1>{issue.question}</h1>}
+      {canOpen && !contents && !bound && <IssueGuide issue={issue}/>}
       {issue.origin && <p>沿段追问　<a href={'#/read/' + issue.origin_revision + '/' + issue.origin +
         (issue.previous_question ? '?q=' + encodeURIComponent(issue.previous_question) : '')}>回到起点原段</a>
         {issue.previous_question && '　原问题 · ' + issue.previous_question}</p>}
       <div className="issue-progress"><span role="status">{issue.state === 'running'
-        ? issue.total_sources ? '正在编排本期目录' : issue.search_query ? '正在查找并核对原刊全文' : '正在梳理本期问题'
-        : issue.sources.some(s=>s.kind==='检索节选') ? '检索节选' : stateLabel}　·　{readableCount} 篇可读{programCount>0&&` · ${programCount} 则音视频`}</span>
-        {canOpen && !onShelf && !contents && <SaveIssue issue={issue} refresh={refresh}/>}
+        ? progress && progress.done<progress.total ? '正在翻译 · '+progress.done+' / '+progress.total+' 段'
+          : issue.collection && !progress ? '正在查找并核对原刊全文'
+          : issue.total_sources ? '正在编排本期目录' : issue.search_query ? '正在查找并核对原刊全文' : '正在梳理本期问题'
+        : issue.sources.some(s=>s.kind==='检索节选') ? '检索节选' : stateLabel}
+        {readableCount>0 && ' · '+readableCount+' 篇可读'}{programCount>0 && ' · '+programCount+' 则音视频'}</span>
+        {issue.state==='empty' && <a href={'#/roam?'+editQuery}>修改问题</a>}
+        {canOpen && !bound && !contents && <SaveIssue issue={issue} refresh={refresh}/>}
         {issue.state !== 'ready' && <button className="quiet" disabled={pending} onClick={() => {
           setPending(true);
           run(async () => {
             try { await api('issues/' + id + '/' + (issue.state === 'running' ? 'pause' : 'resume'), 'POST');
               setReload(n => n + 1); } finally {setPending(false);}
           });
-        }}>{issue.state === 'running' ? '暂停编选' : issue.state === 'paused' ? '继续编选' : issue.state === 'partial' ? '继续查找缺少的材料' : '重新查找'}</button>}</div>
+        }}>{issue.state === 'running' ? '暂停编选' : issue.state === 'paused' ? '继续编选' : issue.state === 'partial'
+          ? progress && !progress.more_sources ? '继续翻译' : '继续查找缺少的材料' : '重新查找'}</button>}</div>
       {issue.error && <p role="alert">{issue.error}</p>}
       {contents ? <details className="issue-sources" key={issue.id}>
-        <summary>{programCount?'影音与出处':issue.introduction?'编者导语与出处':'引文与出处'}</summary>
-        <IssueGuide issue={issue} onShelf={onShelf}/>
+        <summary>{programCount?'影音与出处':!bound && issue.introduction?'编者导语与出处':'引文与出处'}</summary>
+        {!bound && <IssueGuide issue={issue}/>}
         {sources}
       </details> : issue.state==='running' ? null : sources}
     </>}</div>;

@@ -5,7 +5,7 @@ import secrets
 
 import bcrypt
 from fastapi import APIRouter, Request
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from . import auth, db
 
@@ -17,6 +17,10 @@ class Registration(auth.Login):
 
 
 def lookup(token):
+    if token and re.fullmatch(r"g\.[\w-]{43}", token, re.ASCII):
+        with db.shared() as conn:
+            guest = db.Guest(auth.session_digest(token))
+            return guest if guest.room_for(conn, "resume") else None
     if not token or not re.fullmatch(r"[\w-]{43}", token, re.ASCII):
         return None
     with db.shared() as conn:
@@ -36,6 +40,34 @@ def throttle(name):
                 WHERE a.n < %s RETURNING n""", (key, limit)).fetchone()
             if not row:
                 raise db.Problem("尝试较多，请一分钟后再试。", 429)
+
+
+def release_guest(conn, guest):
+    guest.room_for(conn, "leave")
+
+
+class GuestVisit(BaseModel):
+    switch_reader: bool = False
+
+
+@router.post("/api/guest")
+def enter_guest(request: Request, body: GuestVisit | None = None):
+    cookie = request.cookies.get(auth.COOKIE)
+    current = lookup(cookie)
+    if isinstance(current, db.Guest) or (current is not None and not (body and body.switch_reader)):
+        raise db.Problem("你已有打开的书房，请刷新后继续。", 409)
+    throttle("guest.visit")
+    token = "g." + secrets.token_urlsafe(32)
+    with db.shared() as conn:
+        if not db.Guest(auth.session_digest(token)).room_for(conn, "start"):
+            raise db.Problem("暂时无法打开游客书房。", 503)
+        if current is not None:
+            # Switch only this browser, and only if the new room can be opened.
+            removed = conn.execute("""DELETE FROM echoes_access.sessions
+                WHERE digest=%s AND slot=%s RETURNING slot""", (auth.session_digest(cookie), current)).fetchone()
+            if not removed:
+                raise db.Problem("登录状态已变化，请刷新后继续。", 409)
+    return auth.signed_in(token, request, max_age=auth.GUEST_COOKIE_AGE)
 
 
 @router.post("/api/invitations")
