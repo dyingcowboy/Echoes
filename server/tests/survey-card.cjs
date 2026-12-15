@@ -11,9 +11,15 @@ async function checkSetup(browser,template) {
     'from echoes.onboarding import survey_template; import json,base64; print(json.dumps({k:[t,base64.b64encode(b).decode()] for k,(t,b) in survey_template()[1].items()}))'
   ],{env:{...process.env,PYTHONPATH:'server'},encoding:'utf8',maxBuffer:48*1024*1024}));
   const requests = [], errors = [];
+  let releasePrint, printRequests=0;
+  const delayedPrint=new Promise(resolve=>{releasePrint=resolve;});
   phone.on('pageerror',error=>errors.push(error.message));
   const serve = route=>{
     const path = new URL(route.request().url()).pathname;
+    if (path==='/culture-characters.webp') {
+      printRequests++;
+      return delayedPrint.then(()=>route.fulfill({path:'web/public'+path}));
+    }
     if (path==='/initial-visit.html') return route.fulfill({contentType:'text/html;charset=utf-8',
       body:template.replace('__READER_CARDS__',JSON.stringify({portrait:null,needsSetup:true}))});
     if (['/first-visit.css','/first-pair.css','/ulysses.png','/study.jpg'].includes(path))
@@ -83,14 +89,27 @@ async function checkSetup(browser,template) {
     await phone.locator('.pick').first().tap();
     await phone.locator('.pair-crumb').waitFor();
     await snap('choice-'+width);
+    if (width===320) assert.equal(printRequests,0);
     await phone.locator('.pick').first().tap();
     for (let step=3;step<=8;step++) {
       await phone.locator('.pair-screen[data-step="'+step+'"]').waitFor();
       await checkLayout();
+      if (width===320 && step===3) assert.equal(printRequests,1);
       await snap('draw-'+width+'-'+step);
       await phone.locator('.pick').nth(step%2).tap();
     }
     await phone.locator('.culture-flip[data-face=sealed]').waitFor();
+    if (width===320) {
+      await phone.locator('.culture-flip').tap();
+      const layers=await phone.locator('.character-print').evaluate(el=>getComputedStyle(el).backgroundImage);
+      assert.match(layers,/culture-characters\.webp.*ulysses\.png/);
+      await snap('slow-print');
+      const printed=phone.waitForResponse('**/culture-characters.webp');
+      releasePrint();
+      await (await printed).finished();
+      assert.equal(printRequests,1);
+      await snap('ready-print');
+    }
     assert.equal(requests.at(-1).trail.length,6);
     assert.equal(requests.at(-1).subject,'chungking');
     assert.equal(requests.at(-1).detail,'tape');

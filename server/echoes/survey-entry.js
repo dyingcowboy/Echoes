@@ -194,7 +194,7 @@ function characterKey(card) {
 function cardFront(card) {
   const key = characterKey(card), index = characterOrder.indexOf(key);
   const title = key ? traits18[key][0] : card.title || '我的文艺名片';
-  const art = key ? `<span class="character-print" style="background-position:${index%3*50}% ${Math.floor(index/3)*50}%"></span>`
+  const art = key ? `<span class="character-print" style="background-position:${index%3*50}% ${Math.floor(index/3)*50}%, center"></span>`
     : '<img class="legacy-print" src="/ulysses.png" alt="">';
   return `<span class="culture-face"><span class="ex-libris" lang="en">EX LIBRIS · ECHOES</span>${art}<strong>${esc(title)}</strong>
     ${key ? '<span class="card-verse">'+esc(traits18[key][1])+'</span>' : ''}</span>`;

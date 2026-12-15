@@ -154,7 +154,9 @@ button.culture-flip {width:min(310px,calc(100vw - 76px));aspect-ratio:0.72;displ
 .paper-back::after {border:3px double #c1b183}
 .culture-face {display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px 22px;color:#26392f;height:100%;box-sizing:border-box;text-align:center}
 .ex-libris {font:600 10px/1.3 Georgia,serif;letter-spacing:.22em;color:#776340;margin:0 0 8px}
-.character-print {display:block;flex:none;width:min(100%,235px);aspect-ratio:1;background:url('/culture-characters.webp') 0 0/300% 300% no-repeat;mask-image:linear-gradient(90deg,transparent,#000 5% 95%,transparent),linear-gradient(0deg,transparent,#000 5% 95%,transparent);mask-composite:intersect}
+.character-print {display:block;flex:none;width:min(100%,235px);aspect-ratio:1;
+  background:url('/culture-characters.webp') 0 0/300% 300% no-repeat,url('/ulysses.png') center/56% auto no-repeat;
+  mask-image:linear-gradient(90deg,transparent,#000 5% 95%,transparent),linear-gradient(0deg,transparent,#000 5% 95%,transparent);mask-composite:intersect}
 .legacy-print {width:60%;mix-blend-mode:multiply}
 .culture-face strong {font:600 clamp(24px,4vw,30px)/1.3 var(--visit-serif);margin:6px 0 8px}
 .card-verse {font:15px/1.55 var(--visit-serif);max-width:17em;text-wrap:balance}

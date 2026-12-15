@@ -2,6 +2,13 @@
 function setupScreen() {
   const draft = view.setup ??= {deck:shuffled(pairGroups), group:0, first:null, detail:null, trail:[], rounds:[]};
   shell(pairScreen(draft), 'narrow');
+  // Fetch the shared print while the reader chooses, without delaying the first pair.
+  if (draft.detail && !document.querySelector('link[href="/culture-characters.webp"]')) {
+    const print = document.createElement('link');
+    print.rel='preload'; print.as='image'; print.fetchPriority='low';
+    print.href='/culture-characters.webp';
+    document.head.append(print);
+  }
   focusVisit('.pair-screen h1');
 }
 
