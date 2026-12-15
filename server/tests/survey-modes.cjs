@@ -543,8 +543,10 @@ async function requiredSetup(direct) {
       words().value='有人跑来接我。';
       submit(); submit(); await nextTurn();
       assert.match(find('.chat-reply [role=status]').textContent,/保存失败/);
+      assert(!find('[data-visit=leave]'));
       submit(); await nextTurn();
       assert.match(find('.chat-reply [role=status]').textContent,/暂时不能写卡/);
+      assert.equal(find('[data-visit=leave]')?.textContent,'先去漫游');
       assert.equal(words().value,'有人跑来接我。');
       submit(); await nextTurn();
       assert.deepEqual(calls.slice(2).map(c=>c.path.split('/').pop()),['follow-up','follow-up','setup','setup','finish','finish']);

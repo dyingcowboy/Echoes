@@ -144,6 +144,7 @@ function chatScreen() {
       ${picking ? `<fieldset aria-label="选一句合心意的">${options}</fieldset>` :
         `<label class="own-words">我<textarea name="words" rows="3" maxlength="320" placeholder="${esc(hint||'我想说的是……')}">${esc(reply.text||'')}</textarea></label>`}
       <div class="visit-foot">${visitButton(picking?'words':'choices',picking?'我想自己说':'给我几个选项')}
+      ${!chat.step && (!picking || reply.text) ? '<small>AI 会根据回答追问、写信</small>' : ''}
       ${chat.step ? visitButton('rephrase',chat.alternate?'换回原来的问法':'换个问法') : ''}</div>
       <p class="shelf-status" role="status"></p>
       <div class="visit-actions"><button type="submit" class="visit-primary">${chat.step?'请尤利西斯写卡 →':'接着聊 →'}</button>
@@ -500,7 +501,11 @@ document.addEventListener('submit', async event => {
       await issueCard(chat, early?chat.replies.slice(0,1):chat.replies);
     }
   } catch (error) {
-    if (form.isConnected) status.textContent=error instanceof TypeError ? '没能连上书房。内容还在，可以再试一次。' : error.message;
+    if (!form.isConnected) return;
+    status.textContent=error instanceof TypeError ? '没能连上书房。内容还在，可以再试一次。' : error.message;
+    if (form.matches('.chat-reply') && !data.needsSetup && !form.closest('.intro-chat').querySelector('[data-visit=leave]')) {
+      form.querySelector('.visit-actions').insertAdjacentHTML('beforeend',leaveVisit());
+    }
   } finally {
     form.removeAttribute('aria-busy');
     controls.forEach(control=>{control.disabled=false;});
