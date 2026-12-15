@@ -56,7 +56,8 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   const from = query.get('from') || '';
   const via = query.get('via');
   const summary = physicalEditions && issue ? archive.issues.find(item=>item.id===issue) : undefined;
-  const edition = via==='study' || (via==='shelf' && summary?.saved) ? summary : undefined;
+  const editionFrom = via==='study' || (via==='shelf' && summary?.saved) ? via : '';
+  const edition = editionFrom ? summary : undefined;
   const visitBody = issue && physicalEditions ? {question,issue} : {question};
   const returnTo = issue ? 'issue/'+encodeURIComponent(issue)+(via==='study'||via==='shelf'?'?from='+via:'') : /^(?:study|talk|roam)(?:$|[/?])/.test(from) ? from : 'roam';
   const returnLabel = issue ? '返回专题' : returnTo.startsWith('study') ? '返回书房' : returnTo.startsWith('talk') ? '返回对谈' : '返回漫游';
@@ -385,7 +386,8 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
           </div>
         </div>
       </dialog>
-      {edition && <EditionNav issue={edition} revision={revision} url={article.url} via={via||''} refresh={refresh} locked={writing||asking||saving||submitting}/>}
+      {summary && (edition || summary.shelf_readable) &&
+        <EditionNav issue={summary} revision={revision} url={article.url} via={editionFrom} refresh={refresh} locked={writing||asking||saving||submitting}/>}
     </div>
     {edition ? <Spread id={edition.id} back={via==='shelf'?shelfUrl(edition.id):'#/'+returnTo} style={bindingStyle(periodical(edition))}>
       {lead}<div className="folio-page">{stream}{notice && <p className="reader-muted">{notice}</p>}</div>

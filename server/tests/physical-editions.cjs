@@ -105,6 +105,18 @@ async function swipe(page,x,y,delta) {
       await fit();
       assert.deepEqual(visits,['a0']);
       assert.equal(await el('.reader-copy').count(),50);
+      const left=el('button[aria-label="上一页"]'),right=el('button[aria-label="下一页"]');
+      await right.waitFor();
+      assert(await left.isDisabled());
+      if(!mobile){
+        for(const width of [539,900,1440]){
+          await p.setViewportSize({width,height:900});
+          const sheet=await el('.folio-spread').boundingBox(),a=await left.boundingBox(),b=await right.boundingBox();
+          assert(a.x>=0 && a.x+a.width<=sheet.x && b.x>=sheet.x+sheet.width && b.x+b.width<=width);
+          assert(Math.abs(b.y+b.height/2-450)<3);
+          await fit();
+        }
+      }
       await el('.reader-type').click();
       await el('.reader-jump select').selectOption('a32');
       await el('#line-a32[aria-current]').waitFor();
@@ -116,15 +128,21 @@ async function swipe(page,x,y,delta) {
       });
       await el('.reader-actions button:has-text("写想法")').click();
       await el('#source-note').fill('保留草稿');
+      assert(await right.isDisabled());
       await p.keyboard.press('ArrowRight');
       await p.keyboard.press('Escape');
       assert.equal(await el('#source-note').inputValue(),'保留草稿');
       await el('.reader-writing button:has-text("取消")').click();
       if(mobile)await swipe(p,260,300,-130);
-      else await el('button[aria-label="下一页"]').click();
+      else await right.click();
       await el('#line-b0').waitFor();
       await el('.folio-turn').waitFor({state:'attached'});
       await el('.folio-turn').waitFor({state:'detached'});
+      assert(await right.isDisabled());
+      await left.click();
+      await el('#line-a0').waitFor();
+      await el('.folio-turn').waitFor({state:'detached'});
+      assert(await left.isDisabled());
       await p.keyboard.press('Escape');
       await active('v2');
       await el('.folio-flight').waitFor({state:'detached'});

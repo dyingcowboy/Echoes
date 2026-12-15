@@ -335,6 +335,26 @@ body:has(.folio-closing) .folio-current {opacity:0}
 .reader-issue .shelf-control a {color:var(--rust)}
 .page-turns {gap:0;white-space:nowrap;font:italic 15px var(--latin)}
 .page-turns button {justify-content:center;min-width:44px;font:26px var(--latin)}
+.reader-toolbar>.page-turns {display:none}
+@media(min-width:520px){
+  main.page:has(.reader-page .page-turns) {--book-width:680px;width:min(calc(100% - 136px),var(--book-width))}
+  .reader-toolbar>.page-turns {display:contents}
+  .reader-page .page-turns button {
+    --side:max(9px,calc(50% - var(--book-width) / 2 - 60px));
+    position:fixed;top:50%;transform:translateY(-50%);display:flex;align-items:center;justify-content:center;letter-spacing:0;
+    width:44px;height:44px;padding:0;border-radius:50%;border:1px solid var(--line);
+    background:var(--paper);box-shadow:0 2px 5px #38281113;color:var(--ink);font-size:0;
+  }
+  .reader-page .page-turns button:first-child {left:var(--side)}
+  .reader-page .page-turns button:last-child {right:var(--side)}
+  .reader-page .page-turns button::before {content:'';width:10px;height:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateX(-2px) rotate(-45deg)}
+  .reader-page .page-turns button:first-child::before {transform:translateX(2px) rotate(135deg)}
+  .reader-page .page-turns button:enabled:is(:hover,:focus-visible) {color:var(--rust);border-color:currentColor}
+}
+@media(min-width:900px){
+  main.page:has(.reader-page .page-turns) {--book-width:920px}
+  main.page:has(.reader-issue .page-turns) {--book-width:1100px}
+}
 .running-title {overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:center}
 .folio-spread {
   --leaf:#fffaf0;

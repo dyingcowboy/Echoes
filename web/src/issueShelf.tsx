@@ -15,6 +15,10 @@ function readUrl(issue: IssueSummary, revision: string, paragraph: string, from:
   return '#/read/' + revision + '/' + paragraph + '?' + params;
 }
 
+export function inIssueContents(source: Link) {
+  return source.coverage==='full' && !!source.revision && !!source.first_paragraph && !!source.paragraph_id;
+}
+
 export function sourceUrl(issue: Issue, source: Link, from: string, start:'opening'|'quote'='opening') {
   if (source.revision && source.paragraph_id)
     return readUrl(issue,source.revision,start==='opening' && source.coverage==='full'
@@ -83,15 +87,15 @@ export function EditionNav({issue,revision,url,via,refresh,locked=false}:{issue:
     }).catch(()=>{ /* The article and its directory link still work independently. */ });
     return ()=>{live=false;};
   },[issue.id,issue.number,catalog]);
-  const available=contents?.sources.filter(s=>sourceUrl(contents,s,via))||[];
+  const available=contents?.sources.filter(s=>via ? sourceUrl(contents,s,via) : inIssueContents(s))||[];
   const index=available.findIndex(s=>(revision && s.revision===revision) || s.url===url || Boolean(youtubeId(url) && youtubeId(url)===youtubeId(s.url)));
   const prev=index>0 && contents?sourceUrl(contents,available[index-1],via):'';
   const next=index>=0 && index+1<available.length && contents?sourceUrl(contents,available[index+1],via):'';
   function turn(direction:number) {
     const href=direction===1?next:prev;
     const page=document.querySelector<HTMLElement>('[data-spread] .folio-page');
-    if(!href || locked || !page || document.querySelector('dialog[open]') || window.getSelection()?.toString())return;
-    page.dataset.direction=direction===1?'next':'prev';
+    if(!href || locked || (via && !page) || document.querySelector('dialog[open]') || window.getSelection()?.toString())return;
+    if(page)page.dataset.direction=direction===1?'next':'prev';
     location.hash=href;
   }
   useEffect(()=>{
@@ -120,16 +124,18 @@ export function EditionNav({issue,revision,url,via,refresh,locked=false}:{issue:
       window.removeEventListener('touchstart',down);
       window.removeEventListener('touchend',up);
     };
-  },[prev,next,locked]);
+  },[prev,next,locked,via]);
+  const turns=index>=0 && available.length>1 && <div className="page-turns">
+    <button type="button" disabled={!prev||locked} aria-label="上一页" onClick={()=>turn(-1)}>‹</button>
+    {via && <span>{index+1} / {available.length}</span>}
+    <button type="button" disabled={!next||locked} aria-label="下一页" onClick={()=>turn(1)}>›</button>
+  </div>;
+  if(!via)return turns;
   const shelf=via==='shelf';
   return <nav className="reader-issue" aria-label="本期翻阅">
     {shelf && <a href={shelfUrl(issue.id)} aria-disabled={locked} onClick={e=>{if(locked)e.preventDefault();}}>放回书架</a>}
     <span className="running-title">《{issue.title||issue.question}》</span>
-    {index>=0 && available.length>1 && <div className="page-turns">
-      <button type="button" disabled={!prev||locked} aria-label="上一页" onClick={()=>turn(-1)}>‹</button>
-      <span>{index+1} / {available.length}</span>
-      <button type="button" disabled={!next||locked} aria-label="下一页" onClick={()=>turn(1)}>›</button>
-    </div>}
+    {turns}
     {(!shelf || !issue.saved) && <SaveIssue issue={issue} refresh={refresh}/>}
   </nav>;
 }

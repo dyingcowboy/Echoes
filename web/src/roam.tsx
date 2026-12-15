@@ -7,7 +7,7 @@ import {detectMedia,mediaLink} from './links';
 import { Glyph } from './print';
 import {isPreview, physicalEditions} from './preview';
 import {bindingStyle,periodical} from './folio';
-import {IssueGuide, IssueOpening, OpenIssue, resumeUrl, SaveIssue, sourceUrl} from './issueShelf';
+import {inIssueContents, IssueGuide, IssueOpening, OpenIssue, resumeUrl, SaveIssue, sourceUrl} from './issueShelf';
 import './roam.css';
 import {focusedQuery, TopicFocus} from './topicFocus';
 
@@ -201,7 +201,7 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
     ? issue.sources.some(s => s.excerpt) ? '仅有来源预览' : '仅有原刊链接'
     : issue?.state==='empty' ? '未找到回应这个问题的可用全文' : issue && labels[issue.state];
   const subset = issue?.sources.filter(s => scope === '全部' || (scope==='文章'?!['视频','音频'].includes(s.kind):scope==='视频'||scope==='音频'?s.kind===scope:scope === '已读' ? s.visited : !s.visited)) || [];
-  const articles=canOpen ? issue.sources.filter(s=>s.coverage==='full' && s.revision && s.first_paragraph && s.paragraph_id) : [];
+  const articles=canOpen ? issue.sources.filter(inIssueContents) : [];
   const contents=issue && articles.length>0 ? <nav className="magazine-contents" aria-label="本期目录">
     <div className="contents-heading">
       <h2>本期目录 <i lang="en">Contents</i></h2>
