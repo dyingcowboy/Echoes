@@ -5,7 +5,6 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(process.argv[2]||'web/dist');
 const index=fs.readFileSync(path.join(root,'index.html'),'utf8');
-const bundle=fs.readFileSync(path.join(root,index.match(/src="(\/assets\/[^"]+\.js)"/)[1]),'utf8');
 const w=new JSDOM(index,{url:'https://echoes.test/#/read/preview',runScripts:'outside-only',pretendToBeVisual:true}).window;
 const d=w.document, find=sel=>d.querySelector(sel);
 const comparison='《海上花》和《悲情城市》里的饭桌，为什么越热闹越让人觉得孤单？';
@@ -60,7 +59,7 @@ async function move(y,dir){
   await pause(420);
 }
 (async()=>{
-  w.eval(bundle.replaceAll('import.meta.url','"https://echoes.test/assets/module.js"'));
+  require('./web-entry.cjs')(w, root);
   await open('preview');
   await move(550,1);
   assert.ok(!find('.reader-trail'));

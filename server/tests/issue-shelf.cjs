@@ -4,7 +4,6 @@ const fs=require('node:fs'), path=require('node:path');
 const {JSDOM}=require('jsdom');
 const root=path.resolve(process.argv[2]||'web/dist');
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
-const bundle=fs.readFileSync(path.join(root,html.match(/src="(\/assets\/[^"]+\.js)"/)[1]),'utf8');
 const url='https://example.org/interview';
 const issue={id:'film',number:4,title:'城堡里的魔术',question:'为什么是这座城堡？',state:'ready',saved:false,
   introduction:'魔术师请观众说出一个名字。\n\n1 条来源仅提供预览或原刊链接。'};
@@ -43,7 +42,7 @@ function open(hash) {
   w=new JSDOM(html,{url:'https://echoes.test/'+hash,runScripts:'outside-only',pretendToBeVisual:true}).window;
   w.fetch=fetch;
   w.scrollTo=w.scrollBy=w.HTMLElement.prototype.scrollIntoView=()=>{};
-  w.eval(bundle.replaceAll('import.meta.url','"https://echoes.test/assets/module.js"'));
+  require('./web-entry.cjs')(w, root);
 }
 const find=selector=>w.document.querySelector(selector);
 async function until(test) {

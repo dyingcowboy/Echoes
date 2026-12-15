@@ -4,7 +4,6 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(process.argv[2] || 'web/dist');
 const index=fs.readFileSync(path.join(root,'index.html'),'utf8');
-const bundle=fs.readFileSync(path.join(root,index.match(/src="(\/assets\/[^"]+\.js)"/)[1]),'utf8');
 const w=new JSDOM(index,{url:'https://echoes.test/#/talk',runScripts:'outside-only',pretendToBeVisual:true}).window;
 const d=w.document,find=sel=>d.querySelector(sel);
 w.TextDecoder=TextDecoder;
@@ -54,7 +53,7 @@ async function send(text,id){
   await wait(()=>w.location.hash==='#/talk?turn='+id && !field.value && d.body.textContent.includes('第'+id+'次回答'));
 }
 (async()=>{
-  w.eval(bundle.replaceAll('import.meta.url','"https://echoes.test/assets/module.js"'));
+  require('./web-entry.cjs')(w, root);
   await wait(()=>find('.partner-print'));
   assert.equal(find('.partner-welcome a'),null);
   assert.ok(!d.body.textContent.includes('我的思想伙伴'));

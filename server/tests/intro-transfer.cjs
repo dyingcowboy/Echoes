@@ -8,10 +8,6 @@ const root = path.resolve(process.argv[2]);
 const html = readFileSync(path.join(root,'index.html'),'utf8');
 const w = new JSDOM(html,{url:'https://echoes.test/#/welcome',runScripts:'outside-only',pretendToBeVisual:true}).window;
 const find = selector => w.document.querySelector(selector);
-const entry = find('script[type=module]');
-const bundle = entry.textContent;
-assert(!entry.hasAttribute('src'));
-assert(bundle === readFileSync(path.join(root,entry.dataset.src),'utf8'));
 const params = () => new URLSearchParams(w.location.hash.split('?')[1]);
 const requests = [];
 w.TextDecoder = TextDecoder;
@@ -48,7 +44,7 @@ async function send(value) {
 }
 
 (async()=>{
-  w.eval(bundle.replaceAll('import.meta.url',JSON.stringify(w.location.href)));
+  require('./web-entry.cjs')(w, root);
   // The frame mounts just before React attaches its message listener.
   await wait(()=>find('iframe.survey') && w.document.title.startsWith('初次见面'));
   w.dispatchEvent(new w.MessageEvent('message',{

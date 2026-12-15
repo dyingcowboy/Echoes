@@ -4,7 +4,6 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 const root=path.resolve(process.argv[2]||'web/dist');
 const index=fs.readFileSync(path.join(root,'index.html'),'utf8');
-const bundle=fs.readFileSync(path.join(root,index.match(/src="(\/assets\/[^"]+\.js)"/)[1]),'utf8');
 const w=new JSDOM(index,{url:'https://echoes.test/#/roam',runScripts:'outside-only',pretendToBeVisual:true}).window;
 const d=w.document,find=sel=>d.querySelector(sel);
 const library={profile:{onboarding_complete:true,taste:'帕特森'},media:[],placements:[],notes:[],turns:[],
@@ -103,7 +102,7 @@ function typeText(selector,text){
   input.dispatchEvent(new w.Event('input',{bubbles:true}));
 }
 (async()=>{
-  w.eval(bundle.replaceAll('import.meta.url','"https://echoes.test/assets/module.js"'));
+  require('./web-entry.cjs')(w, root);
   const submitFocus=()=>find('.focus-actions button[type=submit]');
   const skipFocus=()=>find('.focus-actions button[type=button]');
   async function openFocus(){

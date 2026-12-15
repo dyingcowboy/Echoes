@@ -4,7 +4,6 @@ const fs = require('node:fs'), path = require('node:path');
 const {JSDOM} = require('jsdom');
 const root = path.resolve(process.argv[2] || 'web/dist');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const bundle = fs.readFileSync(path.join(root, html.match(/src="(\/assets\/[^"]+\.js)"/)[1]), 'utf8');
 const noteId = '77727ac3-381d-47fe-9ab7-6f0c185ccd96';
 const thought = '他们是在一起讲笑话，还是一起拆穿一个故事？';
 const library = {profile:{onboarding_complete:true}, visits:[], turns:[], notes:[], issues:[], placements:[]};
@@ -65,7 +64,7 @@ function open(hash) {
   w.scrollTo = w.scrollBy = w.HTMLElement.prototype.scrollIntoView = ()=>{};
   w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
   w.HTMLDialogElement.prototype.close=function(){this.open=false;this.dispatchEvent(new w.Event('close'));};
-  w.eval(bundle.replaceAll('import.meta.url','"https://echoes.test/assets/module.js"'));
+  require('./web-entry.cjs')(w, root);
 }
 const find = selector => w.document.querySelector(selector);
 const button = text => [...w.document.querySelectorAll('button')].find(b=>b.textContent===text);
