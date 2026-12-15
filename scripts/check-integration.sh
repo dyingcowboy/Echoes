@@ -23,6 +23,16 @@ compare main origin/main
 if git show-ref --verify --quiet "refs/heads/$preview"; then
   compare "$preview" "origin/$preview"
 fi
+# Use the merge base so an unrelated change on main does not trigger a review here.
+risk=$(git diff --name-only origin/main...HEAD -- .github/workflows deploy \
+  'server/echoes/*.sql' server/echoes/{api,auth,rooms,db,provider,bulletin,preread,memory,source_checks}.py)
+if [[ -n "$risk" ]]; then
+  echo "合入前独立审查，基线 $(git merge-base origin/main HEAD)，候选 $(git rev-parse HEAD)"
+  printf '%s\n' "$risk"
+fi
+echo '已按提交合入的任务工作树，交给原会话确认是否仍在使用'
+git for-each-ref --merged=main --format='%(if)%(worktreepath)%(then)%(refname:short)%(end)' refs/heads/codex/ |
+  awk -v current="$(git branch --show-current)" -v preview="$preview" 'NF && $0!=current && $0!=preview'
 echo "最近部署包 $(git log -1 --format='%h %s' "origin/$preview")"
 echo "未按提交记录合入 main 的工作树（不含部署包）"
 while IFS= read -r ref; do

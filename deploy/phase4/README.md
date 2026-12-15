@@ -59,10 +59,10 @@
 
 1. 在获准公开的源码分支上提交并推送，经 [Echoes CI](../../.github/workflows/ci.yml) 两项检查通过后按授权合入 `main`。测试使用临时 PG17、Chrome 和模拟上游。主线的邀请版包保留 7 天，PR 和功能分支不上传可发布包。
 2. 推送到 `main` 后，两项检查都成功就自动更新邀请预览。自动发布只接受本仓库当前主线的推送检查，核对触发运行编号。PR、其他分支和手动启动的 CI 不自动发布。重跑主线推送产生的 CI 仍会触发自动发布。
-3. [发布工作流](../../.github/workflows/preview.yml) 只使用当前仓库、主线和精确源码提交匹配的成功运行。验证归档摘要和文件清单，在独立索引中生成树。检测到分支变化就停止，内容相同跳过推送。仅发布任务有 Git 写权限，仅快进 `codex/echoes-preview`。不执行下载包中的程序或云端迁移。发布任务无需持有 Vercel、Neon、读者或模型凭据。只有每日选读的独立环境保存受限的后台连接。
+3. [发布工作流](../../.github/workflows/preview.yml) 只使用当前仓库、主线和精确源码提交匹配的成功运行。验证归档摘要和文件清单，在独立索引中生成树。检测到分支变化就停止，内容相同跳过推送。发布和有条件的恢复任务才有 Git 写权限，仅快进 `codex/echoes-preview`。不执行下载包中的程序或云端迁移。发布任务无需持有 Vercel、Neon、读者或模型凭据。只有每日选读的独立环境保存受限的后台连接。
 4. 在任务摘要查看源码、前一版提交、包树和新部署提交。验证任务核对指定提交的 Vercel 回执、部署分支和两个入口的匿名保护。[受保护检查](verify.py)再验证两个入口实际返回的源码、包提交及 JS/CSS 字节，用普通合成读者登录固定入口，检查初访、书房、预读、订阅、非法请求、临时手记的写入、回读、清理和退出。验收不调用模型。回执超时先查 [Vercel 项目](https://vercel.com/echoes23/echoes) 和实际分支。推送已成功时可重跑验证。登录后的界面与真实 AI 效果仍需用合成账号复查。
 
-**验收身份**　Vercel Trusted Sources 只允许本仓库 main 的 `Publish invited Preview` 工作流访问 Preview。只有 verify 任务可申请短期 GitHub OIDC 身份。GitHub 的 `invited-verification` 环境只允许 main 分支，环境密钥 `ECHOES_QA_READER` 只保存合成受邀读者的登录 JSON。凭据仅传给核验步骤，不进入产物或 PR。工作流改名要同步修改受信规则和身份校验。
+**验收身份**　Vercel Trusted Sources 只允许本仓库 main 的 `Publish invited Preview` 工作流访问 Preview。仅 baseline、verify、recheck 三项只读验收可申请短期 GitHub OIDC 身份。GitHub 的 `invited-verification` 环境只允许 main 分支，环境密钥 `ECHOES_QA_READER` 只保存合成受邀读者的登录 JSON。凭据仅传给核验步骤，不进入产物或 PR。工作流改名要同步修改受信规则和身份校验。
 
 **暂停和手动发布**　只同步源码或准备回退时，先将 GitHub 仓库 Actions 变量 `ECHOES_AUTO_PREVIEW` 设为 `false`，检查[发布队列](https://github.com/dyingcowboy/Echoes/actions/workflows/preview.yml)中已启动的任务。删除该变量后，下次主线推送恢复自动发布。手动预演用 `gh workflow run preview.yml --ref main -f dry_run=true`，手动发布用 `gh workflow run preview.yml --ref main`。包过期时先用 `gh workflow run ci.yml --ref main` 重跑检查。
 
@@ -70,7 +70,9 @@
 
 **主线保护**　规则集要求 GitHub Actions 的 `Echoes / local` 和 `Echoes / preview` 通过，并禁止删除或强推。要改名时先并行运行新检查，再切换必过项。外部贡献使用只读 `pull_request`，审核工作流和构建脚本后再合入。不要把部署分支合回源码。
 
-**回退**　在发布摘要中找到前一版部署提交。单独检出最新 `codex/echoes-preview`，确认分支顶端就是待回退版本，用 `git revert --no-edit HEAD` 新增反向提交。核对 `git rev-parse 'HEAD^{tree}'` 与前一版树一致后，按发布授权只快进该分支，并重新验证 Vercel 和固定入口。验收失败时别把新地址视为可用，先暂停自动发布。优先在源码主线以反向提交修复并重走完整交付。紧急回退包后，先对照已验收的旧源码和新包提交核验两个入口，再修复或回退源码。数据库授权与迁移单独核对，不能通过回滚应用恢复数据，未经批准不得覆盖书房。
+**自动恢复**　发布前先验上一包，验收异常仍允许修复性发布，但停用本轮自动恢复。正常发布后仅在同一部署出现两次相同的可确认业务回归时，快进到上一棵已验收的文件树。核验旧源码、分支顶端和迁移摘要，再对恢复提交重新验收。原失败保持可见。暂停自动恢复可将仓库变量 `ECHOES_AUTO_ROLLBACK` 设为 `false`。详见[适用边界与质量检查](../../docs/RELEASE_SAFETY.md)。
+
+**人工回退**　先检查是否已自动恢复。在发布摘要中找到前一版部署提交。单独检出最新 `codex/echoes-preview`，确认分支顶端就是待回退版本，用 `git revert --no-edit HEAD` 新增反向提交。核对 `git rev-parse 'HEAD^{tree}'` 与前一版树一致后，按发布授权只快进该分支，并重新验证 Vercel 和固定入口。验收失败时别把新地址视为可用，先暂停自动发布。优先在源码主线以反向提交修复并重走完整交付。紧急回退包后，先对照已验收的旧源码和新包提交核验两个入口，再修复或回退源码。数据库授权与迁移单独核对，不能通过回滚应用恢复数据，未经批准不得覆盖书房。
 
 ## 复测
 
