@@ -47,7 +47,7 @@
 1. **核对现场。** 运行 `git fetch origin`、`bash scripts/check-integration.sh`、`git worktree list`。远端不可用时说明核对范围。用 `git log --left-right --oneline main...origin/main` 查清差异，保留本地领先的提交和未提交工作。
 2. **隔离任务。** 只读工作直接查看，续做沿用原目录。新任务从已验收的主线提交创建独立工作树。例如本地主线已验收时，运行 `git worktree add -b codex/reader-search ~/.codex/worktrees/reader-search/Echoes main`。根据任务换名，在该目录确认分支并阅读项目指引。
 3. **小步提交。** 先跑与改动相关的检查。用 `git status --short -uall` 检查漏掉的新文件，再用 `git diff --cached --check` 和 `git diff --cached` 核对准备公开的内容。只暂存本任务的文件。交接说明分支、提交、依赖、实测与跳过项。
-4. **依次合入。** 多个会话可分别开发和预览，由一个会话串行集成并负责共享发布配置。重新获取主线，检查新提交和部署触发条件。主线前进就先在任务工作树整合并复测。涉及权限、费用、迁移、共享架构或发布流程时按[发布安全约定](RELEASE_SAFETY.md)独立审查。通过后在干净的主目录用 `git merge --ff-only codex/reader-search` 合入，复测受影响的流程。禁止强推、重置他人分支或批量暂存。
+4. **依次合入。** 多个会话可分别开发和预览，由一个会话串行集成并负责共享发布配置。在干净候选目录运行 `git fetch origin && bash scripts/check-integration.sh --candidate`，核对部署触发条件。候选须同时包含本地和远端主线。分叉时用 `git log --left-right --cherry-mark --oneline main...origin/main` 排查重复补丁，在独立分支保留双方历史，并验证重叠功能。主线前进就先在任务工作树整合并复测。涉及权限、费用、迁移、共享架构或发布流程时按[发布安全约定](RELEASE_SAFETY.md)独立审查。验收后再执行一次上述候选检查，确认候选提交号未变。通过后在干净的主目录用 `git merge --ff-only codex/reader-search` 合入，复测受影响的流程。禁止强推、重置他人分支或批量暂存。
 5. **收尾。** 先用 `git branch --merged main`、`git status --short -uall --ignored` 核对归属、未跟踪文件和私人配置。确认已合入、无人使用且可删除后，在主目录运行 `git worktree remove <路径>` 和 `git branch -d <任务分支>`。远端删除还要有授权、无打开的 PR 且提交号未变。未合入或用途不明就保留。
 
 ### 文档与代码同步
