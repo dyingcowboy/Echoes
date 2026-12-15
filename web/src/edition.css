@@ -1,6 +1,31 @@
 /* Shared print furniture. Reading uses its own controls in the same bottom inset. */
+body:has(.roam-page,.reader-page,.talk-sheet) {
+  --paper:#f9f3e9;--ink:#18222f;
+  background-color:var(--paper);color:var(--ink);min-height:100dvh;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' height='160' width='160'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.12' filter='url(%23noise)'/%3E%3C/svg%3E");
+}
+.cat-print {display:inline-block;background:url('./ulysses-print.webp') 8.5% 51% / 411% auto;
+  width:46px;height:48px;mix-blend-mode:multiply;flex:none}
+.masthead:has(.visit-room) {height:calc(119px + var(--top));align-items:flex-start;padding-top:calc(10px + var(--top));border:0}
+.masthead:has(.visit-room) .cat-link {position:absolute;top:calc(12px + var(--top));left:50%;transform:translateX(-50%);margin:0;mix-blend-mode:multiply}
+.masthead:has(.visit-room) .brand {position:absolute;bottom:0;left:50%;transform:translateX(-50%);display:flex;
+  align-items:center;flex-direction:column;gap:4px;letter-spacing:.25em;text-indent:.25em;font:700 29px/1.2 var(--serif)}
+.masthead:has(.visit-room) .brand i {display:flex;gap:10px;align-items:center;font:italic 15px/1 var(--latin);letter-spacing:.2em;text-indent:0}
+.masthead:has(.visit-room) .brand i::before,.masthead:has(.visit-room) .brand i::after {
+  content:"";width:34px;height:1px;background:var(--rust)}
+@media(min-width:900px) {
+  .masthead:has(.visit-room) nav {left:0;transform:none;background:none}
+}
 html {scroll-padding-block: 64px calc(var(--dock) + 16px)}
-html:has(.reader-page,.roam-page,.study-archive,.magazine) {scrollbar-gutter:stable}
+@media (hover:hover) {
+  html:has(.reader-page,.roam-page,.study-archive,.magazine) {scrollbar-gutter:stable}
+}
+@media(max-height:740px){
+  .masthead:has(.visit-room) {height:calc(94px + var(--top))}
+  .masthead:has(.visit-room) .cat-link {top:var(--top)}
+  .masthead:has(.visit-room) .brand {font-size:24px}
+  .masthead:has(.visit-room) .cat-print {width:38px;height:40px}
+}
 html:has(dialog[open]) {overflow:hidden}
 .study-archive form textarea {width:100%}
 .study-archive .shelf-book summary {list-style:none;position:relative;padding-right:26px}
@@ -26,12 +51,12 @@ html:has(dialog[open]) {overflow:hidden}
 .masthead .settings-link:hover {color:var(--rust)}
 .masthead nav,.reader-actions {display:flex;align-items:center;justify-content:space-around;z-index:6;
   position:fixed;inset:auto 0 0;padding:4px var(--edge) calc(4px + var(--safe));background:var(--paper)}
-.masthead nav:before,.reader-actions:before {content:"";position:absolute;inset:0 var(--edge) auto;border-top:1px solid var(--ink)}
+.masthead nav:before,.reader-actions:before {content:"";position:absolute;inset:0 var(--edge) auto;border-top:1px solid var(--rust)}
 .masthead nav a,.reader-actions :is(button,a) {display:flex;align-items:center;flex:1;flex-direction:column;
   gap:3px;justify-content:center;min-height:55px;letter-spacing:.05em;font:600 13px/1.4 var(--serif);padding:0;
   color:var(--ink);text-decoration:none;border:0}
 .masthead nav a[aria-current],.reader-actions button[aria-pressed=true] {color:var(--rust);background:none}
-.masthead nav a[aria-current] .glyph {stroke-width:1.9}
+.masthead nav .glyph,.reader-actions .glyph {width:25px;height:24px;stroke-width:1.2}
 .masthead nav a:hover,.reader-actions :is(a,button):hover,.masthead .brand:hover {color:var(--rust)}
 .print-sheet {color:var(--ink);background:var(--paper);padding:0;border:none;width:min(100%,490px);max-width:100%;
   max-height:85dvh;margin:auto auto 0;overscroll-behavior:contain;text-align:left}
@@ -49,6 +74,7 @@ html:has(dialog[open]) {overflow:hidden}
   .masthead nav:before,.masthead nav svg {display:none}
   .masthead nav a[aria-current] {box-shadow:inset 0 -2px var(--rust)}
   .reader-actions {max-width:920px;margin:auto}
+  .reader-page:has(.folio-spread) .reader-actions {max-width:none;width:100%;padding-inline:max(68px,calc(50% - 550px))}
   .reader-actions:before {inset-inline:0}
   .reader-actions :is(button,a) {flex-direction:row;gap:9px;font-size:15px}
 }
@@ -100,7 +126,7 @@ html:has(dialog[open]) {overflow:hidden}
 .study-pages a:hover {color:var(--rust)}
 .journal main.page:has(.talk-sheet) {margin:12px auto 0;padding-bottom:var(--dock)}
 .talk-sheet .talk-footer {bottom:var(--dock);padding:8px 0 12px}
-.talk-sheet .message-box .send-button:not(:disabled) {background:var(--ink)}
+.talk-sheet .message-box .send-button:not(:disabled) {background:var(--rust)}
 .talk-sheet .talk-stream {scroll-padding-bottom:100px}
 .talk-sheet .talk-citation {margin:10px 0}
 .talk-sheet .talk-citation blockquote {font:17px/1.65 var(--serif)}

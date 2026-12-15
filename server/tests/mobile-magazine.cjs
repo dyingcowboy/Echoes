@@ -149,11 +149,10 @@ function typeText(selector,text){
   const typeQuery=text=>typeText('#roam-query',text);
   const motto=find('.roam-motto');
   assert.equal(motto.textContent,'让每一次好奇都有回响');
-  assert.equal(motto.nextElementSibling.textContent,'随时从好奇心启程，开启一场漫游。');
-  assert.equal(find('.roam-slogan').nextElementSibling,find('.roam-search'));
+  assert.equal(find('.roam-slogan'),null);
+  assert.equal(motto.nextElementSibling,find('.roam-search'));
   assert.ok(motto.control===find('#roam-query'));
-  assert.equal(find('#roam-query').placeholder,'最近对什么感兴趣？AI 为你编一期文化杂志');
-  assert.equal(find('.roam-field span').textContent,find('#roam-query').placeholder);
+  assert.equal(find('#roam-query').placeholder,'今天想读什么？');
   assert.equal(find('#roam-query').value,'');
   assert.ok(!find('.opening-quote'));
   assert.equal(find('.roam-search button'),null);

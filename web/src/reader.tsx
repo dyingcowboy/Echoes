@@ -13,7 +13,7 @@ import './reader.css';
 type Mode = '原文' | '译文' | '双语对照';
 type SourceNote = {id:string;paragraph_id:string;body:string};
 type ReadableArticle = Article & {notes:SourceNote[];synopsis:string|null;notice:string|null;image_url?:string;image_caption?:string;feed_excerpt?:boolean};
-type ReaderProps = {archive:Pick<Library,'visits'|'issues'>;revision:string;anchor:string;question:string;issue?:string;run:Run;refresh:()=>Promise<void>};
+type ReaderProps = {readingSpot:React.MutableRefObject<{path:string;top:number}|null>;archive:Pick<Library,'visits'|'issues'>;revision:string;anchor:string;question:string;issue?:string;run:Run;refresh:()=>Promise<void>};
 const modes:Mode[] = ['原文','双语对照','译文'];
 const sizes = [17,19,22,25];
 function preferredSize() {
@@ -32,7 +32,7 @@ function preferredMode():Mode {
   return '双语对照';
 }
 
-export function Reader({revision,anchor,question,issue,archive,run,refresh}:ReaderProps) {
+export function Reader({revision,anchor,question,issue,archive,readingSpot,run,refresh}:ReaderProps) {
   const [article,setArticle] = useState<ReadableArticle|null>(null);
   const settings=useRef<HTMLDialogElement>(null);
   const [fontSize,setFontSize]=useState(preferredSize);
@@ -118,7 +118,14 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   useLayoutEffect(()=>{
     if(jumped.current && paragraph) {
       jumped.current=false;
-      if(!edition || paragraph.ordinal>0)scrollToLine(paragraph.id);
+      const spot=readingSpot.current;
+      readingSpot.current=null;
+      const line=lineElement(paragraph.id);
+      if(spot?.path===location.hash && line) {
+        const min=(toolbar.current?.offsetHeight || 0)+12;
+        const top=spot.top>=min && spot.top<innerHeight-112 ? spot.top : min;
+        window.scrollBy(0,line.getBoundingClientRect().top-top);
+      } else if(!edition || paragraph.ordinal>0)scrollToLine(paragraph.id);
     }
   },[paragraph?.id,article?.id]);
   useLayoutEffect(()=>{
@@ -267,17 +274,19 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
     if(saving || submitting || (writing && body.trim() && !confirm('放弃尚未保存的手记？')))event.preventDefault();
   }}><Glyph name="back"/>{edition?'目录':returnLabel.slice(2)}</a>;
   const sourceLink = <a href={article.url} target="_blank" rel="noreferrer">{editorial?article.notice||'参考原刊':isPreview?'相关访谈':'打开原刊'} ↗</a>;
+  const sourceType=article.feed_excerpt?'订阅摘要':article.coverage==='search'?'检索节选 · 以原刊为准':
+    article.coverage==='link'?'来源预览':article.coverage==='preview'?'原刊短摘':article.coverage==='supplied'?'读者提供原文':'';
   const notice=editorial || article.notice?.trim()==='正文已对照公开原刊。' ? '' : article.notice;
   const lead = <div className="reader-lead">
-    {edition && <small className="reader-number">回响　／　№ {periodical(edition).number}</small>}
+    {edition?.number && <small className="reader-number">№ {periodical(edition).number}</small>}
     <p className="eyeline">{editorial?'回响　／　编者影评 · 尤利西斯':isPreview?'回响　／　原创双语样文 · 只读':<>
-      <Byline item={article}/>　／　{article.feed_excerpt?'订阅摘要':article.coverage==='search'?'检索节选 · 以原刊为准':article.coverage==='link'?'来源预览':article.coverage==='preview'?'原刊短摘':'原刊阅读'}
+      <Byline item={article}/>　／　{sourceType || sourceLink}
     </>}</p>
     <h1>{title}</h1>
-    {question && <p className="reader-origin">从「{question}」读到这里</p>}
-    {sourceLink}
+    {question && !edition && <p className="reader-origin">从「{question}」读到这里</p>}
+    {(editorial || isPreview || sourceType) && sourceLink}
     {!editorial && <PressArt url={article.url} imageUrl={article.image_url} caption={article.image_caption}/>}
-    {edition && <span className="folio-print" style={bindingStyle(periodical(edition))} role="img" aria-label="本期主题版画"/>}
+    {edition && <div className="reader-plate"><span className="folio-print" style={bindingStyle(periodical(edition))} role="img" aria-label="本期主题版画"/></div>}
   </div>;
   if (!paragraph) return <article className="reader-page">{back}{lead}<div className="reader-empty"><h2>暂未取得原文</h2>
     {article.synopsis && <><small>来源预览</small><p>{article.synopsis}</p></>}
@@ -336,8 +345,8 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
         onClick={event=>{
           if(!(event.target as Element).closest('a,button,textarea,input,form')&&!window.getSelection()?.toString())selectLine(p);
         }}>
-        <div className="reader-folio"><button type="button" aria-pressed={active} onClick={()=>selectLine(p)}
-          aria-label={'选中第 '+n+' 段'}>{p.marked && <Glyph name="mark"/>} 第 {n} / {list.length} 段</button><span>{editorial?'编者影评':isPreview?'试读样文':article.feed_excerpt?'订阅摘要':article.coverage==='search'?'检索节选':article.coverage==='supplied'?'读者提供原文':'原刊文字'}</span></div>
+        <button type="button" className="select-paragraph" aria-pressed={active} onClick={()=>selectLine(p)}
+          aria-label={'选中第 '+n+' 段'}>第 {n} / {list.length} 段</button>
         <div id={active?'reading-copy':undefined} className={'reader-columns'+(mode==='双语对照' && p.translation!==p.original?' pair':'')}>
           {(mode!=='译文' || !p.translation || p.translation===p.original) && <div role="group" aria-label="原文"><p className={active?'original':'reader-original'}>{p.original}</p></div>}
           {mode!=='原文' && p.translation!==p.original && <div role="group" aria-label={isPreview?'样文译文':'由 AI 翻译'}>{p.translation ? <p className={active?'translated':'reader-translation'}>{p.translation}</p> :
@@ -396,15 +405,21 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
     </Spread> : <>{lead}{stream}{summary && <SaveIssue key={summary.id} issue={summary} refresh={refresh}/>}</>}
     {!isPreview && !writing && !asking && <div className="reader-actions" role="group" aria-label={'第 '+(paragraph.ordinal+1)+' 段操作'}>
       <button disabled={marking} aria-pressed={paragraph.marked} aria-label={paragraph.marked?'取消摘录':'摘录这段'} onClick={()=>mark(paragraph)}>
-        <Glyph name="mark"/>{paragraph.marked?'已摘录':'摘录'}</button>
+        <Glyph name={paragraph.marked?'mark':'quill'}/>{paragraph.marked?'已摘录':'摘录'}</button>
       <button onClick={()=>startNote(paragraph)}><Glyph name="pen"/>写想法</button>
       <a href={talk(paragraph)} aria-label="带这段去对谈" onClick={e=>{
         if(e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;
         e.preventDefault();
         const here=location.hash;
-        run(async()=>{await visit(paragraph);if(location.hash===here)location.hash=talk(paragraph);});
+        const top=lineElement(paragraph.id)?.getBoundingClientRect().top;
+        run(async()=>{
+          await visit(paragraph);
+          if(location.hash!==here)return;
+          if(top!==undefined)readingSpot.current={path:here,top};
+          location.hash=talk(paragraph);
+        });
       }}><Glyph name="talk"/>对谈</a>
-      <button aria-label="沿这段追问" onClick={()=>ask(paragraph,'')}><Glyph name="search"/>追问</button>
+      <button aria-label="搜资料，沿这段追问" onClick={()=>ask(paragraph,'')}><Glyph name="search"/>搜资料</button>
     </div>}
     {!edition && notice && <p className="reader-muted">{notice}</p>}
     {!isPreview && trail && !writing && !asking && ('href' in trail ?

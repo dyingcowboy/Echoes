@@ -101,10 +101,37 @@
 @media (max-height:520px) and (min-width:480px) {
   .partner-welcome {flex-direction:row;gap:24px}
 }
+.talk-back {display:grid;place-items:center;width:40px;min-height:44px;margin:0 6px 0 -10px}
+.partner-header h1 .cat-print {width:44px;height:32px;background-position:center;background-size:320% auto}
+.talk-sheet .partner-header {min-height:54px;border-bottom:1px solid var(--rust)}
+.talk-sheet .talk-stream .talk-origin {margin:clamp(24px,5svh,46px) 10px 4px;color:var(--ink);font:18px/1.8 var(--serif);border-width:2px}
+.talk-origin cite {display:block;font:15px/1.7 var(--serif);margin-top:6px}
+.talk-return {display:flex;align-items:center;gap:8px;align-self:flex-start;min-height:44px;
+  margin:6px 0 0 10px;color:var(--rust);font:16px/1.65 var(--serif);text-underline-offset:.4em}
+.talk-return .glyph {width:19px}
+@media(max-width:899px){
+  .journal:has(.from-reading) .masthead {height:var(--top);border:none}
+  .journal:has(.from-reading) .masthead>:not(nav){display:none}
+  .talk-sheet.from-reading {min-height:calc(100dvh - var(--top) - var(--dock) - 12px)}
+  .from-reading .partner-header h1 {margin:auto;font-size:19px}
+  .from-reading .partner-controls {margin-left:0}
+  .from-reading .partner-header .history-toggle {margin-right:0}
+  .from-reading .partner-header .preread-entry {font-size:0}
+  .from-reading .preread-entry::before {content:"☾";font:25px/1 var(--serif)}
+}
+@media(max-width:440px){
+  .talk-sheet:not(.from-reading) h1 .cat-print {display:none}
+}
+@media(max-width:370px){
+  .talk-sheet .partner-header h1 {font-size:17px}
+  .from-reading h1 .cat-print {width:32px}
+  .talk-sheet .partner-controls {gap:0}
+}
 .talk-sheet .chat-exchange{display:flex;flex-direction:column;align-items:stretch;gap:1.1rem;margin:1.6rem 0 .35rem;scroll-margin:1rem}
-.talk-sheet .reader-line{align-self:flex-end;max-width:83%;border-radius:18px 18px 3px 18px;background:#e8ede3;padding:.7rem 1rem;margin:0;color:#263a30;white-space:pre-wrap}
+.talk-sheet .reader-line{align-self:flex-end;max-width:83%;border-radius:18px 18px 3px 18px;background:#dfdcc9;padding:.7rem 1rem;margin:0;color:var(--ink);font:17px/1.7 var(--serif);white-space:pre-wrap}
 .partner-line{display:flex;align-items:flex-start;gap:.75rem}
-.partner-line img{flex:none;width:32px;height:32px;object-fit:contain;border-radius:50%;mix-blend-mode:multiply}
+.partner-line .cat-print {width:46px;height:46px;border-radius:50%;background-position:97.5% center;
+  background-size:370% auto;background-color:#eae2d3;background-blend-mode:multiply}
 .talk-sheet .partner-line p{margin:.1rem 0;white-space:pre-line;line-height:1.8}
 .talk-citation,.earlier-link{color:#6b6358;font-size:.84rem;margin-left:2.75rem}.earlier-link{align-self:start}
 .talk-sheet .eureka-slot{display:flex;justify-content:center;margin:1.4rem 0 .8rem}
@@ -122,7 +149,7 @@
 .talk-footer{position:sticky;z-index:2;bottom:0;background:var(--paper);padding:.45rem 0 max(.45rem,env(safe-area-inset-bottom))}
 .talk-sheet form.message-box {
   display:flex;align-items:flex-end;gap:4px;border:1px solid var(--line);
-  border-radius:27px;background:#fffefa;padding:5px;margin:0;
+  border-radius:27px;background:transparent;padding:2px 4px;margin:0;border-color:#a99c89;font:17px var(--serif);
 }
 .talk-sheet form.message-box:focus-within {border-color:var(--blue)}
 .talk-sheet .message-box textarea{min-height:44px;max-height:10rem;field-sizing:content;resize:none;flex:1;min-width:0;border:0;outline:0;background:none;padding:.52rem .25rem .52rem .85rem;line-height:1.65}

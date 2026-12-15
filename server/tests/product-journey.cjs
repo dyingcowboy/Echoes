@@ -176,7 +176,9 @@ async function api(page,method,path,data,status=200) {
     assert.deepEqual((await library()).visits,before.visits);
     await page.goto(origin+'/#/roam');
     const fits=async()=>assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-    await page.locator('.roam-slogan').waitFor();
+    await page.locator('.roam-motto').waitFor();
+    assert.equal(await page.locator('#roam-query').getAttribute('placeholder'),'今天想读什么？');
+    await shot('roam');
     assert.equal(await page.locator('.roam-cat').count(),0);
     await page.getByLabel('逛逛别人的书房').tap();
     assert.equal(await page.locator('.visit-room [role=status]').textContent(),'敬请期待');
@@ -247,14 +249,32 @@ async function api(page,method,path,data,status=200) {
     await api(page,'POST','thoughts/'+note+'/trail',{body:'第二天',id:randomUUID()});
     await api(page,'PUT','media',{url:'https://example.org/test',medium:'video',title:'站台边的电影'});
     if(invited)await api(host,'GET','thoughts/'+note+'/trail',undefined,404);
-    const chat=async body=>{
-      const stream=await api(page,'POST','dialogue?stream=true',body);
+    const streamTurn=stream=>{
       const events=stream.trim().split('\n').map(line=>JSON.parse(line));
       assert.equal(events.at(-1).error,undefined);
       assert.equal(events.map(event=>event.delta||'').join(''),'测试回答');
       return events.at(-1).turn;
     };
-    const anchored=await chat({question:'第一句是什么？',anchor:paragraph});
+    const chat=async body=>streamTurn(await api(page,'POST','dialogue?stream=true',body));
+    await shot('reading');
+    const line=page.locator('#line-'+paragraph+'[aria-current]');
+    const paragraphTop=(await line.boundingBox()).y;
+    await page.locator('.reader-actions a').tap();
+    await page.locator('.message-box textarea').fill('第一句是什么？');
+    const sent=page.waitForResponse(r=>r.url().endsWith('/api/dialogue?stream=true'));
+    await page.locator('.send-button').tap();
+    const back=page.locator('.talk-return');
+    await back.waitFor();
+    assert.match(await back.innerText(),/第 1 段/);
+    assert.equal(await back.evaluate(a=>a.closest('details')),null);
+    const anchored=streamTurn(await (await sent).text());
+    assert.equal(new URLSearchParams(page.url().split('?')[1]).get('turn'),anchored.id);
+    await shot('conversation');
+    await back.tap();
+    await line.waitFor();
+    assert(Math.abs((await line.boundingBox()).y-paragraphTop)<2,'回到对谈前的阅读位置');
+    assert.equal(new URLSearchParams(page.url().split('?')[1]).get('issue'),id);
+    await fits();
     assert(anchored.paragraphs.some(p=>p.id===paragraph));
     const reply=await chat({question:'从手记接着聊',thought_id:note});
     assert.equal(reply.notes[0].id,note);

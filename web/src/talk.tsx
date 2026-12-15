@@ -47,7 +47,7 @@ function Icon({name}:{name:'send'|'more'|'sidebar'}){
 
 function Messages({item}:{item:Exchange}){
   return <><p className="reader-line" aria-label="我">{item.question}</p>
-    <div className="partner-line"><img src="/ulysses.png" alt="尤利西斯"/><p>{item.answer}</p></div></>;
+    <div className="partner-line"><span className="cat-print" role="img" aria-label="尤利西斯"/><p>{item.answer}</p></div></>;
 }
 
 function TalkHistory({turns,selected,link,onSelect,onNew}:{
@@ -95,7 +95,7 @@ function PartnerPicker(){
   const picker=useRef<HTMLDialogElement>(null);
   return <>
     <h1><button type="button" aria-haspopup="dialog" aria-label="选择对谈角色，当前为尤利西斯"
-      onClick={()=>picker.current?.showModal()}>尤利西斯<Glyph name="next"/></button></h1>
+      onClick={()=>picker.current?.showModal()}><span className="cat-print"/>尤利西斯<Glyph name="next"/></button></h1>
     <dialog className="print-sheet partner-picker" aria-label="选择对谈角色" ref={picker}
       onClick={e=>{if(e.target===e.currentTarget)picker.current?.close();}}>
       <div>
@@ -222,8 +222,9 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
       setTurn({...turn,candidate:{...candidate,...result}});
     }finally{setPending(false);}});
   }
-  return <div className="talk-sheet">
+  return <div className={'talk-sheet'+(origin?' from-reading':'')}>
     <header className="partner-header">
+      {origin && <a className="talk-back" aria-label="回到原段" href={'#/'+returnPath}><Glyph name="back"/></a>}
       <TalkHistory turns={library.turns} selected={previous} link={(turn,moment)=>talkTurnLink(turn,{from,moment})} onNew={newConversation}
         onSelect={moment=>{
           setRevealed(moment);
@@ -244,13 +245,15 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
               setLocal(e.target.checked);setMatches(null);if(options.current)options.current.open=false;editor.current?.focus();
             }}/>只查我的书房</label>
             <a href="#/study/wiki">查阅知识条目 ↗</a>
+            {origin && <a href="#/study/settings">设置</a>}
           </div>
         </details>
       </div>
     </header>
     <div className="talk-stream">
-    {origin && <details className="talk-citation" open={!turn || undefined}><summary>从《{origin.title}》聊起</summary><blockquote>{origin.original}</blockquote>
-      <a href={'#/'+returnPath}>回到原段 ↗</a></details>}
+    {origin && <blockquote className="talk-citation talk-origin">{origin.original}
+      <cite>——《{origin.title}》</cite>
+    </blockquote>}
     {missingThought && <p role="alert">书房里找不到这条思想。<a href="#/study/thoughts">回到思想</a>　<a href="#/talk">另起对谈</a></p>}
     {thought && <section className="talk-thought" aria-label="接着书房里的想法聊">
       <a href={'#/study/note/'+thought.id}>← {thought.caption || '回到思想轨迹'}</a>
@@ -265,13 +268,15 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
     {turn?.earlier.map(item=><article className="chat-exchange" key={item.id}><Messages item={item}/>
       <a className="earlier-link" href={talkTurnLink(item.id,{thought:thought?.id,from})}>回看这一轮 ↗</a></article>)}
     {turn && <article className="chat-exchange" ref={currentMessage}><Messages item={turn}/>
+      {origin && <a className="talk-return" href={'#/'+returnPath}><Glyph name="return"/>
+        <span>{origin.title} · 第 {origin.ordinal+1} 段</span></a>}
       {(turn.notes.length>0 || turn.paragraphs.length>0) && <details className="talk-citation"><summary>聊到的原文与手记</summary>
         <Citations notes={turn.notes}/><TalkSources turn={{paragraphs:turn.paragraphs,candidate:null}}/></details>}
       {thought && turn.notes.some(note=>note.id===thought.id) &&
         <AddToThought key={turn.id} noteId={thought.id} turnId={turn.id} refresh={refresh} run={run}/>}
     </article>}
     {pendingLine && <article className="chat-exchange"><p className="reader-line" aria-label="我">{pendingLine}</p>
-      <div className="partner-line"><img src="/ulysses.png" alt=""/><p role="status">{partial||'尤利西斯在想…'}</p></div></article>}
+      <div className="partner-line"><span className="cat-print"/><p role="status">{partial||'尤利西斯在想…'}</p></div></article>}
     {matches && <section className="recall-results"><h2>从书房找到</h2><Citations notes={matches.notes}/><TalkSources turn={{paragraphs:matches.paragraphs,candidate:null}}/>{!matches.notes.length && !matches.paragraphs.length && <p>还没找到。<a href={'#/roam?q='+encodeURIComponent(question)}>带着问题去漫游 ↗</a></p>}</section>}
     </div>
     <div className="eureka-slot">
@@ -299,7 +304,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
       <form className="message-box" onSubmit={e=>{e.preventDefault();submit();}}>
         <textarea ref={editor} aria-label="写下你的问题" value={question} maxLength={500} rows={1}
           disabled={missingThought} readOnly={Boolean(pendingLine)} onChange={e=>setQuestion(e.target.value)}
-          placeholder={local?'在书房里找…':thought?'接着上次的想法聊…':'和尤利西斯说说…'}
+          placeholder={local?'在书房里找…':thought?'接着上次的想法聊…':origin?'写下你的问题……':'和尤利西斯说说…'}
           onKeyDown={e=>{if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode!==229){
             e.preventDefault();submit();
           }}}/>

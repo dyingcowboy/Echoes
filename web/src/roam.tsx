@@ -46,8 +46,6 @@ export function ImportForm({url, issue, question, run}: {url: string; issue?: st
     </form></section>;
 }
 
-const searchHint = ['最近对什么感兴趣？', 'AI 为你编一期文化杂志'];
-
 export function Roam({library, run, refresh}: {library: Library; run: Run; refresh: () => Promise<void>}) {
   const params = new URLSearchParams(location.hash.split('?')[1]);
   const initial = params.get('q') || '';
@@ -75,7 +73,7 @@ export function Roam({library, run, refresh}: {library: Library; run: Run; refre
 
   return <div className="roam-page">
     <label className="roam-motto" htmlFor="roam-query">让每一次好奇都有回响</label>
-    {!isPreview && <><p className="roam-slogan">随时从好奇心启程，开启一场漫游。</p>
+    {!isPreview && <>
     <form id="topic-form" className="roam-search" role="search" onSubmit={e => {
       e.preventDefault();
       if (!value || pending) return;
@@ -86,20 +84,19 @@ export function Roam({library, run, refresh}: {library: Library; run: Run; refre
       }
       if (detail===null || detail.trim()) compile(focusedQuery(value,detail));
     }}>
-      <Glyph name="search"/>
       <div className="roam-field">
-        <input id="roam-query" type="search" aria-label="漫游提问" placeholder={searchHint.join('')} enterKeyHint="go" maxLength={2500} value={q}
+        <input id="roam-query" type="search" aria-label="漫游提问" placeholder="今天想读什么？" enterKeyHint="go" maxLength={2500} value={q}
           onChange={e=>{setQ(e.target.value);setUrl('');setDetail(null);}} readOnly={pending} required/>
-        {!q && <span aria-hidden="true">{searchHint.map(part => <span key={part}>{part}</span>)}</span>}
       </div>
+      {!value && <label htmlFor="roam-query" aria-hidden="true"><Glyph name="arrow"/></label>}
       {value && detail===null && <button type="submit" className={isLink?'':'compile-direct'} disabled={pending}
         aria-label={pending?'正在编选':medium?'打开音视频':isLink?'导入文章':'直接编一期'}>
         {pending?'…':<>{!isLink && '直接编一期'}<Glyph name="arrow"/></>}
       </button>}
     </form>
     {value && !isLink && <TopicFocus topic={value} busy={pending} detail={detail} change={setDetail} submit={compile}/>}
-    {(!value||(isLink&&!medium))&&<a className="roam-media" href={isLink?mediaLink(value,'video'):'#/media'}>
-      {isLink?'作为音视频打开':'粘贴音视频链接，提取字幕'}<Glyph name="arrow"/>
+    {(!value||(isLink&&!medium))&&<a className="roam-media" aria-label={isLink?undefined:'影音，粘贴链接提取字幕'} href={isLink?mediaLink(value,'video'):'#/media'}>
+      {isLink?'作为音视频打开':'影音'}<Glyph name="arrow"/>
     </a>}
     {url && <ImportForm key={url} url={url} run={run}/>}</>}
     {!value && <Daily library={library} refresh={refresh} run={run}/>}

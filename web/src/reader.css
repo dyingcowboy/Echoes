@@ -1,7 +1,7 @@
 main.page:has(.reader-page) {margin-top:0;padding-bottom:calc(102px + var(--safe))}
 .reader-page {max-width:920px;margin:auto}
 .reader-toolbar {position:sticky;top:0;z-index:4;display:flex;align-items:center;justify-content:space-between;gap:6px;
-  padding-top:var(--top);min-height:calc(55px + var(--top));background:var(--paper);border-bottom:1px solid var(--ink)}
+  padding-top:var(--top);min-height:calc(55px + var(--top));background:var(--paper);border-bottom:1px solid var(--rust)}
 .reader-back {display:inline-flex;align-items:center;gap:3px;min-height:44px;margin-left:-6px;text-decoration:none;font:16px var(--serif)}
 .reader-back svg {width:18px}
 .reader-switch {display:flex}
@@ -20,16 +20,18 @@ main.page:has(.reader-page) {margin-top:0;padding-bottom:calc(102px + var(--safe
 .reader-lead>a {display:inline-flex;align-items:center;min-height:44px;margin-bottom:8px;font-size:14px;text-decoration:none}
 .reader-lead .press-art img {width:auto;max-width:100%;max-height:min(420px,48vh);margin:auto}
 .reader-lead .press-art:not(.press-vignette) img {width:100%;object-fit:contain}
-.reader-copy {padding:8px 0 21px;border-top:1px solid var(--line);position:relative;scroll-margin:10px 0 74px}
-.reader-copy[aria-current]:before {position:absolute;content:"";height:22px;top:19px;left:-11px;border-left:2px solid var(--rust)}
-.reader-folio {color:var(--soft);display:flex;align-items:center;justify-content:space-between;font-size:13px;gap:12px}
-.reader-folio button {border:0;background:transparent;min-height:44px;padding:0;display:inline-flex;gap:5px;align-items:center}
-.reader-folio button[aria-pressed=true] {background:transparent;color:var(--rust)}
-.reader-folio svg {fill:currentColor;width:15px;height:15px}
-.reader-columns {display:grid;gap:15px}
+.reader-copy {position:relative;padding-bottom:1.1em;scroll-margin:12px 0 100px}
+.reader-copy[aria-current] .reader-columns::before {
+  position:absolute;content:"";inset:4px auto 5px -11px;border-left:2px solid var(--rust)
+}
+/* The whole paragraph is tappable. Keep its keyboard control out of text selection. */
+.select-paragraph {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;padding:0;border:0}
+.select-paragraph:focus-visible+.reader-columns {outline:1px dashed var(--rust);outline-offset:4px}
+.reader-columns {position:relative;display:grid;gap:12px}
+.reader-columns>div+div {color:#4f4a43}
 .reader-columns>div {min-width:0}
 .reader-columns p {font:var(--reader-size)/1.85 var(--serif);margin:4px 0 0;white-space:pre-wrap}
-.reader-columns .original,.reader-columns .reader-original {font-size:calc(var(--reader-size) + 1px);line-height:1.65}
+.reader-columns .original,.reader-columns .reader-original {font-size:calc(var(--reader-size) + 1px);line-height:1.75}
 .marked .reader-columns p {text-decoration:underline;text-decoration-color:#c59a58;text-decoration-thickness:1px;text-underline-offset:.26em}
 .reader-translate {display:block;font-size:14px;min-height:44px;margin-top:5px}
 .reader-actions button[aria-pressed=true] svg {fill:currentColor}

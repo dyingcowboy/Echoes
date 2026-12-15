@@ -113,14 +113,14 @@ function Recommendation({library,refresh,run}:{library:Library;refresh:()=>Promi
       }finally{opening.current=false;setBusy(false);}
     });
   }
-  return <section className={'roam-shelf '+(current?'daily-edition':'roam-pick')} aria-label="推荐阅读" aria-busy={busy}>
+  return <section className={'roam-shelf '+(current?'daily-edition':'roam-pick')+(Array.from(book.title).length<=10?' short-title':'')} aria-label="推荐阅读" aria-busy={busy}>
     <header>
       <h2>{current?.today?'今日精选':current || past?'往期荐读':'常设刊'}</h2>
-      {current?<time dateTime={current.day}>{current.day.replaceAll('-',' · ')}</time>:<i lang="en">Echoes Review</i>}
+      {current?<span>{current.publisher}<time dateTime={current.day}>{current.day.replaceAll('-',' · ')}</time></span>:<i lang="en">Echoes Review</i>}
     </header>
     <VolumeRack books={books} pos={pos} onSelect={i=>{if(!opening.current)select(books[i].id);}} open={open}/>
     <button className={current?'bulletin-cover':'pick-letter'} type="button" disabled={busy} onClick={open}>
-      <span>{current?<>{current.publisher}{current.intro && ' · '+current.intro}</>:
+      <span>{current?current.intro || current.publisher:
         lead?'首篇 · '+lead:'李白、张继、王安石，三条船上的月亮。'}</span>
       <b>{busy?'正在翻开…':'翻开本期'}{current && ' · '+current.count+' 则'} <Glyph name="arrow"/></b>
     </button>

@@ -50,7 +50,7 @@ async function open(id,params=''){
   assert.ok(!find('.reader-trail,.reader-more,.reader-columns small'));
   assert.doesNotMatch(d.body.textContent,/AI 译文|接着往哪儿读|正文已对照公开原刊|搜索原刊/);
   assert.equal(find('.translated').textContent,'译文内容0');
-  assert.ok(find('.original')&&find('[aria-label="沿这段追问"]'));
+  assert.ok(find('.original')&&find('[aria-label="搜资料，沿这段追问"]'));
 }
 async function move(y,dir){
   if(dir) w.dispatchEvent(new w.WheelEvent('wheel',{deltaY:dir}));

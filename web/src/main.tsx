@@ -23,6 +23,7 @@ function App() {
   const [registration, setRegistration] = useState(false);
   const [guestEntry, setGuestEntry] = useState(false);
   const catalog = useRef<Issue|null>(null);
+  const readingSpot = useRef<{path:string;top:number}|null>(null);
   const latest = useRef(0);
   const tab = useRef<BroadcastChannel | null>(null);
   const hasSession = useRef(false);
@@ -81,6 +82,7 @@ function App() {
 
   useEffect(() => {
     if(!['issue','read','media'].includes(page))catalog.current=null;
+    if(!['read','talk'].includes(page)||signedOut)readingSpot.current=null;
     window.scrollTo(0, 0);
     const titles: Record<string, string> = {roam:'漫游', issue:'漫游专题', media:'音视频', read:'阅读', study:id==='settings'?'设置':id==='reunion'?'书架':'书房', talk:'对谈', portrait:'文艺人格'};
     if (!signedOut) document.title = (firstVisit ? '初次见面' : page==='guest' ? '游客尝鲜' : titles[page] || '漫游') + ' · 回响 Echoes';
@@ -102,7 +104,7 @@ function App() {
       case 'roam': return <Roam key={hash} library={library} {...props} />;
       case 'issue': return <Magazine key={hash} id={id} {...props} />;
       case 'media': return <MediaDesk key={hash} id={id} params={params} library={library} {...props}/>;
-      case 'read': return <Reader key={hash} revision={id} anchor={anchor} archive={library}
+      case 'read': return <Reader key={hash} revision={id} anchor={anchor} archive={library} readingSpot={readingSpot}
         question={params.get('q') || ''} issue={params.get('issue') || ''} {...props} />;
       case 'study': return <Study key={id + '/' + anchor} library={library} section={id} record={anchor} params={params} {...props} />;
       case 'talk': return <Talk key={params.get('thought') || ''} library={library} anchor={id} params={params} {...props} />;

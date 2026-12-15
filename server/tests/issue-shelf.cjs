@@ -84,7 +84,7 @@ async function until(test) {
   assert.equal(find('.press-vignette figcaption'),null);
   assert.ok(find('.folio-spread .reader-stream'));
   assert.equal(find('.page-turns'),null);
-  find('#line-end .reader-folio button').click();
+  find('#line-end .select-paragraph').click();
   await until(()=>issue.resume_paragraph==='end');
   find('.reader-back').click();
   await until(()=>find('.magazine .shelf-control button'));

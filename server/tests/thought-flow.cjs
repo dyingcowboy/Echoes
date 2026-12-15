@@ -96,6 +96,10 @@ async function send(question) {
   await send('科恩兄弟怎么说起《奥德赛》的？');
   await send('我倒是突然注意到他们在互相接话。');
   assert.equal(messages[1].anchor,passage.id);
+  const back=find('.talk-return');
+  assert.ok(back && !back.closest('details'));
+  assert.equal(back.hash,'#/read/essay/scene');
+  assert.ok(back.textContent.includes(passage.title));
   find('.eureka-button').click();
   await until(()=>button('记下这一刻'));
   assert.equal(library.notes.length,0);

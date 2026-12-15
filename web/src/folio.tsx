@@ -15,7 +15,9 @@ export function periodical(issue:Pick<IssueSummary,'id'|'title'|'question'|'numb
   const n=day?Math.max(1,Number(day[1])):issue.number||1;
   const title=issue.title||issue.question;
   const art=subjects.findIndex(pattern=>pattern.test(day?title:issue.question));
-  return {id:issue.id,title,number:issue.number?pad(issue.number):'',art:art<0?(n-1)%inks.length:art,notebook:false};
+  const rome=/罗马假日|只说给乔听的罗马|Roman Holiday/i.test(title+' '+issue.question);
+  return {id:issue.id,title,number:issue.number?pad(issue.number):'',...(rome?{print:'rome'}:{}),
+    art:art<0?(n-1)%inks.length:art,notebook:false};
 }
 
 export function notebook(note:Note, n:number) {
@@ -25,7 +27,9 @@ export function notebook(note:Note, n:number) {
 }
 
 type Binding = ReturnType<typeof periodical> & {face?:React.ReactNode};
-export function bindingStyle({art,notebook}:Binding) {
+export function bindingStyle({art,notebook,print}:Binding) {
+  if(print==='rome')return {'--cloth':'#152943','--foil':'#f8d7a1','--height':'95%',
+    '--print':'url("'+new URL('./rome.webp',import.meta.url).href+'") center bottom / 100% auto'} as React.CSSProperties;
   const [cloth,foil]=inks[art];
   const offset=[.25,50,99.75];
   return {'--cloth':notebook?['#304e48','#633d40','#36445c'][art%3]:cloth,'--foil':notebook?'#f5d297':foil,
@@ -143,7 +147,7 @@ export function Volume({book,d=0,open,choose,solo=false}:{book:Binding;d?:number
   const work=!notebook && short.length>10 && short.match(/《([^》]+)》/g);
   const heading=work && work.length===1?work[0].slice(1,-1):short.length>=3?short:title;
   const size=Array.from(heading).reduce((a,b)=>a+(/[ -~]/.test(b) ? .54 : 1),0);
-  const line=notebook ? .51 : .56;
+  const line=notebook ? .51 : book.print ? .65 : .56;
   const font=size<=10 ? Math.min(.096,line/size) : Math.max(.039,Math.min(.056,1/size));
   const style={...bindingStyle(book),zIndex:9-Math.abs(d),'--d':d,'--side':Math.sign(d)} as React.CSSProperties;
   const subtitle=notebook?'Personal Journal':'A Cultural Review';
@@ -163,7 +167,7 @@ export function Volume({book,d=0,open,choose,solo=false}:{book:Binding;d?:number
       <span className={'folio-face'+(!d?' issue-cover':'')}>
         {book.face || <><span className="folio-imprint"><span>回响 <i>Echoes</i></span>{number && <small>{notebook?'手记':'№'} {number}</small>}</span>
         <strong style={{fontSize:font+'em'}}>{heading}</strong>
-        <i>{subtitle}</i><span className="folio-print"/></>}
+        {!book.print && <i>{subtitle}</i>}<span className={book.print?'folio-print cover-art':'folio-print'}/></>}
       </span>
     </span>
     {d ? <button type="button" tabIndex={-1} aria-label={'选中《'+title+'》'} onClick={choose}/> :
