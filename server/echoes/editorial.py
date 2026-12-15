@@ -606,7 +606,8 @@ def author_keys(source):
         return set()
     names=re.split(r"\s+and\s+|[&、，;；]|\s+与\s+",byline,flags=re.I)
     return {re.sub(r"\W","",unicodedata.normalize("NFKC",name).casefold()) for name in names} - {
-        "","anonymous","unknown","staff","editorialteam","佚名","匿名","编辑部","未署名"}
+        "","anonymous","unknown","staff","staffwriter","editorialteam","佚名","匿名","编辑部","未署名",
+        "本报记者","本网记者","记者","通讯员","编辑","责任编辑","本刊记者","本刊编辑部"}
 
 
 def select_source(info, step, candidates, provider, *, reference_only=False):

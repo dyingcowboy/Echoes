@@ -113,6 +113,8 @@ class Routing(unittest.TestCase):
                          editorial.article_fingerprint(["作者：陈某某", blocks[1],
                                                         blocks[2] + "（陈某某）返回搜狐，查看更多"]))
         self.assertFalse(editorial.author_keys(dict(byline="中国青年报", publisher="转载网站")))
+        self.assertFalse(editorial.author_keys(dict(byline="本报记者")))
+        self.assertTrue(editorial.author_keys(dict(byline="本报记者 张某")))
 
 
 @unittest.skipUnless(os.getenv("DATABASE_URL"), "requires disposable PostgreSQL")
