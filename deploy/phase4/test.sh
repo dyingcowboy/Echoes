@@ -47,6 +47,8 @@ export ECHOES_MIGRATION_DSN="postgresql://postgres@$addr/echoes_phase2"
 "$python_bin" -m deploy.phase4.migrate
 "$python_bin" -m deploy.phase4.migrate
 "$python_bin" -m deploy.phase4.migrate --archives-only
+"$python_bin" -m deploy.phase4.migrate --monitor-only
+"$python_bin" server/tests/invited_runtime.py "$addr"
 DATABASE_URL="postgresql://echoes_preview@$addr/echoes_phase2" "$python_bin" server/tests/invited_access.py
 "$python_bin" server/tests/guest_access.py "$addr"
 unset ECHOES_MIGRATION_DSN

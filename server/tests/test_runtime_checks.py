@@ -4,8 +4,9 @@ from io import StringIO
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
-from deploy.phase4 import check_schedule
+from deploy.phase4 import check_runtime, check_schedule
 
 
 SHANGHAI = timezone(timedelta(hours=8))
@@ -57,3 +58,41 @@ class ScheduleChecks(unittest.TestCase):
                 self.assertFalse(check_schedule.main(StringIO(raw)))
             self.assertIn("::error::", output.getvalue())
             self.assertNotIn("secret", output.getvalue())
+
+
+class RuntimeChecks(unittest.TestCase):
+    def report(self, **changes):
+        row = dict(stale_reserved=0, stale_uncertain=0, finished=0, failed=0, empty=0)
+        row.update(changes)
+        with patch.object(check_runtime, "counts", return_value=row), redirect_stdout(StringIO()) as output:
+            ok = check_runtime.check()
+        return ok, output.getvalue()
+
+    def test_no_samples_and_empty_issues_are_distinct(self):
+        ok, text = self.report()
+        self.assertTrue(ok)
+        self.assertIn("暂无完成样本", text)
+        ok, text = self.report(finished=3, empty=1)
+        self.assertTrue(ok)
+        self.assertIn("::warning::", text)
+        self.assertIn("1 期空刊", text)
+        self.assertNotIn("::error::", text)
+
+    def test_report_all_alerts_even_when_one_fails(self):
+        ok, text = self.report(stale_reserved=1, stale_uncertain=2, finished=8, failed=3, empty=4)
+        self.assertFalse(ok)
+        for message in ("1 笔预留", "2 笔请求", "3 期失败", "4 期空刊"):
+            self.assertIn(message, text)
+        self.assertEqual(text.count("::error::"), 3)
+        for key in ("stale_reserved", "stale_uncertain", "failed"):
+            self.assertFalse(self.report(finished=1, **{key: 1})[0])
+
+    def test_invalid_data_or_database_errors_do_not_leak(self):
+        ok, text = self.report(failed="secret")
+        self.assertFalse(ok)
+        self.assertNotIn("secret", text)
+        self.assertFalse(self.report(finished=1, empty=2)[0])
+        with patch.object(check_runtime, "counts", side_effect=RuntimeError("secret")), redirect_stdout(StringIO()) as out:
+            self.assertFalse(check_runtime.check())
+        self.assertIn("::error::", out.getvalue())
+        self.assertNotIn("secret", out.getvalue())

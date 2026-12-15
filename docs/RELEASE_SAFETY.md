@@ -25,7 +25,17 @@
 
 ## 独立运行检查
 
-[Echoes runtime checks](../.github/workflows/runtime.yml) 每三小时运行一次，推送 `main` 和手动触发也会检查。只有主线运行。发现异常只在 Actions 报告，不重跑任务、不改数据、不触发回滚。与 [Echoes CI](../.github/workflows/ci.yml) 的发布结果分开判断。
+[Echoes runtime checks](../.github/workflows/runtime.yml) 启用后每三小时运行一次，推送 `main` 和手动触发也会检查。只有主线运行。发现异常只在 Actions 报告，不重跑任务、不改数据、不触发回滚。与 [Echoes CI](../.github/workflows/ci.yml) 的发布结果分开判断。
 
 - [每日选读](../.github/workflows/bulletin.yml) 每轮预留 90 分钟。检查最近一个已过宽限期的时点以来是否有成功的主线定时运行。夜间沿用前一晚 22:19，手动补跑不计入。记录缺失或无法读取时检查失败。
 - 在 [运行历史](https://github.com/dyingcowboy/Echoes/actions/workflows/bulletin.yml) 核对触发方式、排队与失败步骤。定时成功只证明任务执行完毕。两个工作流若同时停调，只能等下次主线推送或手动运行 `gh workflow run runtime.yml --ref main` 再检查。
+
+[数据库巡检](../deploy/phase4/check_runtime.py)与调度历史检查并行。只读邀请库的汇总视图，覆盖共享这个库的正式站和预览。公开日志只报告异常类别和总数，无法取数时单独报错。启用顺序见[邀请库部署说明](../deploy/phase4/README.md#运行巡检)。
+
+| 信号 | 何时提醒 | 如何核对 |
+| --- | --- | --- |
+| 费用预留、未确认 | 请求发起满一小时仍为 `reserved` 或 `uncertain`，分别报错 | 先核对原账本及服务回执。预留不能证明发生了扣费，不自动重试或释放 |
+| 编刊失败 | 最近 24 小时创建且当前为 `failed` 的任务有一项就报错 | 结合已有编刊质量日志检查中断和额度情况 |
+| 空刊 | 同一窗口内出现 `empty` 给出警告 | 核对取材可用性。部分可读、暂停和运行中的任务不算空刊 |
+
+编刊统计是主书房、邀请书房和当前游客书房的状态快照，按创建时间筛选。重试已成功的任务不再报告，旧刊重试、已退出或转入存档的游客任务可能不在窗口内。没有完成样本时不推断成功率。持续异常在下轮仍会出现。
