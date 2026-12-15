@@ -10,11 +10,46 @@ body:has(.login-spread) {background:#faf5e8;color:var(--visit-ink)}
   box-shadow:3px 4px #ddd1b7,5px 7px #f6edda,6px 8px #cfc1a2,0 16px 38px #60341017;
   transform:rotate(-1.5deg);
 }
-.login-scene img {display:block;width:100%;height:auto;aspect-ratio:1.14;object-fit:cover;object-position:74% center}
-.login-scene span {
+.login-print {position:relative;overflow:hidden;aspect-ratio:1.14}
+.login-print img,.welcome-air {position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover}
+.login-ribbon {
+  border:0;cursor:pointer;padding:0;min-width:32px;
   position:absolute;left:9%;top:-3px;display:grid;place-items:center;width:8%;aspect-ratio:1/1.7;
   background:#a53721;color:#ffdb94;font-size:clamp(17px,2vw,25px);padding-bottom:4%;
   clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);
+}
+.login-ribbon:is(:hover,:focus-visible) {background:#762e1b;color:#fff0ca}
+.login-ribbon:focus-visible {outline:3px solid #ffcf63;outline-offset:-4px}
+.login-motto {
+  display:flex;align-items:center;margin:0 0 19px;white-space:nowrap;
+  font:600 clamp(16px,1.65vw,21px)/1.5 var(--serif);letter-spacing:.17em;color:var(--visit-rust);
+}
+.login-motto em {font-style:normal;color:var(--visit-moss)}
+.login-motto::after {content:"";flex:1;margin-left:15px;height:4px;border-block:1px solid #b79062}
+.login-scene[data-paused=true] .welcome-air {display:none}
+@media(prefers-reduced-motion:reduce) {.welcome-air,.login-ribbon {display:none}}
+@media(prefers-reduced-motion:no-preference) {
+  .welcome-tail {transform-origin:1220px 662px;animation:welcome-tail 5.6s ease-in-out infinite}
+  .welcome-blink {transform-origin:1110px 469px;animation:welcome-blink 7.3s infinite}
+  .welcome-leaf {animation:welcome-leaf 10s ease-in-out infinite;opacity:0}
+  .welcome-leaf.second {animation-delay:-5s;animation-duration:13s}
+  @keyframes welcome-tail {
+    0%,44%,100% {transform:rotate(0)}
+    19% {transform:rotate(-17deg)}
+    58% {transform:rotate(-9deg)}
+    73% {transform:rotate(-3deg)}
+  }
+  @keyframes welcome-blink {
+    0%,15%,19%,64%,69%,100% {transform:scaleY(0)}
+    16.5%,17%,66%,67% {transform:scaleY(1)}
+  }
+  @keyframes welcome-leaf {
+    0% {transform:translate(731px,88px) rotate(20deg)}
+    6%,51% {opacity:.92}
+    24% {transform:translate(818px,201px) rotate(150deg)}
+    43% {transform:translate(688px,291px) rotate(20deg)}
+    61%,100% {transform:translate(760px,380px) rotate(190deg);opacity:0}
+  }
 }
 .login-copy {max-width:420px;min-width:0}
 .login-copy h1 {font:700 clamp(34px,3.5vw,46px)/1.24 var(--serif);margin:0 0 24px;outline:none}
@@ -43,18 +78,18 @@ body:has(.login-spread) {background:#faf5e8;color:var(--visit-ink)}
 @media(max-width:899px) {
   .login-spread {grid-template-columns:1fr;align-content:center;gap:30px;max-width:430px;margin:auto;padding:24px 0 calc(24px + var(--safe))}
   .login-scene {padding:6px;transform:rotate(-1deg)}
-  .login-scene img {aspect-ratio:1.65;max-height:30svh;object-position:center 67%}
+  .login-print {aspect-ratio:1.65;max-height:30svh;width:100%}
   .login-copy {max-width:none}
   [data-step=hello] h1 {font-size:clamp(26px,7.9vw,36px);letter-spacing:-.04em;margin-bottom:14px}
   .login-copy h1 br {display:none}
-  .login-copy .visit-kicker {margin-bottom:9px}
+  .login-motto {margin-bottom:9px}
   .login-letter {font-size:17px;line-height:1.75}
   .login-spread:not([data-step=hello]) .login-scene {display:none}
 }
 @media(max-width:899px) and (max-height:715px) {
   .login-spread {padding-block:12px calc(10px + var(--safe));gap:18px}
-  .login-scene img {max-height:24svh}
-  .login-copy .visit-kicker {display:none}
+  .login-print {max-height:24svh}
+  .login-motto {font-size:15px;margin-bottom:6px}
   .login-letter {font-size:16px;line-height:1.6;margin-top:6px}
   .login-copy>button.visit-primary,.login-links button.visit-primary {margin-top:16px}
   .login-copy .login-switch {margin-top:3px}
@@ -64,7 +99,7 @@ body:has(.login-spread) {background:#faf5e8;color:var(--visit-ink)}
   .book-login {gap:12px}
 }
 @media(max-width:400px) and (max-height:595px) {
-  .login-scene img {max-height:21svh}
+  .login-print {max-height:21svh}
   .login-copy button.visit-primary {min-height:46px;margin-top:10px}
   .login-letter {font-size:15px}
 }

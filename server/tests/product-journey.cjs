@@ -35,9 +35,22 @@ async function api(page,method,path,data,status=200) {
     assert.equal(await page.locator('.book-login').count(),0);
     assert.equal(await page.locator('.masthead').count(),1);
     assert.equal(await page.locator('.login-switch').count(),invited?1:0);
+    const motto=page.getByText('让每次好奇都有回响',{exact:true});
+    await motto.waitFor();
+    await page.locator('.login-scene img').evaluate(img=>img.decode());
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    const tail=page.locator('.welcome-tail');
+    assert(await tail.evaluate(el=>el.getAnimations().length>0));
+    await page.getByRole('button',{name:'暂停书房动效'}).click();
+    assert.equal(await tail.isVisible(),false);
+    await page.getByRole('button',{name:'播放书房动效'}).click();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    assert.equal(await tail.isVisible(),false);
+    await page.emulateMedia({reducedMotion:'no-preference'});
     const entry=page.getByRole('button',{name:invited?'用邀请码注册':'登录书房'});
     for(const [width,height] of [[1280,830],[390,844],[320,568],[349,655]]) {
       await page.setViewportSize({width,height});
+      assert(await motto.evaluate(el=>el.offsetHeight>0 && el.scrollWidth<=el.clientWidth),'Motto '+width);
       assert(await entry.evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),'Intro action '+width);
       assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth));
       if(invited) assert(await page.locator('.login-switch').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight),'Login link '+width);
