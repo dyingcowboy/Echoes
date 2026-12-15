@@ -68,7 +68,7 @@ for runtime in preview local; do
     NODE_PATH="$PWD/web/node_modules" node server/tests/invited-preview.cjs "$tmp/reader"
     "$python_bin" server/tests/invited_bulletins.py "$addr"
   fi
-  NODE_PATH="$PWD/web/node_modules" node server/tests/product-journey.cjs "$tmp/reader" "$runtime"
+  NODE_PATH="$PWD/web/node_modules" node server/tests/product-journey.cjs "$tmp/reader" "$runtime" "$python_bin" "$addr"
   kill "$pid"
   wait "$pid" || true
   pid=""

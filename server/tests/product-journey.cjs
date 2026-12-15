@@ -26,7 +26,20 @@ async function api(page,method,path,data,status=200) {
       const {invitation}=await api(host,'POST','invitations');
       await api(page,'POST','register',{...login,invitation});
     }else await api(page,'POST','session',login);
-    await api(page,'POST','onboarding/setup',{subject:'chungking',detail:'tape',mark:null});
+    await page.goto(origin);
+    const frame=page.frameLocator('iframe.survey');
+    await frame.getByRole('button',{name:'去挑卡片'}).tap();
+    await frame.locator('.pair-visit').waitFor();
+    const art=frame.locator('.pair-visit img[src^="/initial-art/"]').first();
+    await art.waitFor({state:'attached'});
+    assert(await art.evaluate(async image=>{await image.decode();return image.naturalWidth>0;}));
+    const subject=frame.locator('button[data-pick="0"]',{hasText:'重庆森林'});
+    for(let i=0;i<12&&!await subject.count();i++)await frame.locator('[data-setup=swap]').tap();
+    await subject.tap();
+    await frame.locator('button[data-pick="0"]',{hasText:'那盘磁带'}).tap();
+    await frame.locator('button[data-setup=save]').tap();
+    await frame.locator('[data-setup=enter]').tap();
+    await page.locator('#roam-query').waitFor();
     await page.addInitScript(()=>localStorage.setItem('echoes.reader.mode','原文'));
     const library=()=>api(page,'GET','library');
     const before=await library();
@@ -273,6 +286,22 @@ async function api(page,method,path,data,status=200) {
     assert.equal(continued.origin,paragraph);
     assert.equal(continued.previous_question,question);
     assert.equal(continued.state,'ready',continued.error);
+    const cfg=await api(page,'GET','bulletin/settings');
+    await api(page,'PUT','bulletin/settings',{version:cfg.version,enabled:true,feeds:[],topics:['昆曲']});
+    require('node:child_process').execFileSync(process.argv[4],
+      ['server/tests/invited_bulletins.py',process.argv[5],process.argv[3]],{stdio:'inherit'});
+    await page.goto(origin+'/#/roam');
+    await page.reload();
+    const cover=page.locator('.bulletin-cover');
+    await cover.waitFor();
+    assert.match(await cover.textContent(),/昆曲的身段/);
+    const opened=page.waitForResponse(r=>r.url().endsWith('/open') && r.request().method()==='POST');
+    await cover.tap();
+    assert.equal((await opened).status(),200);
+    await page.locator('.magazine').getByText('昆曲的身段',{exact:true}).first().waitFor();
+    const daily=await api(page,'GET','issues/'+new URL(page.url()).hash.split('/').at(-1));
+    assert(daily.from_subscription);
+    await fits();
     console.log(process.argv[3], 'edition, shelf, pre-read, learning, page turn, re-login, trail, archive, recommendations, removal passed.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

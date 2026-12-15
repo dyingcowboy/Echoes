@@ -48,15 +48,8 @@ def check(addr):
     for token, topic in ((owner, "昆曲"), (guest, "爵士")):
         setting = api(token, "GET", path)
         api(token, "PUT", path, dict(version=setting["version"],enabled=True,feeds=[],topics=[topic]))
-    now = datetime.now(bulletin.SHANGHAI).replace(hour=9)
-
-    def sample(url):
-        return [dict(title=name, kind="文章", publisher="测试刊物", excerpt="测试节选",
-                     url=f"https://example.org/agent/{i}", date=now.isoformat())
-                for i, name in enumerate(("昆曲的身段", "爵士的节奏"))]
-
-    with patch.object(bulletin, "clock", return_value=now):
-        assert run(sample) >= 2
+    assert deliver() >= 2
+    with patch.object(bulletin, "clock", return_value=datetime.now(bulletin.SHANGHAI).replace(hour=9)):
         assert run(lambda url: (_ for _ in ()).throw(AssertionError("duplicate fetch"))) == 0
     first, second = [api(t, "GET", "library")["bulletin"]["feature"] for t in (owner,guest)]
     assert first["title"] == "昆曲的身段" and second["title"] == "爵士的节奏"
@@ -73,5 +66,27 @@ def check(addr):
     print("Invited scheduled role, private column restrictions, room selection, open and pause passed.")
 
 
+def deliver():
+    now = datetime.now(bulletin.SHANGHAI).replace(hour=9)
+
+    def sample(url):
+        return [dict(title=name, kind="文章", publisher="测试刊物", excerpt="测试节选",
+                     url=f"https://example.org/agent/{i}", date=now.isoformat())
+                for i, name in enumerate(("昆曲的身段", "爵士的节奏"))]
+
+    with patch.object(bulletin, "clock", return_value=now):
+        return run(sample) if os.environ.get("ECHOES_INVITED_PREVIEW") == "1" else bulletin.tick(sample)
+
+
 if __name__ == "__main__":
-    check(sys.argv[1])
+    addr = sys.argv[1]
+    assert addr.startswith("127.0.0.1:") and addr.split(":")[1].isdigit()
+    if len(sys.argv) == 2:
+        check(addr)
+    else:
+        if sys.argv[2] == "preview":
+            os.environ.update(DATABASE_URL=f"postgresql://echoes_bulletin@{addr}/echoes_phase2",
+                              ECHOES_PHASE2="1", ECHOES_INVITED_PREVIEW="1")
+        else:
+            assert os.environ["DATABASE_URL"] == f"postgresql://postgres@{addr}/echoes_parity"
+        assert deliver()

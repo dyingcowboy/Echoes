@@ -4,18 +4,39 @@ cd "$(dirname "$0")/.."
 
 mode=${1:-start}
 case "$mode" in
-  start|open|check) ;;
-  *) echo "用法：bash scripts/dev-local.sh [start|open|check] [--use-installed]" >&2; exit 2 ;;
+  start|open|dev|check) ;;
+  *) echo "用法：bash scripts/dev-local.sh [start|open|dev|check] [--use-installed]" >&2; exit 2 ;;
 esac
 
 url=http://127.0.0.1:8765
 echoes_ready() {
-  curl -fsS --max-time 1 "$url/health" 2>/dev/null | python3 -c 'import json,sys; sys.exit(json.load(sys.stdin).get("service") != "echoes")' 2>/dev/null
+  curl --noproxy '*' -fsS --max-time 1 "$url/health" 2>/dev/null | python3 -c '
+import json, os, sys
+data = json.load(sys.stdin)
+sys.exit(not (data.get("service") == "echoes" and data.get("mode") == "local"
+              and data.get("source") == os.environ["ECHOES_SOURCE"]
+              and data.get("workspace") == os.environ["ECHOES_WORKSPACE"]))' 2>/dev/null
 }
-if [[ "$mode" != check ]] && echoes_ready; then
-  echo "回响已在本机运行 $url 。如果刚更新代码，请先在原终端按 Ctrl+C 停止旧版再启动。"
-  if [[ "$mode" == open ]]; then open "$url"; fi
-  exit 0
+if [[ "$mode" != check ]]; then
+  export ECHOES_SOURCE ECHOES_WORKSPACE ECHOES_MODE=local
+  ECHOES_SOURCE=$(git rev-parse HEAD)
+  ECHOES_WORKSPACE=$(python3 -c 'import hashlib,os; print(hashlib.sha256(os.getcwd().encode()).hexdigest()[:12])')
+  if [[ -n "$(git status --porcelain --untracked-files=normal)" ]]; then
+    ECHOES_SOURCE="$ECHOES_SOURCE-dirty"
+  fi
+  if [[ "$mode" != dev && "$ECHOES_SOURCE" != *-dirty ]] && echoes_ready; then
+    echo "已在此工作树运行 $url ($ECHOES_SOURCE)"
+    if [[ "$mode" == open ]]; then open "$url"; fi
+    exit 0
+  fi
+  python3 - "$mode" <<'PYPORT'
+import socket, sys
+for port in ([18765, 5173] if sys.argv[1] == "dev" else [8765]):
+    with socket.socket() as sock:
+        if sock.connect_ex(("127.0.0.1", port)) == 0:
+            sys.exit(f"端口 {port} 正在使用，无法确认是当前版本。请检查原服务。")
+PYPORT
+  unset ECHOES_PHASE2 ECHOES_INVITED_PREVIEW ECHOES_AI_DATABASE_URL ECHOES_WEB_DIST ECHOES_HOSTS
 fi
 
 if [[ "${2:-}" == --use-installed ]]; then
@@ -57,6 +78,42 @@ if [[ "$mode" == check ]]; then
   exit 0
 fi
 
+if [[ "$mode" == dev ]]; then
+  # Development migrations and background jobs run outside the personal room.
+  dev_pg=$(docker run -d --rm -p 127.0.0.1::5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:17-alpine)
+  dev_api=""
+  dev_web=""
+  cleanup_dev() {
+    for child in "$dev_web" "$dev_api"; do
+      if [[ -n "$child" ]]; then kill "$child" 2>/dev/null || true; fi
+    done
+    wait || true
+    docker stop "$dev_pg" >/dev/null
+  }
+  trap cleanup_dev EXIT
+  trap 'exit 130' INT TERM
+  for _ in {1..60}; do
+    if docker exec "$dev_pg" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
+    sleep .5
+  done
+  docker exec "$dev_pg" pg_isready -h 127.0.0.1 -U postgres
+  addr=$(docker port "$dev_pg" 5432/tcp)
+  [[ "$addr" == 127.0.0.1:* ]]
+  echo "开发书房使用临时数据库，退出后清空。打开 http://127.0.0.1:5173"
+  DATABASE_URL="postgresql://postgres@$addr/postgres" ECHOES_MODE=dev ECHOES_SOURCE="$ECHOES_SOURCE-dev" \
+    ECHOES_WEB_DIST=/dev/null .venv/bin/python -m uvicorn echoes.api:app --app-dir server \
+    --host 127.0.0.1 --port 18765 --reload --reload-dir server/echoes &
+  dev_api=$!
+  (cd web && ECHOES_DEV_API_PORT=18765 exec node_modules/.bin/vite --port 5173 --strictPort) &
+  dev_web=$!
+  while kill -0 "$dev_api" 2>/dev/null && kill -0 "$dev_web" 2>/dev/null; do sleep 1; done
+  exit 1
+fi
+
+if [[ ! -f .env.echoes-db && -f .git ]]; then
+  echo "此工作树没有私人数据库凭据。请从原目录双击启动，或运行 bash scripts/dev-local.sh dev。" >&2
+  exit 1
+fi
 pnpm --dir web run build
 if [[ "$mode" == open ]] && ! docker info >/dev/null 2>&1; then
   echo "正在等 Docker Desktop 启动…"

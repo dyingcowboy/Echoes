@@ -22,7 +22,7 @@ else:
     api.Provider = lambda config: app.state.provider
     api.settings = lambda: {}
     api.bulletin.worker = nullcontext
-from echoes import douban
+from echoes import db, douban
 from fastapi.staticfiles import StaticFiles
 def fake_marks(account):
     assert account == 'sample_reader'
@@ -46,6 +46,9 @@ else:
 import runpy
 runpy.run_path("server/tests/invited_publications.py")
 async def local(scope,receive,send):
+    if not db.invited():
+        # Use the real local static mount and extensionless artwork route.
+        return await app(scope,receive,send)
     if scope["type"]=="http" and not (scope["path"].startswith('/api/') or scope["path"] in ("/initial-visit.html","/health")):
         return await static(scope,receive,send)
     return await app(scope,receive,send)

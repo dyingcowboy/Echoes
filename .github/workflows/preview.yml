@@ -97,8 +97,10 @@ jobs:
     needs: publish
     if: needs.publish.outputs.commit != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 7
+    timeout-minutes: 9
+    environment: invited-verification
     permissions:
+      id-token: write
       statuses: read
       contents: read
     steps:
@@ -125,3 +127,19 @@ jobs:
             [[ "$code" == 302 ]] || { echo "::error::Unexpected anonymous status $code on $target"; exit 1; }
             echo "[Protected Preview]($target) · $DEPLOYED · Vercel success · anonymous $code" >> "$GITHUB_STEP_SUMMARY"
           done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read the exact published Web files
+        env:
+          DEPLOYED: ${{ needs.publish.outputs.commit }}
+        run: |
+          git fetch --depth=1 origin refs/heads/codex/echoes-preview
+          test "$(git rev-parse FETCH_HEAD)" = "$DEPLOYED"
+      - name: Verify both versions, assets and a signed-in guest journey
+        env:
+          DEPLOYED: ${{ needs.publish.outputs.commit }}
+          ECHOES_QA_READER: ${{ secrets.ECHOES_QA_READER }}
+        run: |
+          set -eo pipefail
+          python3 -I deploy/phase4/verify.py | tee -a "$GITHUB_STEP_SUMMARY"
