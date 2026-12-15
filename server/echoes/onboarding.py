@@ -168,6 +168,8 @@ def resolve_trail(initial, picks):
             raise db.Problem("卡片与题库不符，请重新抽取。", 422)
         if index in (1, 3) and pick.trait in votes:
             raise db.Problem("这一轮需要尝试新的角度。", 422)
+        if index == 2 and pick.trait in votes and pick.trait != votes[-1]:
+            raise db.Problem("第五张卡只能接续上一张或尝试新的角度。", 422)
         if index >= 4:
             leaders = sorted(dict.fromkeys(reversed(votes)), key=votes.count, reverse=True)
             if pick.trait not in leaders[:2]:
