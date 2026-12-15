@@ -47,7 +47,7 @@ unset ECHOES_MIGRATION_DSN
 docker exec "$pg" createdb -U postgres echoes_parity
 unset VERCEL_ENV ECHOES_PHASE2 ECHOES_INVITED_PREVIEW ECHOES_READING_TABLES ECHOES_TEST_READER
 for runtime in preview local; do
-  rm -f "$tmp/reader"
+  rm -f "$tmp/reader" "$tmp/port"
   if [[ "$runtime" == preview ]]; then
     export VERCEL_ENV=preview ECHOES_AI_DATABASE_URL="postgresql://echoes_preview@$addr/echoes_phase2"
     root=$pkg
@@ -58,11 +58,20 @@ for runtime in preview local; do
   fi
   "$python_bin" -IBu server/tests/journey_server.py "$tmp" "$root" &
   pid=$!
+  ready=false
   for i in {1..40}; do
     kill -0 "$pid"
-    if [[ -f "$tmp/reader" ]] && curl --noproxy '*' -fsS http://127.0.0.1:18769/health >/dev/null 2>&1; then break; fi
+    if [[ -s "$tmp/port" ]]; then
+      ECHOES_JOURNEY_PORT=$(cat "$tmp/port")
+      export ECHOES_JOURNEY_PORT
+      if curl --noproxy '*' -fsS --max-time 1 "http://127.0.0.1:$ECHOES_JOURNEY_PORT/health" >/dev/null 2>&1; then
+        ready=true
+        break
+      fi
+    fi
     sleep .25
   done
+  "$ready" || { echo "Journey server failed to start." >&2; exit 1; }
   kill -0 "$pid"
   if [[ "$runtime" == preview ]]; then
     NODE_PATH="$PWD/web/node_modules" node server/tests/invited-preview.cjs "$tmp/reader"

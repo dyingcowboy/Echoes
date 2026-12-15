@@ -15,7 +15,8 @@ from echoes import auth, bulletin, db
 
 
 def api(token, method, path, payload=None, expected=200):
-    request = Request("http://127.0.0.1:18769/api/" + path, method=method,
+    port = int(os.environ["ECHOES_JOURNEY_PORT"])
+    request = Request(f"http://127.0.0.1:{port}/api/" + path, method=method,
                       headers={"Cookie": f"{auth.COOKIE}={token}", "Content-Type": "application/json"},
                       data=json.dumps(payload).encode() if payload is not None else None)
     try:

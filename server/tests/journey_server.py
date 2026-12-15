@@ -1,5 +1,5 @@
 """Run either real app with disposable credentials and controlled external services."""
-import json, os, secrets, sys
+import json, os, secrets, socket, sys
 from pathlib import Path
 import bcrypt, uvicorn
 tmp = Path(sys.argv[1])
@@ -52,4 +52,8 @@ async def local(scope,receive,send):
     if scope["type"]=="http" and not (scope["path"].startswith('/api/') or scope["path"] in ("/initial-visit.html","/health")):
         return await static(scope,receive,send)
     return await app(scope,receive,send)
-uvicorn.run(local,host="127.0.0.1",port=18769,access_log=False)
+# Reserve the port before publishing it so another checkout cannot acquire it.
+with socket.socket() as listener:
+    listener.bind(("127.0.0.1", 0))
+    (tmp / "port").write_text(str(listener.getsockname()[1]))
+    uvicorn.Server(uvicorn.Config(local, access_log=False)).run(sockets=[listener])

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const {randomUUID} = require('node:crypto');
 const {readFileSync} = require('node:fs');
 const {chromium} = require('playwright');
-const origin = 'http://127.0.0.1:18769';
+const origin = 'http://127.0.0.1:'+Number(process.env.ECHOES_JOURNEY_PORT);
 const owner = JSON.parse(readFileSync(process.argv[2],'utf8'));
 
 async function api(page,method,path,data,status=200) {
