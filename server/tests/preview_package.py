@@ -12,7 +12,7 @@ from unittest.mock import Mock, patch
 
 def check_selection_budget():
     from echoes import db, onboarding
-    import phase3
+    from app import app
 
     # Drive the packaged prompt-size guard with the longest allowed work title.
     # Stop at budget admission, before any provider traffic or accounting.
@@ -22,17 +22,17 @@ def check_selection_budget():
     conn = Mock()
     conn.execute.return_value.fetchone.return_value = None
     with patch.object(db, "transaction", return_value=nullcontext(conn)), \
-            patch.object(phase3.ai, "begin", side_effect=db.Problem("quota", 429)) as begin:
+            patch.object(app.state.provider, "begin", side_effect=db.Problem("quota", 429)) as begin:
         for choice in paths:
             body = onboarding.QuestionSelection(mark=mark, choice=choice)
-            assert onboarding.select_question(body, phase3.ai) == {"subject": None}
+            assert onboarding.select_question(body, app.state.provider) == {"subject": None}
         assert begin.call_count == len(paths)
         assert all(call.args[0] == "onboarding" for call in begin.call_args_list)
 
 
 def check_first_visit(root):
     from echoes import db
-    import phase3
+    from app import app
 
     html = (root / "echoes/initial.html").read_text()
     assert html.count("__READER_CARDS__") == 1 and 'data-setup="save"' in html
@@ -81,6 +81,26 @@ def check_first_visit(root):
             raise AssertionError("First-visit context requires a room.")
 
 
+def check_contract(app):
+    import subprocess
+    from app import allowed
+    local = subprocess.check_output([sys.executable, "-IB", "-c",
+        "import sys,json; sys.path.insert(0,'server'); from echoes.api import app; print(json.dumps(app.openapi()))"])
+    source, package = json.loads(local), app.openapi()
+    invitation = {"/api/ai/usage", "/api/register", "/api/invitations"}
+    assert set(package["paths"]) == set(source["paths"]) | invitation
+    values = dict(spot="desk", issue="a"*32, operation="advance", key="a"*36, token="a"*32,
+                  paragraph="a"*64, turn="a"*32, revision="a"*64, article="a"*64, note="a"*36)
+    for path, methods in source["paths"].items():
+        assert methods == package["paths"][path], path
+        if path in ("/api/profile", "/api/daily", "/api/budget", "/initial-art/{key}"):
+            continue  # legacy profile/selection, personal ledger, pre-rendered artwork
+        for method in methods:
+            assert re.fullmatch(allowed[method.upper()], path.format(**values)), (path, method)
+    for model, schema in source["components"]["schemas"].items():
+        assert package["components"]["schemas"][model] == schema, model
+
+
 async def check(root, phase4):
     if not sys.flags.isolated or not __debug__:
         raise SystemExit("Run with python -I -B to exclude the working tree.")
@@ -102,6 +122,7 @@ async def check(root, phase4):
     assert ("invitations" in script) == phase4, "Wrong Web build for the selected phase"
     assert ("talk?intro=1" in script) == phase4, "Unexpected first-visit handoff"
     if phase4:
+        check_contract(app)
         check_first_visit(root)
         check_selection_budget()
 

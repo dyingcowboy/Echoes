@@ -1,7 +1,6 @@
 import React, {useEffect, useState} from 'react';
 import {api, type Issue, type IssueSummary, type Link, type Note} from './data';
 import {mediaLink, youtubeId} from './links';
-import {cloudTest} from './preview';
 import './issueShelf.css';
 
 import {notebook, periodical, Rack, Volume} from './folio';
@@ -137,7 +136,7 @@ export function EditionNav({issue,revision,url,via,refresh,locked=false}:{issue:
 export function IssueGuide({issue,onShelf=false}:{issue:Issue;onShelf?:boolean}) {
   if(!issue.introduction)return null;
   return <p className={onShelf?'issue-letter':'intro'}>
-    <small>{cloudTest?'编者导语':'编者导语 · AI 编选'}</small>{issue.introduction}
+    <small>编者导语 · AI 编选</small>{issue.introduction}
   </p>;
 }
 

@@ -1,4 +1,4 @@
-// Only use the disposable phase4 server and credentials created by test.sh.
+// Only use the disposable test server and credentials created by test.sh.
 const assert = require('node:assert/strict');
 const {randomUUID} = require('node:crypto');
 const {readFileSync} = require('node:fs');
@@ -19,10 +19,13 @@ async function api(page,method,path,data,status=200) {
     const page=await browser.newPage({viewport:{width:349,height:655},hasTouch:true});
     page.setDefaultTimeout(8000);
     await page.route('**/*', r=>new URL(r.request().url()).origin===origin?r.continue():r.abort());
-    await api(host,'POST','session',owner);
-    const {invitation}=await api(host,'POST','invitations');
-    const login={username:'r'+randomUUID().slice(0,8),password:randomUUID()};
-    await api(page,'POST','register',{...login,invitation});
+    const invited=process.argv[3]==='preview';
+    const login=invited?{username:'r'+randomUUID().slice(0,8),password:randomUUID()}:owner;
+    if(invited){
+      await api(host,'POST','session',owner);
+      const {invitation}=await api(host,'POST','invitations');
+      await api(page,'POST','register',{...login,invitation});
+    }else await api(page,'POST','session',login);
     await api(page,'POST','onboarding/setup',{subject:'chungking',detail:'tape',mark:null});
     await page.addInitScript(()=>localStorage.setItem('echoes.reader.mode','原文'));
     const library=()=>api(page,'GET','library');
@@ -35,6 +38,9 @@ async function api(page,method,path,data,status=200) {
       }
       throw new Error('Editorial job did not finish');
     };
+    assert.deepEqual(before.capabilities,{registration:invited,shared_budget:invited,scheduled:invited});
+    await page.goto(origin);
+    await page.locator('#roam-query').waitFor();
     assert.equal(before.profile.onboarding_complete,true);
     assert.equal(before.issues.length,0);
     const first=await api(page,'POST','roam/search',{query:'雨天',edition:true});
@@ -56,9 +62,9 @@ async function api(page,method,path,data,status=200) {
     assert.equal((await firstVote.json()).learned,'');
     const {helpful,...receipt}=firstVote.request().postDataJSON();
     assert(helpful);
-    await api(host,'POST','pre-read/source',receipt,409);
-    await api(host,'POST','pre-read/feedback',{...receipt,helpful},409);
-    assert.equal((await api(host,'GET','pre-read')).has_examples,false);
+    if(invited)await api(host,'POST','pre-read/source',receipt,409);
+    if(invited)await api(host,'POST','pre-read/feedback',{...receipt,helpful},409);
+    if(invited)assert.equal((await api(host,'GET','pre-read')).has_examples,false);
     await page.getByRole('button',{name:'回到对谈'}).tap();
     assert.deepEqual((await library()).visits,before.visits);
     await page.goto(origin+'/#/roam');
@@ -71,9 +77,9 @@ async function api(page,method,path,data,status=200) {
     await fits();
     const question='火车经过站台时，诗人想起的都是哪些地方？';
     await page.locator('#roam-query').fill(question);
-    const resumed=page.waitForResponse(r=>r.url().endsWith('/advance') && r.request().method()==='POST');
+    const resumed=invited&&page.waitForResponse(r=>r.url().endsWith('/advance') && r.request().method()==='POST');
     await page.locator('#topic-form button').click();
-    assert.equal((await resumed).status(),200);
+    if(invited)assert.equal((await resumed).status(),200);
     await page.locator('.magazine-contents a').first().waitFor();
     await fits();
     assert.equal(await page.locator('.issue-front h1').textContent(),question);
@@ -97,10 +103,10 @@ async function api(page,method,path,data,status=200) {
       assert.doesNotMatch(JSON.stringify(article),/misleading|Only the index/);
       assert.match(article.notice,/creativecommons/);
     }
-    for(const op of ['pause','resume','advance'])await api(host,'POST',issue+'/'+op,undefined,404);
-    await api(host,'GET',issue,undefined,404);
-    await api(host,'PUT',issue+'/shelf',undefined,404);
-    await api(host,'GET','articles/'+book.sources[0].revision,undefined,404);
+    if(invited)for(const op of ['pause','resume','advance'])await api(host,'POST',issue+'/'+op,undefined,404);
+    if(invited)await api(host,'GET',issue,undefined,404);
+    if(invited)await api(host,'PUT',issue+'/shelf',undefined,404);
+    if(invited)await api(host,'GET','articles/'+book.sources[0].revision,undefined,404);
     await page.locator('.magazine-contents a').first().click();
     await page.locator('.reader-page .shelf-control button').click();
     await page.getByText('已保存到书架',{exact:true}).waitFor();
@@ -123,7 +129,7 @@ async function api(page,method,path,data,status=200) {
     await api(page,'PUT','notes/'+note,{body:'站台上的手记',paragraph});
     await api(page,'POST','thoughts/'+note+'/trail',{body:'第二天',id:randomUUID()});
     await api(page,'PUT','media',{url:'https://example.org/test',medium:'video',title:'站台边的电影'});
-    await api(host,'GET','thoughts/'+note+'/trail',undefined,404);
+    if(invited)await api(host,'GET','thoughts/'+note+'/trail',undefined,404);
     const chat=async body=>{
       const stream=await api(page,'POST','dialogue?stream=true',body);
       const events=stream.trim().split('\n').map(line=>JSON.parse(line));
@@ -131,13 +137,15 @@ async function api(page,method,path,data,status=200) {
       assert.equal(events.map(event=>event.delta||'').join(''),'测试回答');
       return events.at(-1).turn;
     };
+    const anchored=await chat({question:'第一句是什么？',anchor:paragraph});
+    assert(anchored.paragraphs.some(p=>p.id===paragraph));
     const reply=await chat({question:'从手记接着聊',thought_id:note});
     assert.equal(reply.notes[0].id,note);
     const moment=await chat({question:'后来我又回到了车站',previous:reply.id});
     assert.equal(moment.candidate.thought,'车站的两次重逢');
     const turn='dialogue/'+moment.id;
-    await api(host,'GET',turn,undefined,404);
-    await api(host,'PUT',turn+'/feedback',{rating:'inspired'},404);
+    if(invited)await api(host,'GET',turn,undefined,404);
+    if(invited)await api(host,'PUT',turn+'/feedback',{rating:'inspired'},404);
     await api(page,'PUT',turn+'/feedback',{rating:'inspired'});
     const kept=await api(page,'PUT',turn+'/keep');
     assert.deepEqual(await api(page,'PUT',turn+'/keep'),kept);
@@ -151,7 +159,7 @@ async function api(page,method,path,data,status=200) {
     const learned=await api(page,'POST','pre-read/feedback',{...pick,revision:second.revision,
       paragraph_ids:second.paragraphs.map(p=>p.id),helpful:true});
     assert.equal(learned.learned,'单段');
-    assert.equal((await api(host,'GET','pre-read')).learned,'');
+    if(invited)assert.equal((await api(host,'GET','pre-read')).learned,'');
     await api(page,'DELETE','session');
     await api(page,'GET','pre-read',undefined,401);
     await api(page,'POST','session',login);
@@ -224,7 +232,7 @@ async function api(page,method,path,data,status=200) {
     assert.equal(poems.saved,false);
     assert.equal(await page.locator('.issue-opening,.folio-volume').count(),0);
     assert.doesNotMatch(await page.locator('.issue-progress').textContent(),/检索节选/);
-    await api(host,'GET','issues/'+featured,undefined,404);
+    if(invited)await api(host,'GET','issues/'+featured,undefined,404);
     const again=await api(page,'POST','roam/search',{query:'夜航三帖',edition:true,featured:true});
     assert.equal(again.id,featured);
     assert.equal((await library()).issues.length,3);
@@ -245,14 +253,14 @@ async function api(page,method,path,data,status=200) {
     const article=await api(page,'GET','articles/'+imported.revision);
     const pid=article.paragraphs[0].id;
     await api(page,'PUT','visits/'+pid,{});
-    await api(host,'GET','articles/'+imported.revision,undefined,404);
+    if(invited)await api(host,'GET','articles/'+imported.revision,undefined,404);
     await api(page,'PUT','room/decor',{light:'rain',print:'window',spot:'desk'});
     await api(page,'PUT','room/desk/'+pid);
     assert.equal((await library()).placements[0].paragraph_id,pid);
     const wiki='wiki/'+(await library()).visits.find(v=>v.id===pid).article_id;
     await api(page,'PUT',wiki,{summary:'车站和河流'});
     assert.equal((await api(page,'GET',wiki)).changes[0].summary,'车站和河流');
-    await api(host,'GET',wiki,undefined,404);
+    if(invited)await api(host,'GET',wiki,undefined,404);
     await api(page,'DELETE',wiki);
     await api(page,'DELETE','visits/'+pid);
     assert.equal((await library()).placements.length,0);
@@ -265,6 +273,6 @@ async function api(page,method,path,data,status=200) {
     assert.equal(continued.origin,paragraph);
     assert.equal(continued.previous_question,question);
     assert.equal(continued.state,'ready',continued.error);
-    console.log('Invited edition, shelf, pre-read, learning, page turn, re-login, trail, archive, recommendations, removal and isolation passed.');
+    console.log(process.argv[3], 'edition, shelf, pre-read, learning, page turn, re-login, trail, archive, recommendations, removal passed.');
   } finally {await browser.close();}
 })().catch(error=>{console.error(error);process.exitCode=1;});

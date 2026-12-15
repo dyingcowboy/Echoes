@@ -2,7 +2,7 @@
 import json
 from hashlib import sha256
 
-import phase3
+from echoes.api import app
 from echoes import db, editorial, source
 from echoes.provider import current_issue
 
@@ -13,7 +13,7 @@ run_issue = editorial.run_issue
 def interrupt_after_plan(issue, run, provider, **kwargs):
     with db.transaction() as conn:
         job = db.one(conn, "SELECT question,research_plan FROM editions JOIN jobs USING (id) WHERE id=%s", (issue,))
-    if job["question"].startswith("火车经过站台") and not job["research_plan"]:
+    if db.invited() and job["question"].startswith("火车经过站台") and not job["research_plan"]:
         kwargs["deadline"] = 0
     run_issue(issue, run, provider, **kwargs)
 
@@ -67,7 +67,7 @@ def generate(instruction, user_text, **kwargs):
     return "诗人想起起初旅程中的小站和河流。"
 
 
-phase3.ai.search = search
-phase3.ai.generate = generate
+app.state.provider.search = search
+app.state.provider.generate = generate
 source.public_resource = publication
 editorial.run_issue = interrupt_after_plan

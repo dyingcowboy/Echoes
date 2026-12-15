@@ -10,15 +10,26 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 BRANCH = "codex/echoes-preview"
-MODULES = (
-    "__init__ api auth companion daily db dialogue douban editorial media onboarding provider rooms source "
-    "agent bulletin channels discovery mcp_client memory preread runtime skills source_checks"
-).split()
+
+
+def source_sha():
+    return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT)
+
+
+def modules():
+    tracked = subprocess.check_output(["git", "ls-files", "-z", "server/echoes"], cwd=ROOT).decode()
+    for name in tracked.split("\0"):
+        if name.endswith(".py") and name != "server/echoes/feed_server.py":
+            if not re.fullmatch(r"server/echoes/(?:[a-zA-Z_]\w*/)*[a-zA-Z_]\w*\.py", name):
+                raise ValueError(f"Unexpected Python module: {name!r}")
+            yield name.removeprefix("server/"), name
+
+
 COPIES = {
-    **{f"echoes/{name}.py": f"server/echoes/{name}.py" for name in MODULES},
+    **dict(modules()),
     "echoes/first-pairs.json": "server/echoes/first-pairs.json",
-    "app.py": "deploy/phase4/app.py", "phase3.py": "deploy/phase3/app.py",
-    "base.py": "deploy/phase2/app.py", "cloud.py": "deploy/phase3/cloud.py",
+    "app.py": "deploy/phase4/app.py",
+    "cloud.py": "deploy/phase3/cloud.py",
     "vercel.json": "deploy/phase2/vercel.json",
     "pyproject.toml": "server/pyproject.toml", "uv.lock": "server/uv.lock",
 }
@@ -44,9 +55,11 @@ def stage_backend(folder):
     if folder.is_symlink() or not folder.is_dir() or any(folder.iterdir()):
         raise ValueError("Expected an empty package directory")
     (folder / "echoes").mkdir()
+    (folder / "echoes/source.sha").write_bytes(source_sha())
     for name, source in COPIES.items():
         if (ROOT / source).is_symlink():
             raise ValueError(f"Unexpected link: {source!r}")
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / source, folder / name)
 
 
@@ -69,7 +82,7 @@ def validate(folder):
         if not path.is_file():
             raise ValueError(f"Unexpected entry: {name!r}")
         generated = re.fullmatch(r"public/(?:assets|initial-art)/[\w-]+\.(?:js|css|jpg|png|webp|woff2)", name)
-        if name not in copies and name not in ("public/index.html", "echoes/initial.html") and not generated:
+        if name not in copies and name not in ("public/index.html", "echoes/initial.html", "echoes/source.sha") and not generated:
             raise ValueError(f"Unexpected file: {name!r}")
         if name.startswith("public/") and path.suffix not in {
                 ".js", ".css", ".html", ".png", ".jpg", ".webp", ".woff2", ".ttf", ".txt"}:
@@ -77,10 +90,12 @@ def validate(folder):
         data = path.read_bytes()
         if name in copies and data != (ROOT / copies[name]).read_bytes():
             raise ValueError(f"Package differs from source: {name!r}")
+        if name == "echoes/source.sha" and data != source_sha():
+            raise ValueError("Mismatched source commit")
         if PRIVATE.search(data):
             raise ValueError(f"Possible private content in {name!r}")
         files.add(name)
-    required = set(copies) | {"public/index.html", "echoes/initial.html"}
+    required = set(copies) | {"public/index.html", "echoes/initial.html", "echoes/source.sha"}
     if required - files:
         raise ValueError(f"Missing files: {sorted(required - files)}")
     refs = re.findall(r'(?:src|href)="(/assets/[^"]+)"', (folder / "public/index.html").read_text())

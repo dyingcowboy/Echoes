@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Byline,creditText} from './credit';
-import {api,go,type Library,type Medium,type Run} from './data';
+import {api,go,sampleUrl,type Library,type Medium,type Run} from './data';
 import {PressArt,pressSources} from './pressArt';
 import {Glyph} from './print';
 import {youtubeId} from './links';
@@ -87,7 +87,7 @@ export function Daily({library,refresh,run}:{library:Library;refresh:()=>Promise
     });
   }
   return <div className="roam-spread">
-    <DailyEdition bulletin={library.bulletin} scheduled={library.can_invite!==undefined} run={run} refresh={refresh}>
+    <DailyEdition bulletin={library.bulletin} scheduled={library.capabilities?.scheduled===true} run={run} refresh={refresh}>
       <Recommendation issues={library.issues} busy={busy} open={open}/>
     </DailyEdition>
     <aside className="roam-index"><ReadingLinks library={library}/></aside>
@@ -212,7 +212,7 @@ function PreviewEdition({library}:{library:Library}){
 }
 
 function ReadingLinks({library}:{library:Library}){
-  const last=library.visits.find(v=>v.url!=='https://example.org/echoes/phase2');
+  const last=library.visits.find(v=>v.url!==sampleUrl);
   return <>
     {last&&<section className="next-read"><h2>接着读</h2>
       <a className="read-again" href={'#/read/'+last.revision+'/'+last.id}>

@@ -32,7 +32,7 @@ while IFS= read -r ref; do
     END {printf "  普通提交中 %d 个补丁已存在，%d 个待核对。合并提交另查。\n", same, new}'
 done < <(git for-each-ref --no-merged=main --format='%(if)%(worktreepath)%(then)%(refname:short)%(end)' refs/heads | sed '/^$/d')
 
-# Identical builds legitimately retain an older source SHA on the package branch.
+# The package includes the exact source SHA, even when Web assets are unchanged.
 if [[ $# == 1 ]]; then
   [[ -d "$1" ]] || { echo "请传入已构建的邀请版目录。" >&2; exit 1; }
   published=$(mktemp -d)

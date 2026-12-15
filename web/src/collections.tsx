@@ -1,9 +1,8 @@
 import React,{useState} from 'react';
 import {creditText} from './credit';
-import {sourceName,type Library,type MediaSummary,type Note} from './data';
+import {sourceName,sampleUrl,type Library,type MediaSummary,type Note} from './data';
 import {periodical,Rack} from './folio';
 import {Glyph} from './print';
-import {cloudTest} from './preview';
 
 const states:Record<string,string>={running:'编选中',paused:'已暂停',partial:'待补充',failed:'可重试',empty:'未找到材料'};
 export function StudyCollections({library,section}:{library:Library;section:'issues'|'media'}){
@@ -23,8 +22,8 @@ export function StudyCollections({library,section}:{library:Library;section:'iss
     {hits.map(item=><a href={item.href} key={item.id}>
       <span><small>{item.label}</small><strong>{item.title}</strong>{item.detail&&<span>{item.detail}</span>}</span><Glyph name="arrow"/>
     </a>)}
-    {!hits.length&&<p>{rows.length?'没有匹配的记录。':issues?'在漫游提一个问题，编好的专题会留在这里。':cloudTest?'还没有收藏的影音。':'解析音视频后，点「存入书房」即可收藏链接和字幕。'}</p>}
-    {!cloudTest && <a className="collection-start" href={issues?'#/roam':'#/media'}>{issues?'去漫游提问':'解析音视频'} <Glyph name="arrow"/></a>}
+    {!hits.length&&<p>{rows.length?'没有匹配的记录。':issues?'在漫游提一个问题，编好的专题会留在这里。':'解析音视频后，点「存入书房」即可收藏链接和字幕。'}</p>}
+    <a className="collection-start" href={issues?'#/roam':'#/media'}>{issues?'去漫游提问':'解析音视频'} <Glyph name="arrow"/></a>
   </section>;
 }
 
@@ -64,7 +63,7 @@ export function archiveItems(library:Library,section:'issues'|'marks'|'media',sh
       detail:[item.title!==item.question && item.question,states[item.state],item.saved && '已在书架'].filter(Boolean).join(' · '),
       face:<><small>回响　№ {book.number}</small><strong>{book.title}</strong><span className="folio-print"/></>};
   });
-  if(section==='marks')return library.visits.filter(v=>v.marked && v.url!=='https://example.org/echoes/phase2').map((v,i)=>{
+  if(section==='marks')return library.visits.filter(v=>v.marked && v.url!==sampleUrl).map((v,i)=>{
     const title=v.title?.trim() || v.publisher || sourceName(v.url);
     const from=shelf?'study/reunion?row=marks':'study/marks?item='+encodeURIComponent(v.id);
     const params=new URLSearchParams({from});
@@ -95,6 +94,6 @@ export function ArchiveRack({library,section,params,searching}:{library:Library;
         const row=hits.find(item=>item.book.id===id)!;
         return <>{row.detail && <small>{row.detail}</small>}<a className="read-issue" href={row.href}>{row.action} →</a></>;
       }}/> : <div className="empty-shelf"><h2>{items.length?'没有匹配的记录':label+'　0'}</h2></div>}
-    {section==='media' && !cloudTest && <a className="new-media" href="#/media">解析音视频 <Glyph name="arrow"/></a>}
+    {section==='media' && <a className="new-media" href="#/media">解析音视频 <Glyph name="arrow"/></a>}
   </section>;
 }

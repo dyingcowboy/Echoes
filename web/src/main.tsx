@@ -12,8 +12,7 @@ import { Talk } from './talk';
 import { Login } from './login';
 import { Portrait } from './portrait';
 import { Masthead } from './print';
-import { cloudAI, cloudTest, isPreview, unavailable } from './preview';
-import { CloudSearch } from './cloudAI';
+import { isPreview, unavailable } from './preview';
 import './edition.css';
 
 function App() {
@@ -30,7 +29,7 @@ function App() {
   async function refresh() {
     const request = ++latest.current;
     const result = await api<Library>('library');
-    if (request === latest.current) { hasSession.current = true; setRegistration(result.can_invite !== undefined); setLibrary(result); setSignedOut(false); }
+    if (request === latest.current) { hasSession.current = true; setRegistration(result.capabilities?.registration === true); setLibrary(result); setSignedOut(false); }
   }
   const run: Run = action => {
     setError('');
@@ -84,19 +83,6 @@ function App() {
       tab.current?.postMessage('login'); setError(''); await refresh();
     }} />;
     if (!library) return error ? <button onClick={() => run(refresh)}>重新连接</button> : <p>正在打开回响…</p>;
-    if (cloudTest && page === 'roam') {
-      const sample = library.visits.find(v=>v.url==='https://example.org/echoes/phase2') || library.visits[0];
-      return <section className="roam-page">
-        <h1>{sample && sample.title || '测试书房'}</h1>
-        {cloudAI && <p><a href="#/talk">与尤利西斯对谈 →</a></p>}
-        {sample && <a className="open-pick" href={'#/read/' + sample.revision}>阅读样文，摘录或写手记 →</a>}
-        <p><a href="#/study/thoughts">我的手记</a>　<a href="#/study/marks">我的摘录</a>　<a href="#/study/media">影音收藏</a></p>
-        {cloudAI && <CloudSearch run={run}/>}
-      </section>;
-    }
-    if (cloudTest && !['study','read','media'].includes(page) && !(cloudAI && page==='talk')) {
-      return <p>本次测试仅开放阅读和书房记录。 <a href="#/roam">返回样文</a></p>;
-    }
     if (isPreview && (survey || !['roam','read','study','talk'].includes(page))) {
       return <p>{unavailable} <a href="#/roam">返回漫游</a></p>;
     }
@@ -118,7 +104,7 @@ function App() {
   const reader = Boolean(library && !survey && page==='read');
   const navigation = Boolean(library && !firstVisit && !reader);
   return <div className={navigation ? 'journal with-tabs' : 'journal'}>
-    {!reader && <Masthead active={active} navigate={navigation} visiting={!cloudTest && !isPreview && page==='roam'}/>}
+    {!reader && <Masthead active={active} navigate={navigation} visiting={!isPreview && page==='roam'}/>}
     {isPreview && !reader && <p style={{textAlign:'center',fontSize:13,color:'#805332'}}>回响试读版 · 仅供浏览，未连接私人书房与 AI 服务</p>}
     <main className={survey ? 'page survey-page' : 'page'}>{error && !signedOut && <p role="alert">{error}</p>}<OpenIssue.Provider value={catalog}>{content()}</OpenIssue.Provider></main>
   </div>;

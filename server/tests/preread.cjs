@@ -6,6 +6,7 @@ const root=path.resolve(process.argv[2]||'web/dist');
 const origin='http://echoes.test';
 const library={profile:{onboarding_complete:true},visits:[],notes:[],placements:[],issues:[],turns:[]};
 const invited=process.argv.includes('--cloud');
+if(invited)library.capabilities={registration:true,shared_budget:true,scheduled:true};
 if(invited)Object.assign(library,{bulletin:null,can_invite:false});
 const paragraphs=[{id:'p7',ordinal:7,original:'问：“车一直没来，你在等谁？”'},
   {id:'p8',ordinal:8,original:'答：“等你问我这句话。”'}];
@@ -66,7 +67,8 @@ async function check(browser,mobile){
     }
     if(process.env.ECHOES_READ_SHOTS)await page.screenshot({path:'output/playwright/preread-'+(mobile?'mobile':'desktop')+'-'+stage+'.png'});
   };
-  if(invited){
+  if(invited)library.capabilities={registration:true,shared_budget:true,scheduled:true};
+if(invited){
     library.bulletin={feature:{today:true,day:'2026-12-15',key:'daily',count:2,
       title:'一场修复放映和她的十年'.repeat(3),intro:'从一张电影票说起。'.repeat(10),
       publisher:'journal'.repeat(10)+'.example.org'}};

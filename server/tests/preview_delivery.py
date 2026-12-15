@@ -35,6 +35,9 @@ def exercise(root, package):
     # This mock remote starts with the schema built by this test run.
     schema = subprocess.check_output(["python3", "deploy/phase4/package.py", "--schema-digest"], cwd=repo, env=env)
     (repo / "deploy/phase4/schema.sha256").write_bytes(schema)
+    # A newly committed module must be required without editing the package manifest.
+    extra = repo / "server/echoes/new_feature.py"
+    extra.write_text("value = 42\n")
     git("add", ".")
     git("commit", "-qm", "fixture")
     main = git("rev-parse", "HEAD")
@@ -52,6 +55,9 @@ def exercise(root, package):
         else:
             assert not result.returncode, result.stdout
 
+    (stage / "echoes/source.sha").write_text(main + "\n")
+    run(main, error="Missing files")
+    shutil.copyfile(extra, stage / "echoes/new_feature.py")
     run(main, dry=True)
     assert tip() == main
     run(main)
@@ -97,13 +103,15 @@ def exercise(root, package):
     git("checkout", "-q", "--detach", main)
     run(first, error="Stale main")
     assert tip() == first
-    # A workflow-only main push must still verify the existing deployment.
+    # A different source commit requires a new stamp, even with unchanged assets.
     main = tip("refs/heads/main")
     git("checkout", "-q", "--detach", main)
     output = root / "github-output"
     env["GITHUB_OUTPUT"] = str(output)
+    run(first, error="Mismatched source commit")
+    (stage / "echoes/source.sha").write_text(main + "\n")
     run(first)
-    assert tip() == first and output.read_text().strip() == f"commit={first}"
+    assert tip() != first and output.read_text().strip() == f"commit={tip()}"
     print("Preview delivery: fast-forward, dry run, no-op, malformed package, schema and stale refs passed.")
 
 

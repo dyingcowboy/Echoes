@@ -3,7 +3,7 @@ import {api,go,sourceName,type Library,type Medium,type Run} from './data';
 import {Byline,creditText} from './credit';
 import {detectMedia,mediaLink,youtubeId} from './links';
 import {Glyph} from './print';
-import {cloudTest,isPreview} from './preview';
+import {isPreview} from './preview';
 import {EditionNav,shelfUrl} from './issueShelf';
 import {Spread} from './folio';
 import './media.css';
@@ -85,10 +85,7 @@ function Player({item}:{item:RecordItem}){
 export function MediaDesk({params,id,library,refresh,run}:{params:URLSearchParams;id:string;library:Library;refresh:()=>Promise<void>;run:Run}){
   const url=params.get('url')||'',issue=params.get('issue');
   const [link,setLink]=useState(url),[mode,setMode]=useState<Medium>('video');
-  const [item,setItem]=useState<RecordItem|null>(cloudTest&&!id ? {
-    url:'https://example.org/echoes/station',title:'雨后的小站 · 测试音频',medium:'audio',
-    publisher:'回响测试',byline:'',playback:'',provenance:'',cues:[]
-  } : null);
+  const [item,setItem]=useState<RecordItem|null>(null);
   const [busy,setBusy]=useState(''),[status,setStatus]=useState(''),[saved,setSaved]=useState(id);
   const stop=useRef(false);
   const file=useRef<HTMLInputElement>(null);
@@ -99,7 +96,6 @@ export function MediaDesk({params,id,library,refresh,run}:{params:URLSearchParam
   const medium=detectMedia(url)||(params.get('medium')==='audio'?'audio':'video');
   const known=library.media?.find(m=>m.url===url||(youtubeId(url)&&youtubeId(m.url)===youtubeId(url)));
   useEffect(()=>{
-    if(cloudTest&&!id)return;
     stop.current=false;
     let active=true;
     if(!id&&known){go('media/'+known.id+(issue?'?issue='+encodeURIComponent(issue)+(context?'&via='+context:''):''));return;}
@@ -143,9 +139,9 @@ export function MediaDesk({params,id,library,refresh,run}:{params:URLSearchParam
   }
   function change(next:RecordItem){setStatus('');setItem(next);}
   const total=item?.cues.length||0,done=item?.cues.filter(c=>c.translation).length||0;
-  const edition=!cloudTest && !isPreview && issue && context?library.issues.find(s=>s.id===issue && (context==='study'||s.saved)):undefined;
+  const edition=!isPreview && issue && context?library.issues.find(s=>s.id===issue && (context==='study'||s.saved)):undefined;
   const nav=<div className="media-nav"><a href={back}><Glyph name="back"/>{backTitle}</a>
-      {item&&!cloudTest?<a href="#/media">解析新链接</a>:<a href="#/study/media">音视频收藏 <Glyph name="arrow"/></a>}</div>;
+      {item?<a href="#/media">解析新链接</a>:<a href="#/study/media">音视频收藏 <Glyph name="arrow"/></a>}</div>;
   const content=<>
     {busy==='load'&&!item&&<div role="status" className="media-wait"><Glyph name="wave"/>{id?'正在翻开收藏…':'正在读取节目与公开字幕…'}
       {!id&&/^https?:\/\//i.test(url)&&<p><a href={url} target="_blank" rel="noreferrer">先去 {sourceName(url)} 播放 ↗</a></p>}</div>}
@@ -163,9 +159,9 @@ export function MediaDesk({params,id,library,refresh,run}:{params:URLSearchParam
       <div className="media-title"><small>{item.medium==='audio'?'听　／　音频':'看　／　视频'}</small>
         <h1>{item.title}</h1><Byline item={item} medium={item.medium}/>
       </div>
-      {cloudTest?<p>仅保存测试链接与标题。未接入播放或字幕服务。</p>:<Player item={item}/>}
+      <Player item={item}/>
       {busy==='load'?<p role="status">正在读取节目与公开字幕…</p>:<div className="media-tools">
-        {!cloudTest&&<><h2>字幕 <small>{total?item.provenance+' · 已译 '+done+' / '+total:'暂无时间轴'}</small></h2>
+        <h2>字幕 <small>{total?item.provenance+' · 已译 '+done+' / '+total:'暂无时间轴'}</small></h2>
         {item.notice&&<p>{item.notice}</p>}
         <div className="media-actions">
           {total>done&&busy!=='translate'&&<button disabled={!!busy} className="solid" onClick={()=>void translate(item)}>{done?'继续翻译':'生成双语字幕'}</button>}
@@ -187,7 +183,7 @@ export function MediaDesk({params,id,library,refresh,run}:{params:URLSearchParam
               change(await api<RecordItem>('media/resolve','POST',{url,title,medium,publisher,byline}));
             }finally{setBusy('');}});
           }}>{busy==='retry'?'读取中…':'重试读取'}</button>}
-        </div></>}
+        </div>
         <details><summary>编辑标题、来源与署名</summary>
           {(['title','publisher','byline'] as const).map(key=><label key={key}>{{title:'标题',publisher:'来源',byline:'作者或主创'}[key]}
             <input maxLength={key==='title'?360:160} disabled={!!busy} value={item[key]} onChange={e=>change({...item,[key]:e.target.value})}/></label>)}

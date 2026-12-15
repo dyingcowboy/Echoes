@@ -44,51 +44,32 @@ export ECHOES_MIGRATION_DSN="postgresql://postgres@$addr/echoes_phase2"
 "$python_bin" -m deploy.phase4.migrate
 DATABASE_URL="postgresql://echoes_preview@$addr/echoes_phase2" "$python_bin" server/tests/invited_access.py
 unset ECHOES_MIGRATION_DSN
-VERCEL_ENV=preview ECHOES_AI_DATABASE_URL="postgresql://echoes_preview@$addr/echoes_phase2" \
-  "$python_bin" -IBu - "$tmp" "$pkg" <<'PY' &
-import json, os, secrets, sys
-from pathlib import Path
-import bcrypt, uvicorn
-tmp = Path(sys.argv[1])
-root = Path(sys.argv[2]).resolve()
-sys.path.insert(0,str(root))
-password = secrets.token_hex(16)
-(tmp/'reader').write_text(json.dumps(dict(username='owner',password=password)))
-os.environ['ECHOES_TEST_READER']='owner '+bcrypt.hashpw(password.encode(),bcrypt.gensalt(5)).decode()
-from app import app
-import phase3
-from echoes import douban
-from fastapi.staticfiles import StaticFiles
-def fake_marks(account):
-    assert account == 'sample_reader'
-    return [dict(title='未选的作品', status='看过', medium='movie'),
-            dict(title='测试唱片', status='想听', medium='music')]
-douban.public_marks=fake_marks
-static=StaticFiles(directory=root/'public',html=True)
-def fake_stream(instruction, text, kind, **kwargs):
-    assert kind == "dialogue" and kwargs["json_output"]
-    data = json.loads(text)
-    candidate = None
-    if data["本次问题"] == "后来我又回到了车站":
-        candidate = dict(score=2, thought="车站的两次重逢", reader_quotes=["从手记接着聊","后来我又回到了车站"])
-    yield '{"answer":"测试'
-    yield '回答","connection":' + json.dumps(candidate) + '}'
-phase3.ai.stream=fake_stream
-import runpy
-runpy.run_path("server/tests/invited_publications.py")
-async def local(scope,receive,send):
-    if scope["type"]=="http" and not (scope["path"].startswith('/api/') or scope["path"] in ("/initial-visit.html","/health")):
-        return await static(scope,receive,send)
-    return await app(scope,receive,send)
-uvicorn.run(local,host="127.0.0.1",port=18769,access_log=False)
-PY
-pid=$!
-for i in {1..40}; do
+docker exec "$pg" createdb -U postgres echoes_parity
+unset VERCEL_ENV ECHOES_PHASE2 ECHOES_INVITED_PREVIEW ECHOES_READING_TABLES ECHOES_TEST_READER
+for runtime in preview local; do
+  rm -f "$tmp/reader"
+  if [[ "$runtime" == preview ]]; then
+    export VERCEL_ENV=preview ECHOES_AI_DATABASE_URL="postgresql://echoes_preview@$addr/echoes_phase2"
+    root=$pkg
+  else
+    unset VERCEL_ENV ECHOES_AI_DATABASE_URL
+    export DATABASE_URL="postgresql://postgres@$addr/echoes_parity" ECHOES_WEB_DIST="$tmp/local"
+    root=server
+  fi
+  "$python_bin" -IBu server/tests/journey_server.py "$tmp" "$root" &
+  pid=$!
+  for i in {1..40}; do
+    kill -0 "$pid"
+    if [[ -f "$tmp/reader" ]] && curl --noproxy '*' -fsS http://127.0.0.1:18769/health >/dev/null 2>&1; then break; fi
+    sleep .25
+  done
   kill -0 "$pid"
-  if [[ -f "$tmp/reader" ]] && curl --noproxy '*' -fsS http://127.0.0.1:18769/health >/dev/null 2>&1; then break; fi
-  sleep .25
+  if [[ "$runtime" == preview ]]; then
+    NODE_PATH="$PWD/web/node_modules" node server/tests/invited-preview.cjs "$tmp/reader"
+    "$python_bin" server/tests/invited_bulletins.py "$addr"
+  fi
+  NODE_PATH="$PWD/web/node_modules" node server/tests/product-journey.cjs "$tmp/reader" "$runtime"
+  kill "$pid"
+  wait "$pid" || true
+  pid=""
 done
-kill -0 "$pid"
-NODE_PATH="$PWD/web/node_modules" node server/tests/invited-preview.cjs "$tmp/reader"
-NODE_PATH="$PWD/web/node_modules" node server/tests/invited-editions.cjs "$tmp/reader"
-"$python_bin" server/tests/invited_bulletins.py "$addr"

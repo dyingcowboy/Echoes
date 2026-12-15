@@ -28,6 +28,7 @@ const automatic=[{name:'放映室',url:'https://film.example.org/feed'},{name:'�
 let subscriptions={enabled:true,feeds:[],topics:[],muted:[],version:0};
 library.bulletin={feature:null};
 const invited=process.argv[3]==='--invited';
+if(invited)library.capabilities={registration:true,shared_budget:true,scheduled:true};
 if(invited)library.can_invite=false;
 const issues=[], searches=[];
 const issue={id:'morning',state:'ready',title:'一场长镜头',question:'每日选读',number:2,
@@ -165,7 +166,8 @@ function typeText(selector,text){
   assert.ok(find('.visit-room'));
   assert.match(find('.roam-pick').textContent,/夜航三帖/);
   assert.doesNotMatch(d.body.textContent,/云端测试|检索节选编成|文化画像|初访问卷|阅读样文|我的藏刊|我的手记|我的摘录|影音收藏|账号与退出|邀请新读者/);
-  if(invited){
+  if(invited)library.capabilities={registration:true,shared_budget:true,scheduled:true};
+if(invited){
       await wait(()=>wakeups.length===1);
       assert.equal(intervals.includes(60000),false);
       assert.equal(libraryReads,1);
@@ -386,7 +388,8 @@ async function checkBulletin(invited){
   const beforeReturn=libraryReads;
   w.location.hash='#/roam';
   await wait(()=>find('.bulletin-cover'));
-  if(invited)assert.equal(libraryReads,beforeReturn+1);
+  if(invited)library.capabilities={registration:true,shared_budget:true,scheduled:true};
+if(invited)assert.equal(libraryReads,beforeReturn+1);
   assert.match(find('.daily-edition').textContent,/今日精选.*一场长镜头.*一条船/);
   assert.equal(find('.roam-pick'),null);
   {

@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 from fastapi import BackgroundTasks, FastAPI, Request
 from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
@@ -77,12 +78,25 @@ async def same_origin(request:Request, call_next):
 
 @app.get("/health")
 def health():
-    return {"service": "echoes"}
+    stamp = Path(__file__).with_name("source.sha")
+    if db.invited():
+        return {"service": "echoes", "mode": "preview",
+                "source": stamp.read_text().strip() if stamp.exists() else None,
+                "package": os.getenv("VERCEL_GIT_COMMIT_SHA"), "deployment": os.getenv("VERCEL_URL")}
+    return {"service": "echoes", "source": os.getenv("ECHOES_SOURCE"),
+            "mode": os.getenv("ECHOES_MODE", "local"), "workspace": os.getenv("ECHOES_WORKSPACE")}
 
 
 @app.exception_handler(db.Problem)
 async def problem(request,exc):
     return JSONResponse({"detail":str(exc)},status_code=exc.status)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid_input(request, exc):
+    # FastAPI's default detail includes the submitted field values.
+    return JSONResponse({"detail": "请检查填写的内容和长度。"}, status_code=422,
+                        headers={"Cache-Control":"no-store"})
 
 
 class ImportBody(BaseModel):
@@ -135,7 +149,9 @@ def _require_editions():
 @app.get("/api/library")
 def library():
     with db.transaction() as c:
-        return {**({"can_invite": db.room.get() == 0} if db.invited() else {}),
+        return {"capabilities": {"registration": db.invited(), "shared_budget": db.invited(),
+                                 "scheduled": db.invited()},
+          **({"can_invite": db.room.get() == 0} if db.invited() else {}),
           **({"bulletin": bulletin.front(c)} if AGENT_ENABLED and db.room.get() is not None else {}),
           "visits":db.shelf(c),"notes":dialogue.thoughts(c),"placements":db.rows(c,"""SELECT l.spot,l.paragraph_id,p.revision_id AS revision,p.original
           FROM placements l JOIN paragraphs p ON p.id=l.paragraph_id"""),
@@ -463,6 +479,29 @@ def supplied(body:SuppliedArticle):
             raise db.Problem("请填写原文标题。")
         return {"revision":db.store_article(c,body.url,body.title.strip(),text_blocks(body.text),"supplied",
             {"byline":body.byline.strip(),"publisher":body.publisher.strip()})}
+
+
+# Older browser tabs still use these two paths. Both delegate to the current business logic.
+@app.post("/api/dialogue/stream", include_in_schema=False)
+def legacy_chat(body:dialogue.Chat,request:Request):
+    return dialogue.chat(body, request, stream=True)
+
+
+class LegacySearch(BaseModel):
+    query:str=Field(min_length=2,max_length=120)
+    edition:bool=False
+    featured:bool=False
+
+
+@app.post("/api/roam/search", include_in_schema=False)
+def legacy_search(body:LegacySearch,tasks:BackgroundTasks):
+    if body.edition:
+        return create_issue(IssueQuestion(question=body.query,featured=body.featured),tasks)
+    step = {"query": body.query.strip(), "sites": [], "medium": "text", "primary": True}
+    if len(step["query"]) < 2 or body.featured:
+        raise db.Problem("请写下想查的主题。")
+    rows = editorial.search_candidates(step, app.state.provider, set())
+    return [{"title": r["title"], "url": r["url"], "publisher": r["publisher"]} for r in rows]
 
 
 app.include_router(dialogue.router)

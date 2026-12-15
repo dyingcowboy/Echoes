@@ -26,6 +26,11 @@ class RepositoryTests(unittest.TestCase):
                 )
                 self.assertEqual(result.strip().rsplit(": ", 1)[-1], expected)
 
+    def test_business_components_do_not_choose_deployments(self):
+        for file in (ROOT / "web/src").rglob("*.ts*"):
+            if file.name != "preview.ts":
+                self.assertNotRegex(file.read_text(), r"invitedPreview|cloudTest|phase4|import\.meta\.env\.MODE|\.vercel\.app", str(file))
+
     def test_only_preview_package_allows_git_deployment(self):
         source = json.loads((ROOT / "vercel.json").read_text())
         preview = json.loads((ROOT / "deploy/phase2/vercel.json").read_text())

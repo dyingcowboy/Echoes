@@ -5,7 +5,7 @@ import {PressArt} from './pressArt';
 import {Daily,ProgramArt} from './daily';
 import {detectMedia,mediaLink} from './links';
 import { Glyph } from './print';
-import {cloudTest, isPreview, physicalEditions} from './preview';
+import {isPreview, physicalEditions} from './preview';
 import {bindingStyle,periodical} from './folio';
 import {IssueGuide, IssueOpening, OpenIssue, resumeUrl, SaveIssue, sourceUrl} from './issueShelf';
 import './roam.css';
@@ -149,7 +149,7 @@ function SourceCard({source: s, issue, run, from}: {source: Link; issue: Issue; 
     {s.reason && <p className="editor-note"><b>入选理由</b>　{s.reason}</p>}
     <div className="source-actions">{href && <a href={href}>{full?'读全文':'打开选读'} →</a>}
       <a href={s.url} rel="noreferrer" target="_blank">原刊 ↗</a>
-      {!cloudTest && !full && <button className="quiet" onClick={() => setImporting(!importing)} aria-expanded={importing}>导入原刊</button>}</div>
+      {!full && <button className="quiet" onClick={() => setImporting(!importing)} aria-expanded={importing}>导入原刊</button>}</div>
     {importing && <ImportForm url={s.url} issue={issue.id} question={issue.question} run={run}/>}
   </article>;
 }

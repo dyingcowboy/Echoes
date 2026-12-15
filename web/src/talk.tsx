@@ -3,9 +3,9 @@ import {api,go,sourceName,type Library,type Run} from './data';
 import {Glyph} from './print';
 import {TalkCompanion} from './talkCompanion';
 import {PreRead} from './preread';
-import {cloudAI,cloudTest,isPreview,physicalEditions} from './preview';
+import {isPreview,physicalEditions} from './preview';
 import {talkTurnLink,ThoughtEntryForm} from './thoughtTrail';
-import {streamReply} from './cloudAI';
+import {streamReply} from './streamReply';
 import './talk.css';
 
 type Source = {id:string;revision:string;original:string;title:string;url:string;ordinal:number};
@@ -193,9 +193,9 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
       const body={question:prompt,anchor:anchor || null,previous:turn?.id || null,
         ...(!turn && !previous && !anchor && params.get('intro')==='1' ? {from_first_visit:true} : {}),
         ...(thought ? {thought_id:thought.id} : {})};
-      const next=isPreview || (cloudTest && !cloudAI)
+      const next=isPreview
         ? await api<Conversation>('dialogue','POST',body)
-        : await streamReply(body,setPartial,cloudAI?'/api/dialogue/stream':'/api/dialogue?stream=true');
+        : await streamReply(body,setPartial);
       if(location.hash!==sentFrom)return null;
       setTurn(next);internalTurn.current=next.id;setJustArrived(Boolean(next.candidate));setRevealed(false);
       setMatches(null);setQuestion('');
@@ -232,7 +232,7 @@ export function Talk({library,run,refresh,anchor,params}:{library:Library;run:Ru
         }}/>
       <PartnerPicker/>
       <div className="partner-controls">
-        {!isPreview && !cloudTest && <PreRead shared={library.can_invite!==undefined}/>}
+        {!isPreview && <PreRead shared={library.capabilities?.shared_budget===true}/>}
         <details ref={options} className="partner-options" onBlur={e=>{
           if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false;
         }} onKeyDown={e=>{

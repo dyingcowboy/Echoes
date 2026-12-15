@@ -5,7 +5,7 @@ import {PressArt} from './pressArt';
 import {Glyph} from './print';
 import {readingTrail,type ReadingTrail} from './readingTrail';
 import {newThoughtId} from './thoughtTrail';
-import {isPreview,cloudTest,physicalEditions} from './preview';
+import {isPreview,physicalEditions} from './preview';
 import {EditionNav, SaveIssue, shelfUrl} from './issueShelf';
 import {bindingStyle,periodical,Spread} from './folio';
 import './reader.css';
@@ -400,10 +400,10 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
         const here=location.hash;
         run(async()=>{await visit(paragraph);if(location.hash===here)location.hash=talk(paragraph);});
       }}><Glyph name="talk"/>对谈</a>
-      {!cloudTest && <button aria-label="沿这段追问" onClick={()=>ask(paragraph,'')}><Glyph name="search"/>追问</button>}
+      <button aria-label="沿这段追问" onClick={()=>ask(paragraph,'')}><Glyph name="search"/>追问</button>
     </div>}
     {!edition && notice && <p className="reader-muted">{notice}</p>}
-    {!isPreview && !cloudTest && trail && !writing && !asking && ('href' in trail ?
+    {!isPreview && trail && !writing && !asking && ('href' in trail ?
       <a className="reader-trail" href={trail.href}><span>{trail.question}<small>{trail.source}</small></span><Glyph name="arrow"/></a> :
       <button className="reader-trail" onClick={()=>{
         const source=list.find(p=>p.id===trail.paragraphId);
