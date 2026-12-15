@@ -426,12 +426,16 @@ def survey_template():
     return source, images
 
 
-@router.get("/initial-art/{key}")
 def art(key: str):
     item = survey_template()[1].get(key)
     if not item:
         raise db.Problem("未找到这幅插画。", 404)
     return Response(item[1], media_type=item[0], headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+
+# Cloud builds serve pre-rendered illustrations through the static mount.
+if not db.invited():
+    router.get("/initial-art/{key}")(art)
 
 
 @router.get("/initial-visit.html", response_class=HTMLResponse)

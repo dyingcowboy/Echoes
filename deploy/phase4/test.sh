@@ -24,19 +24,17 @@ bash deploy/phase4/build.sh "$pkg"
 # Compare the distributed entry point, scripts, styles and static files byte for byte.
 # Only the questionnaire artwork is served by Python instead of the local static directory.
 pnpm --dir web run build --outDir "$tmp/local"
-diff -qr -x initial-art "$tmp/local" "$pkg/public"
-"$python_bin" -IB server/tests/preview_package.py "$pkg" --phase4
-mkdir -p "$tmp/git/deploy/phase4"
-cp app.py "$tmp/git/"
-cp deploy/phase4/app.py "$tmp/git/deploy/phase4/"
-ln -s "$(cd "$pkg" && pwd)/public" "$tmp/git/reader_web"
-"$python_bin" -IB server/tests/preview_package.py "$pkg" --phase4 --production --git-root "$tmp/git"
-"$python_bin" -IB server/tests/preview_package.py "$pkg" --phase4 --wrong-ref
+diff -qr -x initial-art "$tmp/local" "$pkg/reader_web"
+"$python_bin" -IB deploy/phase4/package.py "$pkg" --release
+"$python_bin" -IB server/tests/preview_delivery.py "$pkg"
+"$python_bin" -IB server/tests/preview_package.py "$pkg"
+"$python_bin" -IB server/tests/preview_package.py "$pkg" --production
+"$python_bin" -IB server/tests/preview_package.py "$pkg" --wrong-ref
 for suite in intro-transfer reader talk thought-flow issue-shelf; do
-  NODE_PATH="$PWD/web/node_modules" node "server/tests/$suite.cjs" "$pkg/public"
+  NODE_PATH="$PWD/web/node_modules" node "server/tests/$suite.cjs" "$pkg/reader_web"
 done
-NODE_PATH="$PWD/web/node_modules" node server/tests/mobile-magazine.cjs "$pkg/public" --invited
-NODE_PATH="$PWD/web/node_modules" node server/tests/preread.cjs "$pkg/public" --cloud
+NODE_PATH="$PWD/web/node_modules" node server/tests/mobile-magazine.cjs "$pkg/reader_web" --invited
+NODE_PATH="$PWD/web/node_modules" node server/tests/preread.cjs "$pkg/reader_web" --cloud
 pg=$(docker run -d --rm -e POSTGRES_DB=echoes_phase2 -e POSTGRES_HOST_AUTH_METHOD=trust \
     -p 127.0.0.1::5432 postgres:17-alpine)
 for i in {1..40}; do

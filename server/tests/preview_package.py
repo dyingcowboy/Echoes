@@ -40,7 +40,7 @@ def check_first_visit(root):
     assets = re.findall(r"/initial-art/[0-9a-f]{24}\.(?:jpg|png)", html)
     assert assets and len(assets) == html.count("/initial-art/")
     for name in assets + ["/first-visit.css", "/first-pair.css", "/culture-characters.webp"]:
-        assert (root / "public" / name[1:]).stat().st_size > 0, name
+        assert (root / "reader_web" / name[1:]).stat().st_size > 0, name
 
     # Exercise the packaged handler with a synthetic room and no provider calls.
     from echoes import dialogue
@@ -85,51 +85,50 @@ def check_contract(app):
     import subprocess
     from app import allowed
     local = subprocess.check_output([sys.executable, "-IB", "-c",
-        "import sys,json; sys.path.insert(0,'server'); from echoes.api import app; print(json.dumps(app.openapi()))"])
+        "import sys,json; sys.path.insert(0,'server'); from echoes.api import app; print(json.dumps(app.openapi()))"],
+        env={k: v for k, v in os.environ.items() if not k.startswith(("ECHOES_", "VERCEL"))})
     source, package = json.loads(local), app.openapi()
     invitation = {"/api/ai/usage", "/api/register", "/api/invitations"}
-    assert set(package["paths"]) == set(source["paths"]) | invitation
+    assert "/initial-art/{key}" in source["paths"]
+    assert set(package["paths"]) == (set(source["paths"]) - {"/initial-art/{key}"}) | invitation
     values = dict(spot="desk", issue="a"*32, operation="advance", key="a"*36, token="a"*32,
                   paragraph="a"*64, turn="a"*32, revision="a"*64, article="a"*64, note="a"*36)
     for path, methods in source["paths"].items():
+        if path == "/initial-art/{key}":
+            continue
         assert methods == package["paths"][path], path
-        if path in ("/api/profile", "/api/daily", "/api/budget", "/initial-art/{key}"):
-            continue  # legacy profile/selection, personal ledger, pre-rendered artwork
+        if path in ("/api/profile", "/api/daily", "/api/budget"):
+            continue  # legacy profile/selection, personal ledger
         for method in methods:
             assert re.fullmatch(allowed[method.upper()], path.format(**values)), (path, method)
     for model, schema in source["components"]["schemas"].items():
         assert package["components"]["schemas"][model] == schema, model
 
 
-async def check(root, phase4, production, wrong_ref, git_root):
+async def check(root, production, wrong_ref):
     if not sys.flags.isolated or not __debug__:
         raise SystemExit("Run with python -I -B to exclude the working tree.")
     os.environ.clear()
     deployment = "echoes-example-echoes23.vercel.app"
-    branch = "echoes-git-codex-echoes-preview-echoes23.vercel.app"
+    branch = "echoes-git-codex-reader-echoes23.vercel.app"
     os.environ.update(VERCEL="1", VERCEL_ENV="preview", VERCEL_URL=deployment,
                       VERCEL_BRANCH_URL=branch)
     if production or wrong_ref:
-        assert phase4
         os.environ.update(VERCEL_ENV="production", VERCEL_GIT_COMMIT_REF="feature" if wrong_ref else "main")
     sys.path.insert(0, str(root))
-    if git_root:
-        sys.path.insert(0, str(git_root))
     from app import app
     from echoes import api
 
     assert Path(api.__file__).resolve().is_relative_to(root)
-    assert api.db.invited() == phase4, "Expected phase4 with --phase4, otherwise phase3."
-    page = (root / "public/index.html").read_text()
+    assert api.db.invited()
+    page = (root / "reader_web/index.html").read_text()
     entry = re.search(r'<script [^>]*src="/(assets/[^"]+\.js)"', page)
     assert entry, "Missing Web entry point"
-    script = (root / "public" / entry[1]).read_text()
-    assert ("invitations" in script) == phase4, "Wrong Web build for the selected phase"
-    assert ("talk?intro=1" in script) == phase4, "Unexpected first-visit handoff"
-    if phase4:
-        check_contract(app)
-        check_first_visit(root)
-        check_selection_budget()
+    script = (root / "reader_web" / entry[1]).read_text()
+    assert "invitations" in script and "talk?intro=1" in script
+    check_contract(app)
+    check_first_visit(root)
+    check_selection_budget()
 
     async def status(host, path, method="GET", origin=None):
         headers = [(b"host", host.encode())]
@@ -158,55 +157,47 @@ async def check(root, phase4, production, wrong_ref, git_root):
         hosts = [deployment, "echoesroom.vercel.app", "echoes-three-xi.vercel.app"]
         assert await status(branch, "/health") == 400
         assert api.health()["mode"] == "production"
-    elif phase4:
-        assert await status("echoesroom.vercel.app", "/health") == 400
     else:
-        hosts.append("echoesroom.vercel.app")
-    if git_root:
-        assert await status(deployment, "/") == 200
-        assert await status(deployment, "/" + entry[1]) == 200
-        assert await status(deployment, "/first-visit.css") == 200
-        assert await status(deployment, "/app.py") == 403
+        assert await status("echoesroom.vercel.app", "/health") == 400
+    assert await status(deployment, "/") == 200
+    assert await status(deployment, "/" + entry[1]) == 200
+    assert await status(deployment, "/first-visit.css") == 200
+    for illustration in (root / "reader_web/initial-art").iterdir():
+        assert await status(deployment, "/initial-art/" + illustration.name) == 200
+    assert await status(deployment, "/app.py") == 403
     for host in hosts:
         assert await status(host, "/health") == 200, host
         assert await status(host, "/api/library") == 401
         assert await status(host, "/api/dialogue/stream", "POST") == 401
         assert await status(host, "/api/session", "POST", "https://other.invalid") == 403
         for path in ("issues", "dialogue", "import", "import/text", "media/resolve", "media/subtitles", "media/translate"):
-            assert await status(host, "/api/" + path, "POST") == (401 if phase4 else 403)
+            assert await status(host, "/api/" + path, "POST") == 401
         for op in ("pause","resume","advance"):
-            assert await status(host, "/api/issues/"+"a"*32+"/"+op, "POST") == (401 if phase4 else 403)
-        assert await status(host, "/initial-visit.html") == (401 if phase4 else 403)
+            assert await status(host, "/api/issues/"+"a"*32+"/"+op, "POST") == 401
+        assert await status(host, "/initial-visit.html") == 401
         for path in ("invitations", "onboarding/setup", "onboarding/douban", "onboarding/select", "onboarding/finish", "onboarding/follow-up"):
-            assert await status(host, "/api/" + path, "POST") == (401 if phase4 else 403)
-        assert await status(host, "/api/register", "POST") == (422 if phase4 else 403)
+            assert await status(host, "/api/" + path, "POST") == 401
+        assert await status(host, "/api/register", "POST") == 422
         assert await status(host, "/api/profile/skip", "POST") == 403
         for method, suffix in (("GET", "pre-read"), ("PUT", "pre-read"), ("PUT", "pre-read/learning"),
                                ("POST", "pre-read"), ("POST", "pre-read/source"), ("POST", "pre-read/feedback"),
                                ("GET", "bulletin/settings"), ("PUT", "bulletin/settings"),
                                ("POST", "bulletin/" + "b"*32 + "/open")):
-            assert await status(host, "/api/" + suffix, method) == (401 if phase4 else 403)
+            assert await status(host, "/api/" + suffix, method) == 401
         assert await status(host, "/api/bulletin/tick", "POST") == 403
         for method in ("GET", "POST"):
-            assert await status(host, "/api/thoughts/00000000-0000-4000-8000-000000000000/trail", method) == (401 if phase4 else 403)
+            assert await status(host, "/api/thoughts/00000000-0000-4000-8000-000000000000/trail", method) == 401
         for method, suffix in (("GET", ""), ("PUT", "/shelf"), ("DELETE", "/shelf")):
             path = "/api/issues/" + "a"*32 + suffix
-            assert await status(host, path, method) == (401 if phase4 else 403)
+            assert await status(host, path, method) == 401
     assert await status("other.vercel.app", "/health") == 400
-    if not phase4:
-        os.environ["VERCEL_ENV"] = "production"
-        assert await status(deployment, "/health") == 403
-    rules = json.loads((root / "vercel.json").read_text())["git"]["deploymentEnabled"]
-    assert rules == {"**": False, "codex/echoes-preview": True}
-    print("Phase 4" if phase4 else "Phase 3", "isolated package, routes, auth and Preview guard OK.")
+    print("Cloud entry point, routes, auth and host checks passed.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("package", type=Path)
-    parser.add_argument("--phase4", action="store_true", help="Require the invitation build and first-visit assets.")
     parser.add_argument("--production", action="store_true")
     parser.add_argument("--wrong-ref", action="store_true")
-    parser.add_argument("--git-root", type=Path)
     args = parser.parse_args()
-    asyncio.run(check(args.package.resolve(), args.phase4, args.production, args.wrong_ref, args.git_root))
+    asyncio.run(check(args.package.resolve(), args.production, args.wrong_ref))

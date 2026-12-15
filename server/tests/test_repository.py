@@ -42,32 +42,17 @@ class RepositoryTests(unittest.TestCase):
         ], cwd=ROOT, text=True)
         self.assertEqual(ignored, "")
 
-    def test_preview_only_commit_excludes_production_even_if_ignore_is_bypassed(self):
-        config = json.loads((ROOT / "vercel.json").read_text())
-        marker = "[preview-only] invitation"
-        for mode, message, code in (("production", marker, 0), ("preview", marker, 1),
-                                    ("production", "ordinary release", 1)):
-            env = dict(VERCEL_ENV=mode, VERCEL_GIT_COMMIT_MESSAGE=message)
-            result = subprocess.run(["sh", "-c", config["ignoreCommand"]], cwd=ROOT, env=env)
-            self.assertEqual(result.returncode, code)
-        for message, reason in ((marker, "Production excluded"), ("", "Missing Production commit message")):
-            env = dict(VERCEL_ENV="production", VERCEL_GIT_COMMIT_REF="main",
-                       VERCEL_GIT_COMMIT_MESSAGE=message, VERCEL_GIT_COMMIT_SHA="a"*40)
-            result = subprocess.run(["bash", "deploy/phase4/vercel-build.sh"], cwd=ROOT, env=env,
-                                    text=True, capture_output=True)
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn(reason, result.stderr)
+    def test_production_requires_main(self):
+        result = subprocess.run(["bash", "deploy/phase4/vercel-build.sh"], cwd=ROOT,
+                                env=dict(VERCEL_ENV="production", VERCEL_GIT_COMMIT_REF="codex/task",
+                                         VERCEL_GIT_COMMIT_SHA="a"*40), capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
 
     def test_source_and_preview_deployment_targets(self):
         source = json.loads((ROOT / "vercel.json").read_text())
-        preview = json.loads((ROOT / "deploy/phase2/vercel.json").read_text())
         self.assertEqual(source["git"]["deploymentEnabled"], {
             "**": False, "main": True, "codex/*": True,
         })
         self.assertIn("deploy/phase4/vercel-build.sh", source["buildCommand"])
         for name in ("uv.lock", "pyproject.toml"):
             self.assertEqual((ROOT / name).read_bytes(), (ROOT / "server" / name).read_bytes())
-        self.assertEqual(preview["git"]["deploymentEnabled"], {
-            "**": False,
-            "codex/echoes-preview": True,
-        })

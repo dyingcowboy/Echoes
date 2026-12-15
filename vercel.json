@@ -8,6 +8,5 @@
       "codex/*": true
     }
   },
-  "ignoreCommand": "bash deploy/phase4/vercel-build.sh --ignore",
   "buildCommand": "npx --yes --package=pnpm@10.14.0 -- bash deploy/phase4/vercel-build.sh"
 }

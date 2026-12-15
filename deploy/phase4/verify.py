@@ -1,17 +1,17 @@
-"""Verify Production and the protected Preview. Never follow redirects with credentials."""
+"""Verify the Production deployment. Never follow redirects with credentials."""
 import argparse
 from contextlib import contextmanager
 import json
 import os
 import re
 import subprocess
-import time
+from pathlib import Path
 from http.cookiejar import CookieJar
 from urllib.error import HTTPError
 from urllib.request import Request, HTTPRedirectHandler, HTTPCookieProcessor, build_opener, ProxyHandler
 from uuid import uuid4
 
-PRODUCTION, PREVIEW = ("https://echoesroom.vercel.app", "https://echoes-git-codex-echoes-preview-echoes23.vercel.app")
+PRODUCTION = "https://echoesroom.vercel.app"
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -26,7 +26,6 @@ def require(ok, message):
 
 class Regression(Exception):
     """A deterministic product mismatch on a version we have already identified."""
-    deployment = None
 
 
 def expect(ok, reason):
@@ -34,26 +33,12 @@ def expect(ok, reason):
         raise Regression(reason)
 
 
-def identity():
-    if os.getenv("GITHUB_ACTIONS") != "true":
-        return os.environ["VERCEL_OIDC_TOKEN"]
-    require(os.environ["GITHUB_REPOSITORY"] == "dyingcowboy/Echoes" and
-            os.environ["GITHUB_REF"] == "refs/heads/main" and
-            os.environ["GITHUB_WORKFLOW"] == "Publish invited Preview", "Unexpected workflow")
-    request = Request(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"],
-                      headers={"Authorization": "Bearer " + os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"]})
-    with build_opener(NoRedirect).open(request, timeout=20) as response:
-        return json.load(response)["value"]
-
-
-def client(origin, token):
-    require(origin in (PRODUCTION, PREVIEW), "Unexpected target")
+def client():
+    origin = PRODUCTION
     opener = build_opener(NoRedirect, HTTPCookieProcessor(CookieJar()))
 
     def send(path, method="GET", body=None, expected=200, raw=False, phase=""):
         headers = {"Origin": origin}
-        if origin == PREVIEW:
-            headers["x-vercel-trusted-oidc-idp-token"] = token
         if body is not None:
             headers["Content-Type"] = "application/json"
         request = Request(origin + path, method=method, headers=headers,
@@ -88,7 +73,7 @@ def versions():
                     print(port, data.get("mode"), data.get("source") or "未知版本")
         except (OSError, ValueError):
             pass
-    data = client(PRODUCTION, None)("/health")
+    data = client()("/health")
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     dirty = bool(subprocess.check_output(["git", "status", "--porcelain"]))
     print("当前源码", head, "有未提交改动" if dirty else "")
@@ -102,9 +87,9 @@ def versions():
         print("未检测到 8765 上的个人版服务")
 
 
-def assets(send, commit):
+def assets(send, web):
     def file(path):
-        return subprocess.check_output(["git", "show", f"{commit}:public{path}"])
+        return (web / path.lstrip("/")).read_bytes()
 
     pattern = rb'(?:src|href)="(/assets/[a-zA-Z0-9_.-]+\.(?:js|css))"'
     paths = re.findall(pattern, file("/index.html"))
@@ -112,6 +97,10 @@ def assets(send, commit):
     for path in paths:
         name = path.decode()
         expect(send(name, raw=True) == file(name), f"Asset mismatch {name}")
+    art = sorted((web / "initial-art").glob("*"))
+    expect(art, "Missing questionnaire illustrations")
+    name = "/initial-art/" + art[0].name
+    expect(send(name, raw=True) == file(name), "Questionnaire illustration mismatch")
 
 
 @contextmanager
@@ -122,7 +111,7 @@ def remove_after(send, path):
         try:
             send(path, "DELETE")
         except (Exception, SystemExit):
-            # A failed cleanup must never turn an ambiguous failure into a rollback signal.
+            # Preserve the original failure when cleanup also fails.
             raise SystemExit(f"Probe and cleanup failed ({type(primary).__name__}). Check QA state.") from primary
         raise
     else:
@@ -159,58 +148,31 @@ def reader(send):
     send("/api/library", expected=401, phase="signed out")
 
 
-def verify(*, production=False):
-    source, package = os.environ["EXPECTED_SOURCE"], os.environ["DEPLOYED"]
-    require(all(re.fullmatch("[a-f0-9]{40}", x) for x in (source, package)), "Missing version")
-    mode, origin, commit = (("production", PRODUCTION, source) if production
-                            else ("preview", PREVIEW, package))
-    send = client(origin, None if production else identity())
+def verify(folder):
+    source = os.environ["GITHUB_SHA"]
+    require(re.fullmatch("[a-f0-9]{40}", source) and
+            (folder / "echoes/source.sha").read_text().strip() == source, "Unexpected build version")
+    send = client()
     data = send("/health")
-    require(data.get("mode") == mode and data.get("source") == source
-            and data.get("package") == commit and data.get("deployment"), "Unexpected live version")
-    deployment = data["deployment"]
-    try:
-        assets(send, package)
-        print(origin, deployment, "source", source, "package", commit, "assets verified")
-        reader(send)
-    except Regression as error:
-        error.deployment = (deployment, origin)
-        raise
+    require(data.get("mode") == "production" and data.get("source") == source
+            and data.get("package") == source and data.get("deployment"), "Unexpected live version")
+    assets(send, folder / "reader_web")
+    print(PRODUCTION, data["deployment"], "source", source, "assets verified")
+    reader(send)
     print("QA guest login, library, first visit, reading settings, validation, note persistence, cleanup and logout OK")
-
-
-def candidate():
-    # Only two matching failures on the same freshly verified deployment qualify.
-    try:
-        verify()
-        return
-    except Regression as error:
-        first = (error.deployment, str(error))
-    print("::warning::Checking the candidate again after a product mismatch.")
-    time.sleep(12)
-    try:
-        verify()
-    except Regression as error:
-        if error.deployment and (error.deployment, str(error)) == first:
-            with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-                print("regression=true", file=output)
-        raise
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    modes = parser.add_mutually_exclusive_group()
+    modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--versions", action="store_true")
-    modes.add_argument("--candidate", action="store_true")
-    modes.add_argument("--production", action="store_true")
+    modes.add_argument("--production", type=Path)
     args = parser.parse_args()
     try:
         if args.versions:
             versions()
-        elif args.candidate:
-            candidate()
         else:
-            verify(production=args.production)
+            verify(args.production)
     except Regression as error:
         raise SystemExit(f"Cloud contract failed: {error}") from None
     except Exception as error:

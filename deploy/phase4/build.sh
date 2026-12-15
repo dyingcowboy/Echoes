@@ -9,7 +9,7 @@ out=$(cd "$out" && pwd)
 from pathlib import Path
 from deploy.phase4.package import stage_backend
 stage_backend(Path(sys.argv[1]))' "$out"
-pnpm --dir web run build --outDir "$out/public"
+pnpm --dir web run build --outDir "$out/reader_web"
 # Only the rendered questionnaire and its illustrations, never the release archive.
 PYTHONPATH=server "${PYTHON:-.venv/bin/python}" -B - "$out" <<'PY'
 import sys
@@ -18,7 +18,7 @@ from echoes.onboarding import survey_template
 out = Path(sys.argv[1])
 html, images = survey_template()
 assert html.count('__READER_CARDS__') == 1
-art = out / "public/initial-art"
+art = out / "reader_web/initial-art"
 art.mkdir()
 for key, (mime, raw) in images.items():
     if key not in html:

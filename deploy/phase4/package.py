@@ -1,4 +1,4 @@
-"""Validate the exact contents of the public, invited Preview package."""
+"""Validate the exact contents of the cloud build."""
 import argparse
 import ast
 import hashlib
@@ -10,7 +10,6 @@ import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
-BRANCH = "codex/echoes-preview"
 
 
 def source_sha():
@@ -40,9 +39,9 @@ def modules():
 COPIES = {
     **dict(modules()),
     "echoes/first-pairs.json": "server/echoes/first-pairs.json",
-    "app.py": "deploy/phase4/app.py",
+    "app.py": "app.py", "deploy/phase4/app.py": "deploy/phase4/app.py",
     "cloud.py": "deploy/phase3/cloud.py",
-    "vercel.json": "deploy/phase2/vercel.json",
+    "vercel.json": "vercel.json",
     "pyproject.toml": "server/pyproject.toml", "uv.lock": "server/uv.lock",
 }
 PRIVATE = re.compile(rb"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----|postgres(?:ql)?://[^/\s:]+:[^/\s]+@"
@@ -82,7 +81,7 @@ def validate(folder):
     # Vite also copies web/public verbatim. Reject local files accidentally added there.
     for source in tracked_files("web/public"):
         if source:
-            copies[source.removeprefix("web/")] = source
+            copies["reader_web/" + source.removeprefix("web/public/")] = source
     files = set()
     for path in folder.rglob("*"):
         name = path.relative_to(folder).as_posix()
@@ -92,10 +91,10 @@ def validate(folder):
             continue
         if not path.is_file():
             raise ValueError(f"Unexpected entry: {name!r}")
-        generated = re.fullmatch(r"public/(?:assets|initial-art)/[\w-]+\.(?:js|css|jpg|png|webp|woff2)", name)
-        if name not in copies and name not in ("public/index.html", "echoes/initial.html", "echoes/source.sha") and not generated:
+        generated = re.fullmatch(r"reader_web/(?:assets|initial-art)/[\w-]+\.(?:js|css|jpg|png|webp|woff2)", name)
+        if name not in copies and name not in ("reader_web/index.html", "echoes/initial.html", "echoes/source.sha") and not generated:
             raise ValueError(f"Unexpected file: {name!r}")
-        if name.startswith("public/") and path.suffix not in {
+        if name.startswith("reader_web/") and path.suffix not in {
                 ".js", ".css", ".html", ".png", ".jpg", ".webp", ".woff2", ".ttf", ".txt"}:
             raise ValueError(f"Unexpected public file type: {name!r}")
         data = path.read_bytes()
@@ -106,15 +105,12 @@ def validate(folder):
         if PRIVATE.search(data):
             raise ValueError(f"Possible private content in {name!r}")
         files.add(name)
-    required = set(copies) | {"public/index.html", "echoes/initial.html", "echoes/source.sha"}
+    required = set(copies) | {"reader_web/index.html", "echoes/initial.html", "echoes/source.sha"}
     if required - files:
         raise ValueError(f"Missing files: {sorted(required - files)}")
-    refs = re.findall(r'(?:src|href)="(/assets/[^"]+)"', (folder / "public/index.html").read_text())
-    if not refs or any("public" + ref not in files for ref in refs):
+    refs = re.findall(r'(?:src|href)="(/assets/[^"]+)"', (folder / "reader_web/index.html").read_text())
+    if not refs or any("reader_web" + ref not in files for ref in refs):
         raise ValueError("Missing Web entry assets")
-    config = json.loads((folder / "vercel.json").read_text())
-    if config.get("git") != {"deploymentEnabled": {"**": False, BRANCH: True}}:
-        raise ValueError("Unsafe Vercel Git target")
     source = json.loads((ROOT / "vercel.json").read_text())
     if source["git"]["deploymentEnabled"] != {"**": False, "main": True, "codex/*": True}:
         raise ValueError("Unexpected source deployment branches")
@@ -132,6 +128,6 @@ if __name__ == "__main__":
     elif args.folder:
         print("Checked package files:", validate(args.folder))
         if args.release and schema_digest() != Path(__file__).with_name("schema.sha256").read_text().strip():
-            raise SystemExit("Schema changed. Verify the Preview migration before recording its new digest.")
+            raise SystemExit("Schema changed. Verify the cloud migration before recording its new digest.")
     else:
         parser.error("supply the package directory or --schema-digest")
