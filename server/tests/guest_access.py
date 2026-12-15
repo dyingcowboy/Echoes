@@ -1,7 +1,9 @@
 """Exercise stale workers and all three budget caps on disposable PostgreSQL only."""
 from concurrent.futures import ThreadPoolExecutor
 import os
+import secrets
 import sys
+from types import SimpleNamespace
 from uuid import uuid4
 from unittest.mock import patch
 
@@ -9,7 +11,7 @@ import psycopg
 from psycopg.rows import dict_row
 
 from deploy.phase3 import cloud
-from echoes import db, rooms
+from echoes import auth, db, rooms
 
 
 def check(address):
@@ -61,6 +63,21 @@ def check(address):
         assert e.status == 401
     with db.shared() as c:
         rooms.release_guest(c, second)
+    reader = secrets.token_urlsafe(32)
+    with db.shared() as c:
+        c.execute("""INSERT INTO echoes_access.sessions(digest,slot,expires_at)
+                     VALUES(%s,0,now()+interval '1 hour')""", (auth.session_digest(reader),))
+    with psycopg.connect(admin) as lock:
+        lock.execute("SELECT slot FROM echoes_access.guests FOR UPDATE")
+        try:
+            rooms.enter_guest(SimpleNamespace(cookies={auth.COOKIE:reader}), rooms.GuestVisit(switch_reader=True))
+            raise AssertionError("No visitor rooms should be free")
+        except db.Problem as e:
+            assert e.status == 409
+        assert rooms.lookup(reader) == 0
+    with db.shared() as c:
+        c.execute("DELETE FROM echoes_access.sessions WHERE digest=%s", (auth.session_digest(reader),))
+    print("Guest capacity failure preserves the reader session.")
     print("Guest reallocation, expiry, concurrent reservations, settlement, per-visit, pool and shared caps passed.")
 
 

@@ -5,7 +5,9 @@ import './login.css';
 
 type Step = 'hello' | 'register' | 'login';
 
-export function Login({ onLogin, registration, guest }: {registration:boolean;guest:boolean;onLogin: () => Promise<void>}) {
+export function Login({ onLogin, registration, guest, active }: {
+  registration:boolean; guest:boolean; active?:'guest'|'reader'; onLogin: () => Promise<void>;
+}) {
   const [step, setStep] = useState<Step>('hello');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -27,11 +29,13 @@ export function Login({ onLogin, registration, guest }: {registration:boolean;gu
 
   async function visit() {
     if (busy) return;
+    if (active==='guest') { location.hash = '#/roam'; return; }
+    if (active==='reader' && !window.confirm('切换到游客体验会退出当前账号，原书房内容会保留。继续吗？')) return;
     setBusy(true);
     setError('');
     try {
-      await api('guest', 'POST');
-      location.hash = '#/roam';
+      await api('guest', 'POST', active==='reader' ? {switch_reader:true} : undefined);
+      if (!active) location.hash = '#/roam';
       await onLogin();
     } catch (reason) {
       setError(reason instanceof Error && !(reason instanceof TypeError)
@@ -96,15 +100,18 @@ export function Login({ onLogin, registration, guest }: {registration:boolean;gu
         <p className="login-letter">散场后，你还惦记着哪一幕？说给我听，我会顺着你的好奇，给你编一期杂志。</p>
         {error && <p role="alert">{error}</p>}
         {guest && <button className="visit-primary" onClick={visit} disabled={busy}>
-          {busy ? '正在打开书房…' : '游客尝鲜'} <Glyph name="arrow"/>
-          <span>24 小时</span>
+          {busy ? '正在打开书房…' : active==='guest' ? '继续游客体验' : '游客尝鲜'} <Glyph name="arrow"/>
+          {active!=='guest' && <span>24 小时</span>}
         </button>}
-        <div className={guest?'guest-links':'login-links'}>
+        {active ? <div className="guest-links">
+          {active==='reader' ? <button disabled={busy} onClick={()=>{location.hash='#/roam';}}>回到我的回响</button>
+            : <button onClick={()=>leaveGuest().catch(()=>setError('退出失败，请刷新后再试。'))}>退出体验并清空书房</button>}
+        </div> : <div className={guest?'guest-links':'login-links'}>
           <button className={guest?'':'visit-primary'} disabled={busy} onClick={() => show(registration ? 'register' : 'login')}>
             {registration ? '用邀请码注册' : '登录书房'} {!guest && <Glyph name="arrow"/>}
           </button>
           {registration && <button className="login-switch" disabled={busy} onClick={() => show('login')}>已有账号？<strong>登录</strong></button>}
-        </div>
+        </div>}
       </> : <>
         <div className="login-top">
           <button className="login-back" disabled={busy} onClick={() => show('hello')}><Glyph name="back"/>返回</button>

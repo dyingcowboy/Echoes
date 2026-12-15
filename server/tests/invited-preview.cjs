@@ -15,16 +15,18 @@ async function api(page,method,path,data,status=200) {
 (async()=>{
   const browser = await chromium.launch({channel:'chrome'});
   try {
-    async function open() {
+    const guestUrl=origin+'/#/guest';
+    async function open(url=origin) {
       const p=await browser.newPage({viewport:{width:390,height:844}});
       p.setDefaultTimeout(8000);
       await p.route('**/*', route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
-      await p.goto(origin);
+      await p.goto(url);
       await p.getByRole('button',{name:'用邀请码注册'}).waitFor();
       return p;
     }
     step='guest';
-    const [visitor,other]=await Promise.all([open(),open()]);
+    const [visitor,other]=await Promise.all([open(guestUrl),open()]);
+    await api(visitor,'GET','library',undefined,401);
     const enter=p=>p.getByRole('button',{name:/游客尝鲜/}).click();
     const question=p=>p.frameLocator('iframe.survey').locator('.pair-screen');
     await Promise.all([enter(visitor),enter(other)]);
@@ -37,6 +39,7 @@ async function api(page,method,path,data,status=200) {
     await api(visitor,'POST','invitations',undefined,403);
     await api(visitor,'GET','bulletin/settings',undefined,403);
     await api(visitor,'POST','guest',undefined,409);
+    await api(visitor,'POST','guest',{switch_reader:true},409);
     const survey=visitor.frameLocator('iframe.survey');
     await survey.locator('[data-pick="0"]').click();
     await survey.locator('.pair-crumb').waitFor();
@@ -47,6 +50,14 @@ async function api(page,method,path,data,status=200) {
     await visitor.reload();
     await visitor.locator('#roam-query').waitFor();
     assert((await me()).profile.onboarding_complete);
+    step='guest link with an existing visit';
+    await visitor.goto(guestUrl);
+    await visitor.reload();
+    await visitor.getByRole('button',{name:'继续游客体验'}).waitFor();
+    assert.equal(await visitor.locator('#roam-query,.masthead nav,iframe.survey').count(),0);
+    await visitor.getByRole('button',{name:'继续游客体验'}).click();
+    await visitor.locator('#roam-query').waitFor();
+    assert.equal((await me()).guest_expires_at,guest.guest_expires_at);
     step='guest issue and dialogue';
     await visitor.locator('#roam-query').fill('雨天');
     await visitor.locator('#topic-form button').click();
@@ -285,6 +296,30 @@ async function api(page,method,path,data,status=200) {
     await signIn();
     await first.locator('#roam-query').waitFor();
     assert.equal(await first.locator('iframe.survey').count(),0);
+    step='GitHub guest link with an existing reader';
+    await first.goto(guestUrl);
+    await first.reload();
+    await first.getByRole('button',{name:'回到我的回响'}).waitFor();
+    assert.equal(await first.locator('#roam-query,.masthead nav,iframe.survey').count(),0);
+    await api(first,'POST','guest',undefined,409);
+    first.once('dialog',dialog=>dialog.dismiss());
+    await enter(first);
+    assert.equal((await api(first,'GET','library')).notes[0].body,'甲的测试笔记');
+    await first.getByRole('button',{name:'回到我的回响'}).click();
+    await first.locator('#roam-query').waitFor();
+    await first.goto(guestUrl);
+    first.once('dialog',dialog=>dialog.accept());
+    await enter(first);
+    await question(first).waitFor();
+    const trial=await api(first,'GET','library');
+    assert(trial.guest_expires_at && !trial.notes.length && !trial.profile.onboarding_complete);
+    await api(first,'DELETE','session');
+    await first.goto(guestUrl);
+    await first.reload();
+    await signIn();
+    await first.locator('#roam-query').waitFor();
+    assert.equal((await api(first,'GET','library')).notes[0].body,'甲的测试笔记');
+    console.log('GitHub guest link, guest resume, reader switch, cancellation and original notes passed.');
     console.log('Invitation race, phone registration, required setup, return, card, isolation, stream and re-login passed.');
   } catch(err) {
     console.error(step,err.name,err.message.split('\n')[0].slice(0,100));

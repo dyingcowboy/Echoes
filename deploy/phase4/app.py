@@ -33,7 +33,7 @@ from cloud import INVITED_LIMIT, PreviewAI, meter, totals
 from echoes import db
 
 app.state.provider = PreviewAI()
-app.state.guest_enabled = environment == "preview"
+app.state.guest_enabled = environment == "preview" or production
 
 allowed = {
     "GET": r"/|/health|/api/(library|study/topics|articles/[^/]+|media/[^/]+)",

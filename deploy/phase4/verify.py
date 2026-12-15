@@ -119,7 +119,8 @@ def remove_after(send, path):
 
 
 def reader(send):
-    expect(send("/api/library", expected=401, phase="anonymous")["registration"], "Invitation not available")
+    entry = send("/api/library", expected=401, phase="anonymous")
+    expect(entry.get("registration") and entry.get("guest"), "Missing invitation or guest entry")
     credentials = json.loads(os.environ["ECHOES_QA_READER"])
     require(send("/api/session", "POST", credentials)["signed_in"], "QA login failed")
     with remove_after(send, "/api/session"):

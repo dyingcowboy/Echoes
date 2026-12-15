@@ -44,7 +44,10 @@ function App() {
     window.addEventListener('hashchange', navigate);
     if ('BroadcastChannel' in window) {
       tab.current = new BroadcastChannel('echoes-session');
-      tab.current.onmessage = () => { location.replace('/#/roam'); location.reload(); };
+      tab.current.onmessage = () => {
+        if (location.hash !== '#/guest') location.replace('/#/roam');
+        location.reload();
+      };
     }
     const signOut = (event: Event) => {
       if (event instanceof CustomEvent && typeof event.detail?.registration === 'boolean')
@@ -69,7 +72,8 @@ function App() {
 
   const [path, query] = hash.slice(1).split(/\?(.*)/s, 2);
   const [page = 'roam', id = '', anchor = ''] = path.split('/').filter(Boolean);
-  const firstVisit = Boolean(library) && (page === 'welcome' || !library?.profile?.onboarding_complete);
+  const guestLanding = page === 'guest' && guestEntry;
+  const firstVisit = Boolean(library) && !guestLanding && (page === 'welcome' || !library?.profile?.onboarding_complete);
   const survey = firstVisit || (Boolean(library) && page === 'portrait');
   const params = new URLSearchParams(query);
   const props = { refresh, run };
@@ -78,12 +82,14 @@ function App() {
     if(!['issue','read','media'].includes(page))catalog.current=null;
     window.scrollTo(0, 0);
     const titles: Record<string, string> = {roam:'漫游', issue:'漫游专题', media:'音视频', read:'阅读', study:id==='settings'?'设置':id==='reunion'?'书架':'书房', talk:'对谈', portrait:'文艺人格'};
-    if (!signedOut) document.title = (firstVisit ? '初次见面' : titles[page] || '漫游') + ' · 回响 Echoes';
+    if (!signedOut) document.title = (firstVisit ? '初次见面' : page==='guest' ? '游客尝鲜' : titles[page] || '漫游') + ' · 回响 Echoes';
   }, [page, id, anchor, firstVisit, signedOut]);
 
   function content() {
-    if (signedOut) return <Login registration={registration} guest={guestEntry} onLogin={async () => {
+    if (signedOut || guestLanding) return <Login registration={registration} guest={guestEntry}
+      active={library ? library.guest_expires_at ? 'guest' : 'reader' : undefined} onLogin={async () => {
       tab.current?.postMessage('login'); setError(''); await refresh();
+      if (page==='guest') location.hash = '#/roam';
     }} />;
     if (!library) return error ? <button onClick={() => run(refresh)}>重新连接</button> : <p>正在打开回响…</p>;
     if (isPreview && (survey || !['roam','read','study','talk'].includes(page))) {
@@ -105,7 +111,7 @@ function App() {
     (page==='issue' && ['shelf','study'].includes(params.get('from')||''));
   const active = inStudy ? 'study' : ['media','read','issue'].includes(page) ? 'roam' : page;
   const reader = Boolean(library && !survey && page==='read');
-  const navigation = Boolean(library && !firstVisit && !reader);
+  const navigation = Boolean(library && !guestLanding && !firstVisit && !reader);
   return <div className={navigation ? 'journal with-tabs' : 'journal'}>
     {!reader && <Masthead active={active} navigate={navigation} endGuest={firstVisit && library?.guest_expires_at ? ()=>run(leaveGuest) : undefined} visiting={!isPreview && page==='roam'}/>}
     {isPreview && !reader && <p style={{textAlign:'center',fontSize:13,color:'#805332'}}>回响试读版 · 仅供浏览，未连接私人书房与 AI 服务</p>}

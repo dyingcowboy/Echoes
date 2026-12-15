@@ -5,7 +5,7 @@ import secrets
 
 import bcrypt
 from fastapi import APIRouter, Request
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from . import auth, db
 
@@ -64,9 +64,15 @@ def release_guest(conn, guest):
         clear_guest(conn, row["slot"])
 
 
+class GuestVisit(BaseModel):
+    switch_reader: bool = False
+
+
 @router.post("/api/guest")
-def enter_guest(request: Request):
-    if lookup(request.cookies.get(auth.COOKIE)) is not None:
+def enter_guest(request: Request, body: GuestVisit | None = None):
+    cookie = request.cookies.get(auth.COOKIE)
+    current = lookup(cookie)
+    if isinstance(current, db.Guest) or (current is not None and not (body and body.switch_reader)):
         raise db.Problem("你已有打开的书房，请刷新后继续。", 409)
     throttle("guest.visit")
     token = "g." + secrets.token_urlsafe(32)
@@ -76,6 +82,12 @@ def enter_guest(request: Request):
             ORDER BY expires_at NULLS FIRST,slot LIMIT 1 FOR UPDATE SKIP LOCKED""").fetchone()
         if not row:
             raise db.Problem("游客书房暂时坐满了，请稍后再来。", 409)
+        if current is not None:
+            # Switch only this browser, and only if the new room can be opened.
+            removed = conn.execute("""DELETE FROM echoes_access.sessions
+                WHERE digest=%s AND slot=%s RETURNING slot""", (auth.session_digest(cookie), current)).fetchone()
+            if not removed:
+                raise db.Problem("登录状态已变化，请刷新后继续。", 409)
         if row["digest"] is not None:
             clear_guest(conn, row["slot"])
         conn.execute("""UPDATE echoes_access.guests SET digest=%s,expires_at=now()+interval '24 hours'

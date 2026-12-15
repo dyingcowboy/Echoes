@@ -153,15 +153,12 @@ async def check(root, production, wrong_ref):
         assert await status(deployment, "/health") == 403
         return
     hosts = [deployment, branch]
+    assert app.state.guest_enabled
     if production:
-        assert not app.state.guest_enabled
-        assert await status(deployment, "/api/guest", "POST") == 403
         hosts = [deployment, "echoesroom.vercel.app", "echoes-three-xi.vercel.app"]
         assert await status(branch, "/health") == 400
         assert api.health()["mode"] == "production"
     else:
-        assert app.state.guest_enabled
-        assert await status(deployment, "/api/guest", "POST", "https://other.invalid") == 403
         assert await status("echoesroom.vercel.app", "/health") == 400
     assert await status(deployment, "/") == 200
     assert await status(deployment, "/" + entry[1]) == 200
@@ -172,6 +169,9 @@ async def check(root, production, wrong_ref):
     for host in hosts:
         assert await status(host, "/health") == 200, host
         assert await status(host, "/api/library") == 401
+        assert await status(host, "/api/guest", "POST", "https://other.invalid") == 403
+        with patch.object(api.rooms, "throttle", side_effect=api.db.Problem("full", 409)):
+            assert await status(host, "/api/guest", "POST") == 409
         assert await status(host, "/api/dialogue/stream", "POST") == 401
         assert await status(host, "/api/session", "POST", "https://other.invalid") == 403
         for path in ("issues", "dialogue", "import", "import/text", "media/resolve", "media/subtitles", "media/translate"):

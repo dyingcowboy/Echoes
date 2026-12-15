@@ -1,6 +1,6 @@
 # 回响 Echoes
 
-[在线体验回响](https://echoesroom.vercel.app/)
+[在线体验回响 · 游客尝鲜](https://echoesroom.vercel.app/#/guest)
 
 <p align="center">
   <img src="web/public/study.jpg" alt="回响的书房，窗边是书架和书桌，黑猫尤利西斯坐在桌上" width="41%">
