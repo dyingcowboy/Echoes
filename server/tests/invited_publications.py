@@ -35,7 +35,7 @@ def search(query):
     slug = sha256(query.encode()).hexdigest()[:12]
     suffix = 'preview' if '只有摘要' in query else 'article'
     if 'Llewyn' in query:
-        suffix = 'original' if 'Creative Commons' in query else 'review'
+        suffix = 'original' if 'full text' in query else 'review'
         suffix = next((key for key in reviews if key in query),suffix)
         return [{"url":f"https://example.org/{slug}/{suffix}","site_name":"Film Journal",
                  "title":"Listening to Llewyn","content":"Misleading search text"}]
@@ -58,7 +58,6 @@ def publication(url, **kwargs):
         author,title,lines=reviews[key]
         text="".join(f"<p>{line}</p>" for line,_ in lines)
         html = f"""<meta name="author" content="{author}">
-        <link rel="license" href="https://creativecommons.org/licenses/by/4.0/">
         <article><h1>{title}</h1>{text}</article>"""
     return url, "text/html", html.encode(), "utf-8"
 

@@ -59,6 +59,7 @@ class FullTextSelection(unittest.TestCase):
                 for call in provider.generate.call_args_list[:4]:
                     self.assertTrue(call.args[0].startswith(editorial.MAGAZINE_POLICY))
                 self.assertIn("原作者全文",editorial.MAGAZINE_POLICY)
+                self.assertIn("不以版权声明、许可类型或有无开放许可标识筛选或降权",editorial.MAGAZINE_POLICY)
                 self.assertTrue(detail["shelf_readable"])
                 item,=detail["sources"]
                 self.assertEqual((item["coverage"],item["url"]),("editorial",url))
@@ -80,9 +81,8 @@ class FullTextSelection(unittest.TestCase):
                 self.assertNotIn(review[1],json.dumps(detail,ensure_ascii=False))
                 self.assertNotIn("Misleading snippet",json.dumps(detail,ensure_ascii=False))
 
-                # Same first hit, but a reading request must keep searching for a full original.
+                # Same first hit, but a reading request accepts the public original immediately.
                 plan["steps"][0]["sites"]=[]
-                alternate="https://journal.example.org/music"
                 mirror="https://journal.example.org/reprint"
                 other="https://journal.example.org/encore"
                 extra=["A different record.","The circular ending leaves the singer stranded back at his beginning."]
@@ -98,19 +98,19 @@ class FullTextSelection(unittest.TestCase):
                     return page(target,**kw)
                 second=False
                 provider=Mock()
-                provider.search.side_effect=[[{"url":url}],[{"url":alternate}],[{"url":mirror},{"url":other}]]
+                provider.search.side_effect=[[{"url":url}],[{"url":mirror},{"url":other}]]
                 provider.generate.side_effect=[json.dumps(plan),'{"ref":1,"answers_question":true}',
                     "歌手独自唱完那首歌。",'{"0":"清晨。","1":"桌边。","2":"台上。","3":"那首曲子。"}',"听一听歌声中的停顿。"]
                 with patch.object(editorial,"public_page",side_effect=open_copy), \
                         patch.object(editorial,"independent_review") as writer:
                     editorial.run_issue(fresh,new_run,provider,transaction=lambda:nullcontext(conn))
                 writer.assert_not_called()
-                self.assertEqual(provider.search.call_count,3)
+                self.assertEqual(provider.search.call_count,2)
                 detail=api.get_issue(fresh)
                 self.assertEqual(detail["state"],"partial",detail.get("error"))
                 self.assertTrue(detail["translation_progress"]["more_sources"])
                 item,=detail["sources"]
-                self.assertEqual((item["coverage"],item["url"],item["byline"]),("full",alternate,"Jo"))
+                self.assertEqual((item["coverage"],item["url"],item["byline"]),("full",url,"Jo"))
                 article=db.read_article(conn,item["revision"])
                 self.assertEqual([p["original"] for p in article["paragraphs"]],review)
                 self.assertEqual(editorial.create(conn,original),(fresh,None))
@@ -133,7 +133,7 @@ class FullTextSelection(unittest.TestCase):
                 provider.generate.side_effect=['{"0":"结尾回到了开头。"}','{"opening":"清晨。","bridges":[]}']
                 detail=resume()
                 self.assertEqual(detail["state"],"ready",detail.get("error"))
-                self.assertEqual(provider.search.call_count,4)
+                self.assertEqual(provider.search.call_count,3)
                 self.assertEqual(json.loads(provider.generate.call_args_list[-2].args[1]),{"0":extra[1]})
                 self.assertEqual(detail["translation_progress"]["done"],6)
                 self.assertEqual([p["translation"] for p in db.read_article(conn,detail["sources"][1]["revision"])["paragraphs"]],
@@ -307,7 +307,7 @@ class FullTextSelection(unittest.TestCase):
                 query='"You Can See Everything" film review'
                 goal="找到《You Can See Everything》的影评，确认导演与年份。"
                 step={"goal":goal,"query":query,"work":"You Can See Everything","primary":False}
-                for outcome in ("no_results","unavailable","restricted","unselected","denied","timeout"):
+                for outcome in ("no_results","unavailable","unlicensed","unselected","denied","timeout"):
                     with self.subTest(outcome=outcome):
                         request="请回响写一篇影评 " if outcome=="timeout" else "想看影评 "
                         issue,run=editorial.create(conn,request+outcome)
@@ -330,10 +330,11 @@ class FullTextSelection(unittest.TestCase):
                         detail=api.get_issue(issue)
                         self.assertEqual(detail["state"],"empty",detail["error"])
                         self.assertEqual(detail["introduction"],"")
-                        self.assertEqual(detail["empty_reason"],"unavailable" if outcome in ("denied","timeout") else outcome)
+                        self.assertEqual(detail["empty_reason"],"unavailable" if outcome in ("denied","timeout") else
+                                         "unselected" if outcome=="unlicensed" else outcome)
                         self.assertEqual(editor.fetch.call_count,1 if outcome=="timeout" else 0)
                         self.assertNotIn(goal,json.dumps(detail,ensure_ascii=False))
-                        expected=[query] if outcome=="unselected" else [query,query+' "Creative Commons"']
+                        expected=[query] if outcome in ("unselected","unlicensed") else [query,query+' "full text"']
                         self.assertEqual([c.args[0] for c in editor.search.call_args_list],expected)
                 self.assertEqual(db.rows(conn,"SELECT id FROM revisions"),[])
             finally:
@@ -383,9 +384,6 @@ class FullTextSelection(unittest.TestCase):
                        ["First.","Log in to read the article."],["First.","Next page"]):
             self.assertFalse(editorial.full_article(blocks,{}))
         self.assertFalse(editorial.full_article(["First.","Last."],{"incomplete":True}))
-        for url in ("https://creativecommons.org/licenses/by-nd/4.0/",
-                    "https://creativecommons.org.fake.example.org/licenses/by/4.0/"):
-            self.assertFalse(editorial.open_license(url))
 
     def test_search_finds_urls_only_and_follows_the_publishers_full_text_link(self):
         url="https://press.example.org/story"
@@ -545,32 +543,32 @@ class FullTextSelection(unittest.TestCase):
                 conn.rollback()
 
     @unittest.skipUnless(os.getenv("DATABASE_URL"),"requires PostgreSQL DATABASE_URL")
-    def test_retry_looks_for_open_copy_without_changing_the_question(self):
+    def test_retry_finds_public_full_text_without_license(self):
         with db.transaction() as conn:
             try:
                 schema="retry_"+uuid4().hex
                 conn.execute("CREATE SCHEMA "+schema)
                 conn.execute("SET LOCAL search_path TO "+schema)
                 db.migrate(conn)
-                question="拍对话时怎样保留听者的反应？"
+                question="中国文化的传统"
                 issue,run=editorial.create(conn,question)
                 editor=Mock()
                 editor.generate.side_effect=[
-                    '{"steps":[{"goal":"反应镜头","query":"filming listener reactions","medium":"text"}]}',
-                    '{"ref":1,"answers_question":true,"primary":true}',"摄影师怎样捕捉听者的神情。","镜头对准听者。"]
+                    '{"steps":[{"goal":"礼俗","query":"中国文化的传统","medium":"text"}]}',
+                    '{"ref":1,"answers_question":true,"primary":true}',"礼俗如何传承。","从一张饭桌读起。"]
                 closed={"title":"A preview","url":"https://press.example.org/closed","snippet":"Only a snippet."}
                 article={"title":"Interview","url":"https://press.example.org/open"}
                 editor.search.side_effect=[[closed],[closed,article]]
                 def fetch(url,**kwargs):
                     if url==closed["url"]:
                         raise source.RestrictedSource("正文受限")
-                    kwargs["metadata"]["license"]="https://creativecommons.org/licenses/by/4.0/"
-                    return "Interview",["On set","A second camera recorded the reaction of the listener."],[]
+                    return "礼俗与日常",["家里的饭桌","长辈动筷之后，孩子才开始吃饭。传统就藏在日复一日的饭桌礼仪中。"],[]
                 with patch.object(editorial,"public_page",side_effect=fetch) as pages:
                     editorial.run_issue(issue,run,editor,transaction=lambda:nullcontext(conn))
                 self.assertEqual([call.args[0] for call in pages.call_args_list],[closed["url"],article["url"]])
                 self.assertEqual([call.args[0] for call in editor.search.call_args_list],
-                                 ["filming listener reactions",'filming listener reactions "Creative Commons"'])
+                                 ["中国文化的传统",'中国文化的传统 全文'])
+                self.assertEqual(db.rows(conn,"SELECT notice FROM source_previews"),[])
                 editor.fetch.assert_not_called()
                 self.assertEqual(json.loads(editor.generate.call_args_list[1].args[1])["question"],question)
                 self.assertEqual(db.one(conn,"SELECT state FROM jobs WHERE id=%s",(issue,))["state"],"ready")
@@ -579,7 +577,7 @@ class FullTextSelection(unittest.TestCase):
                 conn.rollback()
 
     @unittest.skipUnless(os.getenv("DATABASE_URL"),"requires PostgreSQL DATABASE_URL")
-    def test_only_matching_authorized_versions_and_no_mirrors(self):
+    def test_public_revision_without_license_wins_over_mirrors_and_previews(self):
         with db.transaction() as conn:
             try:
                 schema="magazine_"+uuid4().hex
@@ -602,7 +600,7 @@ class FullTextSelection(unittest.TestCase):
                 step={"goal":"Author interview","query":"writing a novel","primary":False,"full_text":True}
                 with patch.object(editorial,"public_page",side_effect=page):
                     self.assertTrue(editorial.prepare_candidates(issue,run,sources,step,None,lambda:nullcontext(conn),set()))
-                self.assertEqual([s["title"] for s in sources if s.get("blocks")],["saved"])
+                self.assertEqual([s["title"] for s in sources if s.get("blocks")],["changed"])
                 self.assertEqual(db.one(conn,"SELECT count(*) AS n FROM revisions")["n"],2)
                 self.assertEqual(db.one(conn,"SELECT count(*) AS n FROM visits")["n"],0)
             finally:
