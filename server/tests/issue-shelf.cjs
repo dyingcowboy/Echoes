@@ -124,7 +124,11 @@ async function until(test) {
   await until(()=>find('.magazine-contents a'));
   assert.match(find('.magazine-contents a').hash,/essay\/first/);
   assert.equal(issue.resume_paragraph,'end');
-  find('.issue-blurb .read-issue').click();
+  assert.equal(find('.issue-blurb .read-issue'),null);
+  assert.doesNotMatch(find('.issue-opening').textContent,/接着读|含剧透|英文影评另开原刊/);
+  find('.magazine>a').click();
+  await until(()=>find('.saved-issues .read-issue[href*="open=1"]'));
+  find('.saved-issues .read-issue').click();
   await until(()=>find('#line-end') && w.location.hash.startsWith('#/read/essay/end?'));
   assert.match(find('.reader-back').hash,/from=shelf/);
   assert.equal(find('.reader-lead .folio-print').getAttribute('aria-label'),'本期主题版画');
@@ -134,7 +138,7 @@ async function until(test) {
   assert.equal(find('.issue-binding>small'),null);
   assert.match(find('.issue-letter small').textContent,/AI 编选/);
   assert.ok(find('.issue-letter').textContent.endsWith(issue.introduction));
-  assert.match(find('.read-issue').hash,/essay\/end/);
+  assert.equal(find('.issue-blurb .read-issue'),null);
   find('.magazine>a').click();
   await until(()=>find('.saved-issues button:not([aria-label])'));
   find('.shelf-control button').click();
@@ -150,8 +154,9 @@ async function until(test) {
   assert.ok(find('#row-issues .shelf-magazine'));
   assert.equal(find('.rack-index strong').textContent,other.title);
   assert.equal(other.resume_paragraph,undefined);
-  open('#/study/issues');
+  open('#/study/issues?issue=film');
   await until(()=>find('.archive-issues .folio-current'));
+  assert.match(find('.archive-issues .read-issue').hash,/essay\/end\?.*via=study/);
   assert.equal(find('a[href*="/issue/old"]'),null);
   assert.equal(hidden.saved,true);
   console.log('OK: cover, explicit save and retry, unread shelf, links, resume after reopen, remove without losing visits.');

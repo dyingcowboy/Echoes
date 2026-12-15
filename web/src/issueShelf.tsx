@@ -26,7 +26,7 @@ export function sourceUrl(issue: Issue, source: Link, from: string, start:'openi
   return '';
 }
 
-export function resumeUrl(issue: Issue, from: string) {
+export function resumeUrl(issue: IssueSummary, from: string) {
   if (issue.resume_revision && issue.resume_paragraph) {
     try {
       const local = JSON.parse(localStorage.getItem('echoes.issue.position.'+issue.id) || 'null');
@@ -142,7 +142,6 @@ export function IssueGuide({issue,onShelf=false}:{issue:Issue;onShelf?:boolean})
 }
 
 export function IssueOpening({issue,from,refresh,children}:{issue:Issue;from:string;refresh:Refresh;children?:React.ReactNode}) {
-  const href=resumeUrl(issue,from);
   const book=periodical(issue);
   return <section className="issue-opening">
     <div className="issue-binding"><Volume book={book} href="" solo/></div>
@@ -152,11 +151,10 @@ export function IssueOpening({issue,from,refresh,children}:{issue:Issue;from:str
       {issue.title && issue.title!==issue.question && <p className="issue-question">{issue.question}</p>}
       {children}
       {!children && <IssueGuide issue={issue} onShelf/>}
-      {(!children || href) && <div className="issue-tools">
-        {href && <a className="read-issue" href={href}>接着读 →</a>}
-        {!children && !issue.sources.some(s=>sourceUrl(issue,s,from)) &&
+      {!children && <div className="issue-tools">
+        {!issue.sources.some(s=>sourceUrl(issue,s,from)) &&
           <small>本期仅有来源预览或链接，请从下方访问原刊。</small>}
-        {!children && <SaveIssue issue={issue} refresh={refresh}/>}
+        <SaveIssue issue={issue} refresh={refresh}/>
       </div>}
       {!children && <nav className="issue-contents" aria-label="本期来源">
         {issue.sources.map((source,i)=>{

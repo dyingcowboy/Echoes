@@ -266,7 +266,12 @@ async function api(page,method,path,data,status=200) {
     assert(after.notes.some(n=>n.id===note&&n.latest_thought==='第二天'));
     assert.equal((await api(page,'GET',issue)).resume_paragraph,paragraph);
     await page.locator('#row-issues .shelf-magazine[href*="'+id+'"]').tap();
-    await page.locator('.issue-opening .read-issue').tap();
+    const opening=page.locator('.issue-opening');
+    await opening.locator('.magazine-contents').waitFor();
+    assert.doesNotMatch(await opening.innerText(),/接着读|含剧透|英文影评另开原刊/);
+    await page.locator('.magazine>a').tap();
+    await page.locator('.archive-issues .folio-current[data-binding="'+id+'"]').waitFor();
+    await page.locator('.archive-issues .read-issue').tap();
     await page.locator('.folio-spread').waitFor();
     assert(page.url().includes(paragraph));
     await page.locator('.reader-back').tap();
