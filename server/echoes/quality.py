@@ -7,7 +7,7 @@ GROUPS = {
     "编刊": ("issue.ready", "issue.partial", "issue.empty", "issue.failed"),
     "全文候选": ("text.available", "text.unavailable", "text.restricted", "text.duplicate"),
     "流式对谈": ("chat.saved", "chat.interrupted"),
-    "计费": ("cost.settled", "cost.uncertain", "cost.rejected", "cost.blocked"),
+    "计费": ("cost.settled", "cost.uncertain", "cost.rejected", "cost.cancelled", "cost.blocked"),
 }
 OUTCOMES = {name for names in GROUPS.values() for name in names}
 

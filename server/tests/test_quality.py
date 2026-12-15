@@ -1,9 +1,9 @@
 from contextlib import redirect_stderr
 from io import StringIO
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from echoes import dialogue, quality
+from echoes import db, dialogue, quality
 
 
 class QualityTests(unittest.TestCase):
@@ -31,6 +31,14 @@ class QualityTests(unittest.TestCase):
             next(events)
             events.close()
         self.assertEqual(log.getvalue().splitlines(), ["echoes_quality chat.saved", "echoes_quality chat.interrupted"])
+
+    def test_cancelled_reservation_is_not_a_paid_call(self):
+        log = StringIO()
+        conn = Mock()
+        conn.execute.return_value.fetchone.return_value = {"reserved": 9}
+        with redirect_stderr(log):
+            db.settle(conn, "test", 0, "cancelled")
+        self.assertEqual(log.getvalue().strip(), "echoes_quality cost.cancelled")
 
     def test_log_io_failure_is_not_a_reader_failure(self):
         with patch("sys.stderr.write", side_effect=OSError):

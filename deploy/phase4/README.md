@@ -76,7 +76,7 @@
 
 ## 复测
 
-从通过本地检查的干净源码提交构建。要求项目的 Python 虚拟环境、前端依赖、Docker 的 `postgres:17-alpine`、Chrome 及前端锁文件指定的 Playwright。脚本会临时占用本机 18769 端口，使用一次性 PostgreSQL、合成账号和模拟模型，不连接云端。
+从通过本地检查的干净源码提交构建。要求项目的 Python 虚拟环境、前端依赖、Docker 的 `postgres:17-alpine`、Chrome 及前端锁文件指定的 Playwright。脚本为每个测试服务分别绑定本机随机端口，使用一次性 PostgreSQL、合成账号和模拟模型，不连接云端。
 
 ```bash
 bash scripts/check-ci.sh

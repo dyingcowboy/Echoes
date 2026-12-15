@@ -1,5 +1,6 @@
 """Check only the two protected Preview aliases. Never follow redirects with credentials."""
 import argparse
+from contextlib import contextmanager
 import json
 import os
 import re
@@ -60,13 +61,13 @@ def client(origin, token):
         except HTTPError as error:
             response = error
         with response:
+            route = "/api/notes" if path.startswith("/api/notes/") else path
             if response.status != expected and path != "/health" and response.status in (200, 201, 202, 204, 404, 405, 422):
                 # Suppress dynamic paths and never use a provider response body as a failure reason.
-                route = "/api/notes" if path.startswith("/api/notes/") else path
                 raise Regression(f"{method} {route} expected {expected}, got {response.status}")
-            require(response.status == expected, f"{method} {path} returned HTTP {response.status}")
+            require(response.status == expected, f"{method} {route} returned HTTP {response.status}")
             if path.startswith("/api/"):
-                expect("no-store" in response.headers.get("Cache-Control", ""), "Missing private cache guard")
+                expect("no-store" in response.headers.get("Cache-Control", ""), f"{method} {route} ({expected}) missing private cache guard")
             return response.read() if raw else json.load(response)
     return send
 
@@ -109,16 +110,32 @@ def assets(send, commit):
         expect(send(name, raw=True) == file(name), f"Asset mismatch {name}")
 
 
+@contextmanager
+def remove_after(send, path):
+    try:
+        yield
+    except (Exception, SystemExit) as primary:
+        try:
+            send(path, "DELETE")
+        except (Exception, SystemExit):
+            # A failed cleanup must never turn an ambiguous failure into a rollback signal.
+            raise SystemExit(f"Probe and cleanup failed ({type(primary).__name__}). Check QA state.") from primary
+        raise
+    else:
+        send(path, "DELETE")
+
+
 def reader(send):
     expect(send("/api/library", expected=401)["registration"], "Invitation not available")
     credentials = json.loads(os.environ["ECHOES_QA_READER"])
     require(send("/api/session", "POST", credentials)["signed_in"], "QA login failed")
-    try:
+    with remove_after(send, "/api/session"):
         library = send("/api/library")
         require(library["can_invite"] is False and library["capabilities"]["shared_budget"], "QA must be a guest")
-        expect(all(isinstance(library.get(k), list) for k in ("issues", "visits", "notes", "turns")), "Bad library")
-        expect("has_examples" in send("/api/pre-read") and "enabled" in send("/api/bulletin/settings"),
-                "Reading services unavailable")
+        for field in ("issues", "visits", "notes", "turns"):
+            expect(isinstance(library.get(field), list), f"Bad /api/library field {field}")
+        expect("has_examples" in send("/api/pre-read"), "Missing /api/pre-read has_examples")
+        expect("enabled" in send("/api/bulletin/settings"), "Missing /api/bulletin/settings enabled")
         usage = send("/api/ai/usage")
         if usage["upper_yuan"] >= usage["limit_yuan"] * 0.8:
             print("::warning::Shared Preview budget has reached 80% of its cap.")
@@ -129,15 +146,11 @@ def reader(send):
         send("/api/issues", "POST", {"question": "x"*501}, expected=422)
         key = str(uuid4())
         path = "/api/notes/" + key
-        try:
+        with remove_after(send, path):
             send(path, "PUT", {"body": "发布验收 " + key})
             expect(any(note["id"] == key and note["body"] == "发布验收 " + key
                         for note in send("/api/library")["notes"]), "Note did not persist")
-        finally:
-            send(path, "DELETE")
         expect(all(note["id"] != key for note in send("/api/library")["notes"]), "Cleanup failed")
-    finally:
-        send("/api/session", "DELETE")
     send("/api/library", expected=401)
 
 
@@ -158,9 +171,10 @@ def verify():
             send = client(origin, token)
             assets(send, package)
             print(origin, deployment, "source", source, "package", package, "assets verified")
-        reader(client(ORIGINS[0], token))
+        origin = ORIGINS[0]
+        reader(client(origin, token))
     except Regression as error:
-        error.deployment = deployment
+        error.deployment = (deployment, origin)
         raise
     print("QA guest login, library, first visit, reading settings, validation, note persistence, cleanup and logout OK")
 

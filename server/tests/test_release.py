@@ -22,6 +22,7 @@ class ReleaseTests(unittest.TestCase):
         self.client = verify.client
         self.enterContext(patch.object(verify, "client", return_value=self.send))
         self.enterContext(patch.object(verify, "assets"))
+        self.real_reader = verify.reader
         self.reader = self.enterContext(patch.object(verify, "reader"))
         self.health = dict(mode="preview", source="a"*40, package="b"*40, deployment="one")
         self.send.return_value = self.health
@@ -55,6 +56,22 @@ class ReleaseTests(unittest.TestCase):
         self.send.side_effect = [self.health, dict(self.health, package="c"*40)]
         with self.assertRaisesRegex(SystemExit, "Unexpected live version"):
             verify.candidate()
+        self.assertFalse(self.output.exists())
+
+    def test_different_reader_contracts_and_cleanup_cannot_combine(self):
+        self.reader.side_effect = self.real_reader
+        self.enterContext(patch.dict(os.environ, ECHOES_QA_READER="{}"))
+        library = dict(can_invite=False, capabilities={"shared_budget": True},
+                       issues=[], visits=[], notes=[], turns=[])
+        start = [self.health, self.health, {"registration": True}, {"signed_in": True}, library]
+        self.send.side_effect = start + [{}, {}] + start + [{"has_examples": False}, {}, {}]
+        with self.assertRaisesRegex(verify.Regression, "bulletin/settings"):
+            verify.candidate()
+        self.assertFalse(self.output.exists())
+        self.send.side_effect = start + [TimeoutError(), verify.Regression("logout 404")]
+        with self.assertRaisesRegex(SystemExit, "cleanup failed") as error:
+            verify.candidate()
+        self.assertIsInstance(error.exception.__cause__, TimeoutError)
         self.assertFalse(self.output.exists())
 
     def test_transport_errors_are_not_product_failures(self):

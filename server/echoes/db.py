@@ -212,4 +212,4 @@ def settle(conn, key, amount, status):
                         RETURNING reserved""",(amount,status,key)).fetchone()
     if item:
         conn.execute("UPDATE budget SET committed=committed+%s WHERE id=1",(amount-item["reserved"],))
-        quality.record({"uncertain": "cost.uncertain", "rejected": "cost.rejected"}.get(status, "cost.settled"))
+        quality.record("cost.settled" if status in ("accounted", "usage_upper_bound") else "cost." + status)

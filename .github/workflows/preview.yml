@@ -132,7 +132,7 @@ jobs:
 
   verify:
     needs: publish
-    if: needs.publish.outputs.commit != '' && inputs.dry_run != true
+    if: "!cancelled() && needs.publish.result == 'success' && needs.publish.outputs.commit != '' && inputs.dry_run != true"
     runs-on: ubuntu-24.04
     timeout-minutes: 9
     environment: invited-verification
