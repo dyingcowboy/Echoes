@@ -2,7 +2,6 @@
 html {scroll-padding-block: 64px calc(var(--dock) + 16px)}
 html:has(.reader-page,.roam-page,.study-archive,.magazine) {scrollbar-gutter:stable}
 html:has(dialog[open]) {overflow:hidden}
-.book-login :is(input,select) {font-size:16px}
 .study-archive form textarea {width:100%}
 .study-archive .shelf-book summary {list-style:none;position:relative;padding-right:26px}
 .study-archive .shelf-book summary::-webkit-details-marker {display:none}

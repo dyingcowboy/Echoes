@@ -78,9 +78,9 @@ function changeSetupMark(mark) {
   setupFields();
 }
 
-function encorePanel({encore,mark}) {
+function encorePanel({encore}) {
   if (!encore) return `<button type="button" class="encore-entry" data-setup="bonus">
-    <span>＋ AI 加映一题</span><small>${mark?'参考你的选择和豆瓣标记':'循着刚才的选择，换一幕'}</small>
+    AI 加映一题
   </button>`;
   return `<div class="encore-pick">
     ${pairArt(encore.detail.id)}
@@ -93,28 +93,34 @@ function encorePanel({encore,mark}) {
 function setupFields() {
   const {first,detail,mark} = view.setup;
   shell(`<section class="setup-page setup-review">
-    <div class="pair-edition">文艺 MBTI　·　${detail?'给你的题词':'豆瓣书影音'}</div>
+    <div class="pair-edition">${detail?'尤利西斯给你的题词':'豆瓣书影音'}</div>
     ${detail ? setupSummary(first,detail) : '<h1 tabindex="-1">带哪部作品来认识回响？</h1>'}
-    ${detail ? encorePanel(view.setup) : ''}
+    <div class="shelf-status setup-error" role="alert"></div>
+    ${detail ? `<div class="setup-buttons">
+      <button type="button" data-setup="open" class="visit-primary">开启我的文艺卡 →</button>
+      <button type="button" data-setup="revise">改改选择</button>
+      <button type="button" data-setup="save">只保存画像</button>
+    </div>
+    ${encorePanel(view.setup)}` : ''}
     <div class="setup-fields">
+      ${detail?'<details><summary>从豆瓣带来一部作品</summary>':''}
       <form class="setup-import">
         <label for="setup-id">豆瓣 ID <small>选填</small></label>
         <div class="visit-field"><input id="setup-id" name="account" maxlength="64" autocomplete="off"
           autocapitalize="none" spellcheck="false" placeholder="个人主页里的 ID">
           <button type="submit">读取公开标记</button></div>
-        <p>点读取后才会访问豆瓣。ID 只用于查询，你选中的一部作品会留在初始画像里。</p>
+        <p>只保存你选中的一部作品，ID 仅用于查询。</p>
         <div class="shelf-status" role="status"></div>
         <div class="setup-shelf"></div>
       </form>
+      ${detail?'</details>':''}
       <div class="setup-mark" ${mark?'':'hidden'}><span>${mark?esc(mark.status+' · '+mark.title):''}</span>
         <button type="button" data-setup="clear">移除</button></div>
-      <div class="shelf-status setup-error" role="alert"></div>
     </div>
-    <div class="setup-buttons">
-      ${!detail && mark ? '<button type="button" data-setup="aiStart" class="visit-primary">让 AI 根据这部作品挑题 →</button>' : ''}
-      <button type="button" data-setup="save" class="${!detail && mark?'':'visit-primary'}">${detail?'保存并查看文艺人格 →':mark?'直接开始':'去选两张卡 →'}</button>
-      ${detail?'<button type="button" data-setup="revise">← 改改选择</button>':''}
-    </div></section>`, 'narrow');
+    ${detail ? '' : `<div class="setup-buttons">
+      ${mark ? '<button type="button" data-setup="aiStart" class="visit-primary">让 AI 根据这部作品挑题 →</button>' : ''}
+      <button type="button" data-setup="save" class="${mark?'':'visit-primary'}">${mark?'直接开始':'去选两张卡 →'}</button>
+    </div>`}</section>`, 'narrow');
   focusVisit('.setup-page h1');
 }
 
@@ -132,7 +138,7 @@ function savedSetup() {
   const {mark,encore} = saved || {};
 
   shell(`<section class="setup-page setup-saved">
-    <div class="pair-edition">文艺 MBTI　·　${saved?'初始画像':'这一次的选择'}</div>
+    <div class="pair-edition">${saved?'初始画像':'这一次的选择'}</div>
     ${setupSummary(first,detail,saved)}
     <p class="setup-ask">${saved?.portrait ? '下次，一起'+esc(saved.portrait.lead) : esc(detail.ask)}</p>
     ${encore ? `<div class="encore-note">
@@ -141,14 +147,14 @@ function savedSetup() {
         <p>在「${esc(encore.name)}」里，你选了「${esc(encore.interest)}」。</p>
       </div></div>` : ''}
     ${mark?`<p class="setup-extras">豆瓣 · ${esc(mark.status)}《${esc(mark.title)}》</p>`:''}
-    ${saved?'<p>这份初印象已存入书房。再聊几句，尤利西斯可以根据你的回答调整画像。</p>':'<button type="button" data-setup="revise">← 改改选择</button>'}
+    ${saved?'':'<button type="button" data-setup="revise">← 改改选择</button>'}
     <div class="shelf-status setup-error" role="alert"></div>
     <div class="setup-buttons">
       <button type="button" data-setup="card" class="visit-primary">领取我的文艺人格卡 →</button>
       <button type="button" data-setup="more">想再聊几句</button>
       <button type="button" data-setup="enter">${view.welcome21?'开始漫游':'回到书房'}</button>
     </div>
-    <small><a href="https://github.com/dyingcowboy/Echoes/blob/main/prototype/literary-intro/SOURCES.md" target="_blank" rel="noopener noreferrer">图像来源</a></small>
+    ${artCredits()}
   </section>`, 'narrow');
   focusVisit('.setup-page h1');
 }
@@ -157,6 +163,8 @@ function unreadSetupId(page) {
   const account = page.querySelector('#setup-id');
   if (!account.value.trim() || account.form.dataset.checked) return false;
   page.querySelector('.setup-error').textContent = '这个 ID 还没有读取。请先读取公开标记，或清空 ID 继续。';
+  const panel = account.closest('details');
+  if (panel) panel.open = true;
   account.focus();
   return true;
 }
@@ -165,9 +173,9 @@ async function submitSetup(button) {
   const page = button.closest('.setup-page');
   const error = page.querySelector('.setup-error');
   const draft = view.setup;
-  const issue = button.dataset.setup === 'card';
+  const action = button.dataset.setup;
   let body;
-  if (!issue) {
+  if (action !== 'card') {
     if (unreadSetupId(page)) return;
     if (!draft.detail) {setupScreen(); return;}
     body = {subject:draft.first.id,detail:draft.detail.id,mark:draft.mark};
@@ -175,27 +183,35 @@ async function submitSetup(button) {
   }
   const controls = page.querySelectorAll('button,input');
   controls.forEach(item=>item.disabled=true);
-  error.textContent = issue ? '尤利西斯正在写卡片…' : '正在保存…';
+  error.textContent = '';
+  const label = button.textContent;
   try {
-    if (issue) {
-      const {first,detail} = currentPair();
-      const group = pairGroups.find(items=>items.includes(first));
-      const chat = view.chat = {route:'cards',work:first.name,picks:[first.name]};
-      await issueCard(chat, [
-        {question:pairQuestion(group,null),choice:first.name,text:''},
-        {question:first.question,choice:detail.name,text:''}
-      ]);
-    } else {
+    if (body) {
+      button.textContent = '正在保存…';
       const result = await postVisit('setup',body);
       data.initial = result.initial;
       data.needsSetup = false;
       delete view.setup;
       view.stage = 'saved';
-      meet();
+      if (action==='save') return meet();
     }
+    button.textContent = '尤利西斯正在写卡片…';
+    const {first,detail} = currentPair();
+    const group = pairGroups.find(items=>items.includes(first));
+    const chat = view.chat = {route:'cards',work:first.name,picks:[first.name]};
+    await issueCard(chat, [
+      {question:pairQuestion(group,null),choice:first.name,text:''},
+      {question:first.question,choice:detail.name,text:''}
+    ], action==='open');
   } catch (e) {
-    error.textContent = e instanceof TypeError ? '没能连上书房，刚才的选择还在。请再试一次。' : e.message;
+    const message = e instanceof TypeError ? '没能连上书房，请再试一次。' : e.message;
+    if (action==='open' && !data.needsSetup) {
+      // The first write succeeded. Retry only the card, never the saved answers.
+      savedSetup();
+      document.querySelector('.setup-error').textContent = '画像已保存。' + message;
+    } else error.textContent = message;
   } finally {
+    button.textContent = label;
     controls.forEach(item=>item.disabled=false);
   }
 }
@@ -300,7 +316,7 @@ document.addEventListener('click',event=>{
       if (data.needsSetup && unreadSetupId(button.closest('.setup-page'))) return;
       draft.encore=null; draft.detail=null; setupScreen(); break;
     case 'clear': changeSetupMark(null); break;
-    case 'save': case 'card': submitSetup(button); break;
+    case 'open': case 'save': case 'card': submitSetup(button); break;
     case 'more': view.stage='topics'; view.replyMode='choices'; meet(); break;
     case 'enter': go(view.welcome21?'home':'study'); break;
   }

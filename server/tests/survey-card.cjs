@@ -60,14 +60,8 @@ async function checkSetup(browser,template) {
   for(const [width,height] of [[320,510],[390,760],[1280,760]]){
     await phone.setViewportSize({width,height});
     await phone.goto('https://echoes.test/initial-visit.html?start=onboarding');
-    const ticket=phone.getByRole('button',{name:'去挑卡片'});
-    await ticket.waitFor();
-    await snap('welcome-'+width);
-    const bounds=await ticket.boundingBox();
-    assert(bounds.y + bounds.height <= height && bounds.height>=44,'Greeting button at '+width);
-    if (width===1280) await ticket.click();
-    else await ticket.tap();
     await phone.locator('.pair-screen').waitFor();
+    assert.equal(await phone.locator('.mode-intro').count(),0);
     assert.equal(await phone.locator('.pair-screen .pick').count(),2);
 
     if (width===320 || width===390) {
@@ -112,7 +106,7 @@ async function checkSetup(browser,template) {
       assert.match(await phone.locator('.encore-note').textContent(),/形式玩家/);
       await snap('encore-saved-'+width);
       await phone.goto('https://echoes.test/initial-visit.html?start=onboarding');
-      await ticket.press('Enter');
+      await phone.locator('.pair-screen').waitFor();
       await phone.locator('[data-setup=extras]').tap();
       await phone.locator('#setup-id').fill('sample');
       await phone.locator('.setup-import button').tap();
@@ -142,7 +136,7 @@ async function checkSetup(browser,template) {
   desktop.on('pageerror',error=>errors.push(error.message));
   await desktop.route('**/*',serve);
   await desktop.goto('https://echoes.test/initial-visit.html?start=onboarding');
-  await desktop.getByRole('button',{name:'去挑卡片'}).click();
+  await desktop.locator('.pair-screen').waitFor();
   const film=desktop.locator('.pick [data-photo=chungking]');
   for (let i=0;i<12 && !await film.count();i++) await desktop.locator('[data-setup=swap]').click();
   await film.click();

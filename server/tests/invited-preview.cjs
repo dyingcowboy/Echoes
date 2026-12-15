@@ -20,7 +20,7 @@ async function api(page,method,path,data,status=200) {
       p.setDefaultTimeout(8000);
       await p.route('**/*', route=>new URL(route.request().url()).origin===origin ? route.continue() : route.abort());
       await p.goto(origin);
-      await p.locator('input[name=username]').waitFor();
+      await p.getByRole('button',{name:'用邀请码注册'}).waitFor();
       return p;
     }
     const host=await open(), first=await open(), second=await open();
@@ -39,14 +39,30 @@ async function api(page,method,path,data,status=200) {
     await api(second,'POST','register',{...credentials,invitation:randomUUID()},403);
     await api(second,'POST','register',{...register,username:owner.username},409);
     await api(second,'POST','register',{...register,password:'short'},400);
-    await first.getByText('有邀请码？注册书房 →').click();
-    for (const [key,value] of Object.entries({...register,repeat:credentials.password})) {
+    assert.equal(await first.locator('.book-login').count(),0);
+    await first.getByRole('button',{name:'用邀请码注册'}).click();
+    assert.equal(await first.locator('.book-login input').count(),3);
+    assert.equal(await first.locator('#password').getAttribute('autocomplete'),'new-password');
+    for (const [key,value] of Object.entries(register)) {
       await first.locator('input[name='+key+']').fill(value);
     }
-    await first.getByText('注册并开始初访 →').click();
+    const submit=first.getByRole('button',{name:'注册并挑卡片'});
+    await first.getByRole('button',{name:'显示密码'}).click();
+    assert.equal(await first.locator('#password').getAttribute('type'),'text');
+    await first.locator('#username').fill('a!');
+    await submit.click();
+    assert.match(await first.locator('[role=alert]').textContent(),/下划线/);
+    assert(await first.locator('#username').evaluate(el=>el===document.activeElement));
+    await first.locator('#username').fill(credentials.username);
+    await first.locator('#invitation').fill(randomUUID());
+    await submit.click();
+    await first.getByText(/邀请码无效/).waitFor();
+    assert.equal(await first.locator('#password').getAttribute('type'),'password');
+    assert(await first.locator('#password').inputValue()===credentials.password);
+    await first.locator('#invitation').fill(invitation);
+    await submit.click();
     const frame=first.frameLocator('iframe.survey');
     step='welcome';
-    await frame.getByRole('button',{name:'去挑卡片'}).click();
     await frame.locator('.pair-visit').waitFor();
     assert.equal(await frame.locator('button[data-pick]').count(),2);
     assert.equal(await frame.locator('[data-visit=leave]').count(),0);
@@ -62,11 +78,10 @@ async function api(page,method,path,data,status=200) {
       await subject.click();
     }
     const detail=frame.locator('button[data-pick="0"]',{hasText:'那盘磁带'});
-    assert.match(await frame.locator('.pair-intro').textContent(),/文艺 MBTI.*文艺人格/s);
+    assert.match(await frame.locator('.pair-intro').textContent(),/文艺人格卡.*01 \/ 02.*选两次/s);
     await pickChungking();
     await detail.waitFor();
     await first.reload();
-    await frame.getByRole('button',{name:'去挑卡片'}).click();
     await frame.locator('.pair-visit').waitFor();
     assert.equal(await first.locator('.masthead nav a[href="#/study"]').count(),0);
     assert.equal((await api(first,'GET','library')).profile.onboarding_complete,false);
@@ -82,6 +97,7 @@ async function api(page,method,path,data,status=200) {
     await detail.click();
     await frame.locator('.setup-review').waitFor();
     assert.equal(await frame.locator('input[name=tags]').count(),0);
+    await frame.locator('.setup-review summary').click();
     await frame.locator('#setup-id').fill('sample_reader');
     await frame.locator('button[data-setup=save]').click();
     assert.match(await frame.locator('.setup-error').textContent(), /还没有读取/);
@@ -160,7 +176,19 @@ async function api(page,method,path,data,status=200) {
     step='re-login';
     await api(first,'DELETE','session');
     await api(first,'GET','library',undefined,401);
-    await api(first,'POST','session',credentials);
+    await first.setViewportSize({width:1280,height:800});
+    await first.reload();
+    async function signIn() {
+      await first.getByRole('button',{name:'已有账号？登录'}).click();
+      await first.locator('#username').fill(credentials.username);
+      await first.locator('#password').fill(credentials.password);
+      await first.locator('#password').press('Enter');
+    }
+    assert.equal(new URL(first.url()).hash,'#/portrait');
+    await signIn();
+    step='return to portrait';
+    await frame.locator('.culture-flip').waitFor();
+    assert.equal(await frame.locator('.pair-visit').count(),0);
     const reopened=await api(first,'GET','library');
     assert.equal(reopened.profile.onboarding_complete,true);
     assert.equal(reopened.profile.taste,issued.taste);
@@ -178,8 +206,12 @@ async function api(page,method,path,data,status=200) {
     await first.locator('.study-settings').waitFor();
     assert.equal(await first.getByText('邀请新读者').count(),0);
     await first.getByText('退出登录',{exact:true}).click();
-    await first.locator('input[name=username]').waitFor();
+    await first.locator('#login-heading').waitFor();
     await api(first,'GET','library',undefined,401);
+    step='return to roam';
+    await signIn();
+    await first.locator('#roam-query').waitFor();
+    assert.equal(await first.locator('iframe.survey').count(),0);
     console.log('Invitation race, phone registration, required setup, return, card, isolation, stream and re-login passed.');
   } catch(err) {
     console.error(step,err.name,err.message.split('\n')[0].slice(0,100));

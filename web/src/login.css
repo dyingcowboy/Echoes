@@ -1,0 +1,76 @@
+body:has(.login-spread) {background:#faf5e8;color:var(--visit-ink)}
+.journal main.page:has(.login-spread) {margin-block:0;padding:0}
+.login-spread {
+  min-height:calc(100svh - var(--head));padding:40px 0 calc(56px + var(--safe));
+  display:grid;grid-template-columns:1.3fr 1fr;align-items:center;gap:clamp(42px,7vw,90px);
+  font-family:var(--serif);
+}
+.login-scene {
+  position:relative;padding:10px;background:#fffdf6;border:1px solid #b6a783;
+  box-shadow:3px 4px #ddd1b7,5px 7px #f6edda,6px 8px #cfc1a2,0 16px 38px #60341017;
+  transform:rotate(-1.5deg);
+}
+.login-scene img {display:block;width:100%;height:auto;aspect-ratio:1.14;object-fit:cover;object-position:74% center}
+.login-scene span {
+  position:absolute;left:9%;top:-3px;display:grid;place-items:center;width:8%;aspect-ratio:1/1.7;
+  background:#a53721;color:#ffdb94;font-size:clamp(17px,2vw,25px);padding-bottom:4%;
+  clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);
+}
+.login-copy {max-width:420px;min-width:0}
+.login-copy h1 {font:700 clamp(34px,3.5vw,46px)/1.24 var(--serif);margin:0 0 24px;outline:none}
+[data-step=hello] h1 {font-size:clamp(40px,4.5vw,60px);letter-spacing:-.045em}
+.login-letter {margin:10px 0 0;text-wrap:balance;font-size:clamp(17px,1.45vw,20px);line-height:1.85}
+.login-copy button {min-height:44px;border:0;padding:0;touch-action:manipulation}
+.login-copy button.visit-primary {
+  width:100%;min-height:54px;gap:16px;margin-top:8px;letter-spacing:.08em;font-size:18px;
+  box-shadow:inset 0 0 0 3px var(--visit-moss),inset 0 0 0 4px #dacda66e;
+}
+.login-copy .visit-primary .glyph {color:#ffdf98;width:25px;height:25px}
+.login-copy>button.visit-primary {margin-top:28px}
+.login-copy .login-switch {display:block;margin:8px auto 0;font-size:16px}
+.login-switch strong {color:var(--visit-rust);text-decoration:underline;text-underline-offset:5px}
+.login-top {display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.login-top img {display:block}
+.login-copy .login-back {display:flex;align-items:center;margin:0 0 6px -5px;color:var(--visit-rust)}
+.book-login {display:grid;gap:16px;font:16px/1.5 -apple-system,"PingFang SC",sans-serif}
+.book-login label {display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px;margin-bottom:6px}
+.book-login small {font-size:13px;color:var(--visit-faint)}
+.book-login input {display:block;width:100%;min-height:48px}
+.book-login [role=alert] {margin:0;font-size:15px}
+.login-secret {position:relative}
+.login-secret input[name=password] {padding-right:64px}
+.login-secret button {position:absolute;right:1px;top:1px;bottom:1px;width:60px;color:var(--visit-moss);font-size:15px}
+@media(max-width:899px) {
+  .login-spread {grid-template-columns:1fr;align-content:center;gap:30px;max-width:430px;margin:auto;padding:24px 0 calc(24px + var(--safe))}
+  .login-scene {padding:6px;transform:rotate(-1deg)}
+  .login-scene img {aspect-ratio:1.65;max-height:30svh;object-position:center 67%}
+  .login-copy {max-width:none}
+  [data-step=hello] h1 {font-size:clamp(26px,7.9vw,36px);letter-spacing:-.04em;margin-bottom:14px}
+  .login-copy h1 br {display:none}
+  .login-copy .visit-kicker {margin-bottom:9px}
+  .login-letter {font-size:17px;line-height:1.75}
+  .login-spread:not([data-step=hello]) .login-scene {display:none}
+}
+@media(max-width:899px) and (max-height:715px) {
+  .login-spread {padding-block:12px calc(10px + var(--safe));gap:18px}
+  .login-scene img {max-height:24svh}
+  .login-copy .visit-kicker {display:none}
+  .login-letter {font-size:16px;line-height:1.6;margin-top:6px}
+  .login-copy>button.visit-primary {margin-top:16px}
+  .login-copy .login-switch {margin-top:3px}
+  .login-top {margin:0 0 6px}
+  .login-top img {width:86px;height:auto}
+  .login-copy h1 {margin-bottom:14px}
+  .book-login {gap:12px}
+}
+@media(max-width:400px) and (max-height:595px) {
+  .login-scene img {max-height:21svh}
+  .login-copy button.visit-primary {min-height:46px;margin-top:10px}
+  .login-letter {font-size:15px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .login-copy {animation:login-appear .32s ease-out}
+  @keyframes login-appear {from {opacity:0;transform:translateY(6px)}}
+  .login-copy .glyph {transition:transform .2s ease}
+  .login-copy .visit-primary:hover .glyph {transform:translateX(4px)}
+}

@@ -1,55 +1,123 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from './data';
+import { Glyph } from './print';
+import './login.css';
+
+type Step = 'hello' | 'register' | 'login';
 
 export function Login({ onLogin, registration }: {registration:boolean;onLogin: () => Promise<void>}) {
+  const [step, setStep] = useState<Step>('hello');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [register, setRegister] = useState(false);
+  const [visible, setVisible] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  const register = step === 'register';
+
+  useEffect(() => {
+    document.title = (step === 'hello' ? '初次见面' : register ? '注册书房' : '登录') + ' · 回响 Echoes';
+    heading.current?.focus({preventScroll:true});
+    window.scrollTo(0, 0);
+  }, [step, register]);
+
+  function show(next: Step) {
+    setVisible(false);
+    setError('');
+    setStep(next);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const fields = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const username = String(fields.get('username')).trim();
+    const password = String(fields.get('password'));
+    const invitation = String(fields.get('invitation') || '').trim();
+    function invalid(field:string, message:string) {
+      setError(message);
+      form.querySelector<HTMLInputElement>(`[name="${field}"]`)?.focus();
+    }
+    if (register && !invitation) return invalid('invitation', '请输入邀请码。');
+    if (!username) return invalid('username', '请输入书房账号。');
+    if (register && !/^[a-z0-9_]{3,32}$/i.test(username))
+      return invalid('username', '账号请用 3 至 32 位英文字母、数字或下划线。');
+    if (register && ([...password.trim()].length < 10 || new TextEncoder().encode(password).length > 72))
+      return invalid('password', '密码至少 10 个字符，最多 72 字节。');
     setBusy(true);
+    setVisible(false);
     setError('');
+    let created = false;
     try {
-      const credentials = {username: fields.get('username'), password: fields.get('password'), mbti: fields.get('mbti') || null};
       if (register) {
-        if (credentials.password !== fields.get('repeat')) throw new Error('两次密码不一致，请再确认。');
-        await api('register', 'POST', {...credentials, invitation: fields.get('invitation')});
+        await api('register', 'POST', {username, password, invitation});
+        created = true;
         location.hash = '#/roam';
-      } else await api('session', 'POST', credentials);
+      } else await api('session', 'POST', {username, password});
       await onLogin();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : '暂时无法登录，请重试。');
+      if (created) {
+        show('login');
+        setError('书房已创建。请用刚才的账号和密码登录。');
+      } else {
+        setError(reason instanceof Error && !(reason instanceof TypeError)
+          ? reason.message : '暂时连不上书房，请再试一次。');
+      }
     } finally {
       setBusy(false);
     }
   }
-  return <section className="login-spread">
-    <div className="login-scene"><img src="/study.jpg" alt="回响书房的木刻版画" /></div>
-    <div className="login-copy"><h1>{register ? '创建你的书房' : '登录你的书房'}</h1>
-      {registration && <p><button type="button" className="chat-link" disabled={busy}
-        onClick={() => { setError(''); setRegister(!register); }}>
-        {register ? '已有账号，返回登录' : '有邀请码？注册书房 →'}</button></p>}
-      <form key={String(register)} className="book-login" onSubmit={submit}>
-        {register && <label>邀请码<small>由书房主人提供，24 小时内有效</small>
-          <input name="invitation" autoComplete="off" autoCapitalize="none" spellCheck={false} required maxLength={100} /></label>}
-        <label>书房账号{register && <small>3 至 32 位英文字母、数字或下划线</small>}
-          <input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
-            required maxLength={register ? 32 : 100} /></label>
-        <label>密码{register && <small>至少 10 个字符，请使用独立的测试密码</small>}
-          <input name="password" type="password" autoComplete={register ? 'new-password' : 'current-password'}
-            required minLength={register ? 10 : 1} maxLength={128} /></label>
-        {register && <label>再次输入密码<input name="repeat" type="password" autoComplete="new-password" required /></label>}
-        <label>你的 MBTI <small>选填，帮助尤利西斯初步认识你</small>
-          <select name="mbti" defaultValue=""><option value="">暂时略过</option>
-            {['ISTJ','ISFJ','INFJ','INTJ','ISTP','ISFP','INFP','INTP','ESTP','ESFP','ENFP','ENTP','ESTJ','ESFJ','ENFJ','ENTJ']
-              .map(type => <option key={type}>{type}</option>)}
-          </select>
-        </label>
-        {error && <p role="alert">{error}</p>}
-        <button className="visit-primary" disabled={busy}>{busy ? '正在打开…' : register ? '注册并开始初访 →' : '登录回响 →'}</button>
-      </form>
+
+  return <section className="login-spread" data-step={step} aria-labelledby="login-heading">
+    <div className="login-scene">
+      <img src="/study.jpg" alt="秋日的书房，黑猫坐在窗边的书桌上" width="1450" height="966" />
+      <span aria-hidden="true">✦</span>
+    </div>
+    <div className="login-copy" key={step}>
+      {step === 'hello' ? <>
+        <p className="visit-kicker">初次见面</p>
+        <h1 id="login-heading" ref={heading} tabIndex={-1}>你好，<br/>我是尤利西斯。</h1>
+        <p className="login-letter">窗边那只黑猫就是我。在回响这间私人书房里，我陪你读书，也陪你聊电影。</p>
+        <p className="login-letter">散场后，你还惦记着哪一幕？说给我听，我会顺着你的好奇，给你编一期杂志。</p>
+        <button className="visit-primary" onClick={() => show(registration ? 'register' : 'login')}>
+          {registration ? '用邀请码注册' : '登录书房'} <Glyph name="arrow"/>
+        </button>
+        {registration && <button className="login-switch" onClick={() => show('login')}>已有账号？<strong>登录</strong></button>}
+      </> : <>
+        <div className="login-top">
+          <button className="login-back" disabled={busy} onClick={() => show('hello')}><Glyph name="back"/>返回</button>
+          <img src="/ulysses-listening.webp" alt="" width="108" height="55" />
+        </div>
+        <h1 id="login-heading" ref={heading} tabIndex={-1}>{register ? '创建你的书房' : '欢迎回来。'}</h1>
+        <form className="book-login" onSubmit={submit} aria-busy={busy}>
+          {register && <div>
+            <label htmlFor="invitation">邀请码</label>
+            <input id="invitation" name="invitation" autoComplete="off" autoCapitalize="none" spellCheck={false}
+              required maxLength={100} readOnly={busy} />
+          </div>}
+          <div>
+            <label htmlFor="username">书房账号{register && <small>3–32 位英文字母、数字或下划线</small>}</label>
+            <input id="username" name="username" autoComplete="username" autoCapitalize="none" spellCheck={false}
+              required maxLength={register ? 32 : 100} readOnly={busy} />
+          </div>
+          <div>
+            <label htmlFor="password">密码{register && <small>至少 10 个字符</small>}</label>
+            <div className="login-secret">
+              <input id="password" name="password" type={visible ? 'text' : 'password'} autoCapitalize="none"
+                autoComplete={register ? 'new-password' : 'current-password'} spellCheck={false}
+                required maxLength={128} readOnly={busy} />
+              <button type="button" aria-controls="password" disabled={busy} onClick={() => setVisible(!visible)}
+                aria-label={visible ? '隐藏密码' : '显示密码'}>{visible ? '隐藏' : '显示'}</button>
+            </div>
+          </div>
+          {error && <p role="alert">{error}</p>}
+          <button className="visit-primary" disabled={busy}>
+            {busy ? (register ? '正在创建…' : '正在登录…') : (register ? '注册并挑卡片' : '登录回响')} <Glyph name="arrow"/>
+          </button>
+        </form>
+        {registration && <button className="login-switch" disabled={busy} onClick={() => show(register ? 'login' : 'register')}>
+          {register ? <>已有账号？<strong>登录</strong></> : <>有邀请码？<strong>注册书房</strong></>}
+        </button>}
+      </>}
     </div>
   </section>;
 }
@@ -69,7 +137,7 @@ export function Invitations() {
     } finally { setBusy(false); }
   }
   return <details><summary>邀请新读者</summary>
-    <p>对方需要先通过 Vercel 验证。邀请码仅显示一次，24 小时内可注册一个独立书房。所有读者共用 AI 测试额度。</p>
+    <p>邀请码仅显示一次，24 小时内可注册一间独立书房。所有读者共用 AI 测试额度。</p>
     {code ? <>
       <label>本次邀请码 <input aria-label="本次邀请码" value={code} readOnly onFocus={e => e.currentTarget.select()}/></label>
       <button onClick={async () => {

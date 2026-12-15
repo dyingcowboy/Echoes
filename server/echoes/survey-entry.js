@@ -16,6 +16,8 @@ function leaveVisit() {
 }
 
 function welcomeVisit() {
+  // First-time readers have already met Ulysses before signing in.
+  if (data.needsSetup) return setupScreen();
   shell(`<div class="visit-edition"><section class="mode-intro">
     <div class="visit-window"><img src="/study.jpg" alt="书房窗前，黑猫尤利西斯坐在书桌上等你" width="1450" height="966"></div>
     <div class="visit-letter"><p class="visit-kicker">初次见面</p>
@@ -211,7 +213,7 @@ function showCultureCard(card) {
   const sealed = view.cardFace === 'sealed';
   const title = card.title || traits18[characterKey(card)]?.[0] || '我的文艺名片';
   const greeting = card.greeting || '初次见面，我是尤利西斯。等你挑一部想聊的作品，我们就从那里开始。';
-  shell(`<section class="card-table"><h1 class="card-heading">${sealed?'你的文艺卡到了':'我的文艺卡'}</h1>
+  shell(`<section class="card-table${view.cardFace==='opening'?' opening':''}"><h1 class="card-heading">${sealed?'你的文艺卡到了':'我的文艺卡'}</h1>
     <button type="button" class="culture-flip" data-visit="flip" data-face="${sealed?'sealed':'front'}"
       aria-label="${sealed?'揭开我的文艺卡':esc(title)+'，翻到背面'}"><span class="card-leaf">
       <span class="paper-front" aria-hidden="true">${cardFront(card)}</span><span class="paper-back" aria-hidden="true">
@@ -223,6 +225,7 @@ function showCultureCard(card) {
       ${characterKey(card) ? visitButton('share','分享文艺卡') : ''}
       ${card.source==='douban' && !characterKey(card) && card.entries?.length ? visitButton('continueShelf','完成初访') : ''}</div>
     <div class="visit-afterword" ${sealed?'hidden':''}>${reviewVisit(card)}${history18()}</div></section>`,'narrow');
+  if (view.cardFace==='opening') view.cardFace='front';
   window.scrollTo(0,0);
 }
 
@@ -323,12 +326,27 @@ function flipCard(button) {
   document.querySelector('.card-heading').textContent='我的文艺卡';
 }
 
+function artCredits() {
+  return '<small><a href="https://github.com/dyingcowboy/Echoes/blob/main/prototype/literary-intro/SOURCES.md" target="_blank" rel="noopener noreferrer">图像来源</a></small>';
+}
+
 function reviewVisit(card) {
   const conversation = card.conversation;
   if (!conversation?.replies?.length) return '';
   const rows = conversation.replies.map(reply=>`<dt>${esc(reply.question)}</dt>
     ${reply.choice?`<dd><small>我选的</small>${esc(reply.choice)}</dd>`:''}
     ${reply.text?`<dd><small>我写的</small>${esc(reply.text)}</dd>`:''}`).join('');
+  const initial = conversation.initial;
+  if (conversation.route==='cards' && initial?.portrait && conversation.work===initial.name &&
+      conversation.replies[1]?.choice===initial.focus) {
+    const {interest,portrait,encore,mark} = initial;
+    return `<details class="visit-record"><summary>回看我的选择</summary>
+      <p>你留意的是「${esc(interest)}」。下次，一起${esc(portrait.lead)}</p>
+      <dl>${rows}</dl>
+      ${encore?`<p>加映 · ${esc(encore.name)} · ${esc(encore.interest)}</p>`:''}
+      ${mark?`<p>豆瓣 · ${esc(mark.status)}《${esc(mark.title)}》</p>`:''}
+      ${artCredits()}</details>`;
+  }
   return `<details class="visit-record"><summary>回看我们聊的「${esc(conversation.work)}」</summary><dl>${rows}</dl></details>`;
 }
 
@@ -421,13 +439,13 @@ document.addEventListener('input', event => {
   if (event.target.form?.matches('.chat-reply')) toggleFinish(event.target.form);
 });
 
-async function issueCard(chat, replies) {
+async function issueCard(chat, replies, open=false) {
   const card=await postVisit('finish',{route:chat.route, work:chat.work,
     marks:chat.mark?[{title:chat.mark.title,status:chat.mark.status}]:[],
     picks:chat.picks||[],tags:chat.tags||[],direction:chat.direction||'',note:chat.note||'',replies});
   if (view.chat!==chat) return;
   if (data.portrait && data.portrait.conversationKey!==card.conversationKey) (data.portraitHistory18??=[]).push(data.portrait);
-  data.portrait=card; view.draft={...card}; view.stage='result'; view.cardFace='sealed';
+  data.portrait=card; view.draft={...card}; view.stage='result'; view.cardFace=open?'opening':'sealed';
   delete view.chat; delete view.setup; delete view.manualTitle;
   meet();
   focusVisit('.culture-flip');

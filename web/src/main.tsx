@@ -67,7 +67,7 @@ function App() {
   const [path, query] = hash.slice(1).split(/\?(.*)/s, 2);
   const [page = 'roam', id = '', anchor = ''] = path.split('/').filter(Boolean);
   const firstVisit = Boolean(library) && (page === 'welcome' || !library?.profile?.onboarding_complete);
-  const survey = firstVisit || page === 'portrait';
+  const survey = firstVisit || (Boolean(library) && page === 'portrait');
   const params = new URLSearchParams(query);
   const props = { refresh, run };
 
@@ -75,7 +75,7 @@ function App() {
     if(!['issue','read','media'].includes(page))catalog.current=null;
     window.scrollTo(0, 0);
     const titles: Record<string, string> = {roam:'漫游', issue:'漫游专题', media:'音视频', read:'阅读', study:id==='settings'?'设置':id==='reunion'?'书架':'书房', talk:'对谈', portrait:'文艺人格'};
-    document.title = (signedOut ? '登录' : firstVisit ? '初次见面' : titles[page] || '漫游') + ' · 回响 Echoes';
+    if (!signedOut) document.title = (firstVisit ? '初次见面' : titles[page] || '漫游') + ' · 回响 Echoes';
   }, [page, id, anchor, firstVisit, signedOut]);
 
   function content() {

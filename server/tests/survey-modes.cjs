@@ -27,16 +27,18 @@ function returnFromPortrait(portrait) {
 }
 
 function startPairs(doc) {
+  assert.equal(doc.querySelector('.mode-intro'),null);
+  assert.equal(doc.querySelectorAll('.pair-screen .pick').length,2);
+  assert.equal(doc.activeElement,doc.querySelector('.pair-screen h1'));
+}
+
+function revisitPairs(doc) {
   const intro = doc.querySelector('.mode-intro');
   assert.match(intro.textContent,/你好，.*我是尤利西斯。.*黑猫.*阅读伙伴/s);
   assert.deepEqual([...intro.querySelectorAll('button')].map(b=>b.textContent.trim()),['去挑卡片']);
   intro.querySelector('[data-setup=start]').click();
   assert.equal(doc.querySelectorAll('.pair-screen .pick').length,2);
   assert.equal(doc.activeElement,doc.querySelector('.pair-screen h1'));
-}
-
-function revisitPairs(doc) {
-  startPairs(doc);
   for (let i=0;i<2;i++) doc.querySelector('[data-pick="0"]').click();
   assert.doesNotMatch(doc.querySelector('main').textContent,/换一批|起点所属领域|三选一|什么时候会想起|就从这里聊|再辨一对|配图出处/);
   assert(!doc.querySelector('.starter-form, [name=occasion], [data-setup=save]'));
@@ -443,7 +445,7 @@ async function aiQuestionSelection() {
   } finally {dom.window.close();}
 }
 
-async function requiredSetup() {
+async function requiredSetup(direct) {
   const calls = [];
   const dom = new JSDOM(template.replace('__READER_CARDS__',JSON.stringify({needsSetup:true,portrait:null})),{
     url:'https://echoes.test/initial-visit.html?start=portrait',runScripts:'dangerously',
@@ -471,7 +473,7 @@ async function requiredSetup() {
     startPairs(dom.window.document);
     assert.equal(doc.querySelectorAll('.pair-screen .pick').length,2);
     assert(!find('.taste-form20,[data-visit=leave]'));
-    assert.match(find('.pair-intro').textContent,/文艺 MBTI.*文艺人格/s);
+    assert.match(find('.pair-intro').textContent,/文艺人格卡.*01 \/ 02.*选两次/s);
     const first = find('.pair-choices').textContent;
     const seen = new Set();
     for(let i=0;i<12;i++) {
@@ -502,18 +504,22 @@ async function requiredSetup() {
     click('revise'); pick(1);
     assert(!find('[name=tags]'));
     assert.match(find('.setup-mark').textContent,/重慶森林/);
-    click('save');click('save'); await nextTurn();
+    const proceed=direct?'open':'save';
+    click(proceed); click(proceed); await nextTurn();
     assert.equal(calls.length,3);
     assert.match(find('.setup-error').textContent,/保存失败/);
-    click('save'); await nextTurn();
+    click(proceed); await nextTurn();
     assert.deepEqual(calls[3],{path:'/api/onboarding/setup',body:{
       subject:'chungking',detail:'pineapple',mark:{title:'重慶森林',status:'想看'}}});
     assert.equal(find('.setup-saved h1').textContent,'故事追踪者');
     assert.match(find('.setup-saved').textContent,/初始画像.*追问过期那天的结局.*倒计时/s);
-    click('card'); await nextTurn();
+    if (direct) assert.match(find('.setup-error').textContent,/画像已保存.*暂时不能写卡/);
+    else {assert.equal(calls.length,4); click('card'); await nextTurn();}
     assert(find('[data-setup=enter]:not(:disabled)'));
     click('card'); await nextTurn();
+    assert.equal(calls.length,6);
     assert.equal(calls[5].path,'/api/onboarding/finish');
+    assert.deepEqual(calls[4],calls[5]);
     assert.deepEqual(calls[5].body.replies.map(r=>r.choice),['重庆森林','凤梨罐头']);
     assert.doesNotMatch(JSON.stringify(calls.slice(2)),/reader-88|不应外发|单曲循环|过期日收藏家/);
     assert(find('.culture-flip'));
@@ -524,7 +530,8 @@ async function requiredSetup() {
 (async () => {
   await aiQuestionSelection();
   await personalizedSetup();
-  await requiredSetup();
+  await requiredSetup(false);
+  await requiredSetup(true);
   await returningReader();
   returnFromPortrait(null);
   returnFromPortrait({source:'conversation', trait:'form', title:'形式玩家'});
