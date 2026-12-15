@@ -1,10 +1,11 @@
 # 回响 Echoes
 
-[在线体验回响](https://echoesroom.vercel.app/) · 注册需要邀请码
+[在线体验回响](https://echoesroom.vercel.app/)
 
 <p align="center">
-  <img src="web/public/study.jpg" alt="回响的书房，窗边是书架和书桌，黑猫尤利西斯坐在桌上" width="57%">
-  <img src="docs/readme/study-shelf.png" alt="从相邻的书脊间抽出第 04 期《You Can See Everything》，金色封面上是窗边的木椅与吉他" width="39%">
+  <img src="web/public/study.jpg" alt="回响的书房，窗边是书架和书桌，黑猫尤利西斯坐在桌上" width="41%">
+  <img src="docs/readme/night-voyage.png" alt="阅读档案里的第 01 期《夜航三帖》，蓝色封面上有海浪、帆船和一轮橙月" width="27%">
+  <img src="docs/readme/study-shelf.png" alt="从相邻的书脊间抽出第 04 期《You Can See Everything》，金色封面上是窗边的木椅与吉他" width="28%">
 </p>
 
 <p align="center">每期文化杂志都有自己的封面和书脊。把喜欢的那期放上书架，下次抽出来接着读。</p>
