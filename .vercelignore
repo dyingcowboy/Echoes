@@ -16,6 +16,11 @@
 !prototype
 /prototype/*
 !prototype/press
+!prototype/literary-intro
+/prototype/literary-intro/*
+!prototype/literary-intro/photos
+!prototype/literary-intro/posters
+!prototype/literary-intro/sketch
 !prototype/study-shelf
 /prototype/study-shelf/*
 !prototype/study-shelf/prints.jpg

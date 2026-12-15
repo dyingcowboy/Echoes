@@ -31,6 +31,17 @@ class RepositoryTests(unittest.TestCase):
             if file.name != "preview.ts":
                 self.assertNotRegex(file.read_text(), r"invitedPreview|cloudTest|phase4|import\.meta\.env\.MODE|\.vercel\.app", str(file))
 
+    @unittest.skipUnless((ROOT / ".git").exists(), "需要 Git 工作树")
+    def test_vercel_build_inputs(self):
+        ignored = subprocess.check_output([
+            "git", "ls-files", "-ci", "--exclude-from=.vercelignore", "--",
+            "app.py", "pyproject.toml", "uv.lock", "deploy", "web/src", "web/public",
+            "server/echoes", "prototype/press", "prototype/study-shelf/prints.jpg",
+            "releases/0.24/Echoes-Web-0.24.html", "prototype/literary-intro/photos",
+            "prototype/literary-intro/posters", "prototype/literary-intro/sketch",
+        ], cwd=ROOT, text=True)
+        self.assertEqual(ignored, "")
+
     def test_source_and_preview_deployment_targets(self):
         source = json.loads((ROOT / "vercel.json").read_text())
         preview = json.loads((ROOT / "deploy/phase2/vercel.json").read_text())
