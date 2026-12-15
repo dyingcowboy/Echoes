@@ -284,6 +284,9 @@ class Delivery(unittest.TestCase):
             story("Cinema weekly", "edition"), story("长镜头与 Cinema", "film")]]
         bulletin.tick(self.fetch)
         self.assertEqual(api.library()["bulletin"]["feature"]["title"], "长镜头与 Cinema")
+        with self.transaction() as c:
+            states = c.execute("SELECT state FROM source_checks ORDER BY state").fetchall()
+            self.assertEqual([r["state"] for r in states], ["done", "unreachable"])
         self.assertEqual([call.args for call in self.fetch.call_args_list],
                          [("https://another.example.org/news",), (FEED,)])
 

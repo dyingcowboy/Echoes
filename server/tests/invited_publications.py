@@ -110,11 +110,19 @@ def generate(instruction, user_text, **kwargs):
         if "影评" in data["question"]:
             steps=[{"query":"Llewyn Davis review","goal":"影评"}]
             if "想读" in data["question"]:
-                steps.extend([{"query":"Llewyn Davis objects","goal":"物件"},
-                              {"query":"Llewyn Davis road","goal":"公路"}])
+                steps[0]["query"] = "Llewyn Davis review full text"
+                steps.append({"query":"Llewyn Davis objects","goal":"物件"})
+                return json.dumps({"title":"当那首歌再度响起","scope":"collection","steps":steps})
             return json.dumps({"title":"当那首歌再度响起","steps":steps})
         return json.dumps({"title":data["question"],"steps":[
             {"query":str(n)+data["question"],"goal":"station","sites":["example.org"]} for n in (1,2)]})
+    if "独立研究员" in instruction:
+        assert set(data) == {"question"}
+        return json.dumps({"query":"Llewyn Davis road","goal":"公路"})
+    if "reports" in data:
+        assert [r["author"] for r in data["reports"]] == ["Jo", "May", "Sam"]
+        return json.dumps({"picks":[{"ref":r["passages"][0]["ref"], "reason":r["title"]}
+                                    for r in data["reports"]]})
     if "sources" in data:
         text = data["sources"][0]["verified_passages"][0]
         assert "small station" in text["text"] or data["sources"][0]["url"].split("/")[-1] in {"review",*reviews}

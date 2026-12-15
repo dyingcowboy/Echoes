@@ -1,20 +1,9 @@
 """One application-owned, bounded run per local request. Never dispatch HTTP routes."""
-from dataclasses import dataclass
 from typing import Callable, Mapping, TypeVar
 
 from . import db
+from .superagent import Router
 
-
-@dataclass(frozen=True)
-class Policy:
-    tools: tuple[str, ...]
-    model_steps: int
-
-
-POLICIES = {
-    "preread": Policy(("find_saved_items", "read_passage"), 4),
-    "dialogue": Policy(("recall_conversation", "recall_reading"), 1),
-}
 T = TypeVar("T")
 
 
@@ -24,11 +13,11 @@ class Run:
     Tools and final writes run in checked transactions. Model I/O never holds one.
     """
     def __init__(self, purpose: str, tools: Mapping[str, Callable], check: Callable):
-        policy = POLICIES.get(purpose)
-        if not policy or set(tools) != set(policy.tools):
+        self._router = Router(purpose, db.transaction, lambda conn, writing: check(conn))
+        policy = self._router.mandate
+        if policy.model_steps is None or set(tools) != set(policy.reads):
             raise db.Problem("这项任务的工具范围不匹配。", 403)
         self._tools = dict(tools)
-        self._check = check
         self._remaining = policy.model_steps
         self._refs: set[int] = set()
         self._used: set[str] = set()
@@ -48,8 +37,7 @@ class Run:
                 raise db.Problem("选段超出本次可读范围。", 403)
         elif ref is not None or name in self._used:
             raise db.Problem("无效的工具参数或重复读取。", 409)
-        with db.transaction() as conn:
-            self._check(conn)
+        with self._router.checked() as conn:
             if name == "read_passage":
                 data = self._tools[name](conn, ref)
                 self._refs.remove(ref)
@@ -65,15 +53,14 @@ class Run:
         self._open()
         if not self._remaining or not self._fresh:
             raise db.Problem("本次任务已达调用上限或没有新材料。", 409)
-        with db.transaction() as conn:
-            self._check(conn)
-        self._remaining -= 1
-        self._fresh = False
-        return send()
+        def consume():
+            self._remaining -= 1
+            self._fresh = False
+            return send()
+
+        return self._router.call("model", consume)
 
     def finish(self, save: Callable[[object], T]) -> T:
         self._open()
         self._closed = True
-        with db.transaction() as conn:
-            self._check(conn)
-            return save(conn)
+        return self._router.accept(save)

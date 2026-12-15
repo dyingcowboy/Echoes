@@ -125,13 +125,13 @@ class SourceChecks:
         with self.transaction() as c:
             row = db.one(c, "SELECT * FROM source_checks WHERE room=%s AND id=%s FOR UPDATE",
                          (self.room, task))
-            if row["state"] in ("done", "cancelled", "unavailable"):
+            if row["state"] in ("done", "cancelled", "unavailable", "unreachable"):
                 return False
             self._stop(c, row)
             return True
 
-    def receive(self, key: str, amount: int, evidence: str | None) -> bool:
-        """Accept a verified reference or a definitive no-material receipt from a trusted adapter."""
+    def receive(self, key: str, amount: int, evidence: str | None, *, unreachable=False) -> bool:
+        """Only free feeds can report failed delivery without resolving a billing receipt."""
         with self.transaction() as c:
             row = c.execute("""SELECT * FROM source_checks WHERE room=%s AND action_key=%s
                                AND received_at IS NULL FOR UPDATE""", (self.room, key)).fetchone()
@@ -142,9 +142,11 @@ class SourceChecks:
                 raise db.Problem("来源回执无效。", 409)
             if evidence is not None and (not isinstance(evidence, str) or not evidence.strip()):
                 raise db.Problem("来源凭据无效。", 409)
+            if unreachable and (row["reservation"] or evidence is not None):
+                raise db.Problem("来源状态无效。", 409)
             if row["reservation"]:
                 db.settle(c, row["reservation"], amount, "accounted")
-            state = "ready" if evidence else "unavailable"
+            state = "unreachable" if unreachable else ("ready" if evidence else "unavailable")
             if row["state"] == "cancelled" or not self._valid(c, row):
                 state, evidence = "cancelled", None
             c.execute("""UPDATE source_checks SET state=%s,received_at=%s,evidence=%s WHERE id=%s""",

@@ -291,6 +291,7 @@ def manage_issue(issue:str,operation:str,tasks:BackgroundTasks):
             if job["state"]=="partial":
                 import json
                 plan=job["research_plan"].copy()
+                plan.pop("stalled", None)
                 plan["steps"]=[s for s in plan["steps"] if s["goal"] in job["gaps"]]
                 for step in plan["steps"]:
                     step.pop("expanded",None)

@@ -13,6 +13,7 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from . import auth, channels, db, discovery, editorial, mcp_client, source_checks
+from .superagent import Router
 
 router = APIRouter(prefix="/api/bulletin")
 SHANGHAI = timezone(timedelta(hours=8))
@@ -291,15 +292,19 @@ def _tick(room, transaction, fetch, stopping):
     checks = source_checks.SourceChecks(room=room, transaction=transaction, version=valid, clock=clock, free=True)
 
     def submit(action):
+        address = feeds[action.source]
+
+        def check(c, writing):
+            if not valid(c, room, day, action.source) or (
+                    address not in cfg["feeds"] and discovery.following(c, cfg) != automatic):
+                raise db.Problem("跟踪来源已变化。", 409)
+
+        ticket = Router("bulletin", transaction, check)
         try:
-            address = feeds[action.source]
-            if address not in cfg["feeds"]:
-                with transaction() as c:
-                    if not valid(c, room, day, action.source) or discovery.following(c, cfg) != automatic:
-                        raise db.Problem("跟踪来源已变化。", 409)
-            items = list(_sources(fetch(address)))
+            items = ticket.call("read_feed", lambda: list(_sources(fetch(address))))
         except (db.Problem, OSError):
-            items = []
+            checks.receive(action.key, 0, None, unreachable=True)
+            return
         checks.receive(action.key, 0, json.dumps(items) if items else None)
 
     candidates, tasks = [], []

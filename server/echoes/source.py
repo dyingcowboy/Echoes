@@ -141,7 +141,7 @@ class ArticleHTML(HTMLParser):
             scope = "entry-body"
             self.entry_bodies += 1
             rank = 3
-        if "rfcmarkup" in classes or "tei-elements" in classes or attrs.get("id") == "draft-content":
+        if classes & {"rfcmarkup", "tei-elements", "u-mainText"} or attrs.get("id") == "draft-content":
             rank = max(rank,3)
         tei = bool(parent and parent.tei)
         if "tei-elements" in classes and not hidden and any(e.tag == "article" for e in self.stack):
@@ -154,7 +154,9 @@ class ArticleHTML(HTMLParser):
                 self.tei_editions.add(edition[1].casefold())
         kind = ""
         if not hidden:
-            if tag in ("title","h1","pre"):
+            if attrs.get("id") == "newstit":
+                kind = "h1"
+            elif tag in ("title","h1","pre") and not (tag == "h1" and "logo" in classes):
                 kind = tag
             elif tag == "a" and attrs.get("href"):
                 kind = "link"
@@ -240,6 +242,8 @@ class ArticleHTML(HTMLParser):
         if element.kind in ("p","pre","verse") or element.tag in ("dt","dd","blockquote"):
             self.body_rank = max(self.body_rank,element.rank)
         if element.kind in ("title","h1"):
+            if element.kind == "h1" and value in ("全部导航", "网站导航", "主导航"):
+                return
             previous = self.titles.get(element.kind)
             if not previous or previous[0] < element.rank:
                 self.titles[element.kind] = (element.rank,value)
@@ -367,6 +371,8 @@ class Credits(HTMLParser):
             value="、".join(v for v in (x.get("name") if isinstance(x,dict) else x for x in value) if isinstance(v,str))
         if isinstance(value,dict):
             value=value.get("name")
+        if key == "byline" and isinstance(value, str) and value.strip().isdecimal():
+            return
         if isinstance(value,str) and value.strip() and not value.startswith(("http:","https:","/")):
             self.values.setdefault(key," ".join(value.split())[:160])
 
@@ -393,6 +399,10 @@ class Credits(HTMLParser):
     def handle_data(self,data):
         if not self.ld:
             # Archived articles can carry a different licence from the site today.
+            # Some newspaper mastheads use a numeric CMS id in meta[name=author].
+            credit = re.fullmatch(r"\s*来源[：:]\s*([^|\n]{1,64})\|\s*([\u3400-\u9fff·]{2,12})\s*", data)
+            if credit:
+                self.credit("byline", credit.group(2))
             notice=" ".join(data.split()).lower()
             self.license_notice=bool(re.fullmatch(
                 r"the text of this article is licensed under(?: the terms of)?(?: the)?",notice))
@@ -440,6 +450,11 @@ def public_page(raw_url, *, include_links=False, metadata=None):
         page.feed(content)
         page.close()
         result = page.article()
+        # On this mobile template, meta.author names the site editor.
+        if metadata is not None and urlsplit(url).hostname == "m.gmw.cn" and "u-mainText" in content:
+            metadata.pop("byline", None)
+            if result[1] and re.fullmatch(r"[\u3400-\u9fff·]{2,4}", result[1][0]):
+                metadata["byline"] = result[1][0]
         if metadata is not None and (page.incomplete or page.articles>1):
             metadata["incomplete"] = True
         if include_links:
