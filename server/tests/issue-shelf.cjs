@@ -6,10 +6,11 @@ const root=path.resolve(process.argv[2]||'web/dist');
 const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
 const bundle=fs.readFileSync(path.join(root,html.match(/src="(\/assets\/[^"]+\.js)"/)[1]),'utf8');
 const url='https://example.org/interview';
-const issue={id:'film',number:4,title:'城堡里的魔术',question:'为什么是这座城堡？',state:'ready',saved:false,
+const issue={id:'film',number:4,title:'城堡里的魔术',question:'为什么是这座城堡？',state:'ready',saved:false,shelf_readable:true,
   introduction:'魔术师请观众说出一个名字。\n\n1 条来源仅提供预览或原刊链接。'};
 const other={...issue,id:'reading',title:'另一册',number:8,saved:true,saved_at:'2026-12-10'};
-const library={profile:{onboarding_complete:true},issues:[other,issue],visits:[],turns:[],notes:[],placements:[]};
+const hidden={...other,id:'old',title:'旧空刊',shelf_readable:false,saved_at:'2026-12-15'};
+const library={profile:{onboarding_complete:true},issues:[hidden,other,issue],visits:[],turns:[],notes:[],placements:[]};
 const paragraphs=['first','end'].map((id,ordinal)=>({id,ordinal,original:'段落 '+id,translation:'译文',marked:false}));
 const source={paragraph_id:'end',first_paragraph:'first',coverage:'full',revision:'essay',url,title:'访谈',kind:'文章',quote:'段落 end'};
 const reply=(data,ok=true)=>({ok,json:async()=>structuredClone(data)});
@@ -18,7 +19,8 @@ async function fetch(route,{method,body}={}) {
   if(route==='/api/library')return reply(library);
   if(route==='/api/study/topics')return reply([]);
   if(route==='/api/issues/film')return reply({...issue,sources:[source]});
-  if(route==='/api/issues/reading')return reply({...other,sources:[{...source,revision:null,paragraph_id:null}]});
+  if(route==='/api/issues/reading')return reply({...other,sources:[source]});
+  if(route==='/api/issues/old')return reply({...hidden,sources:[{...source,revision:null,paragraph_id:null}]});
   if(route==='/api/issues/film/shelf'){
     writes.push(method);
     if(writes.length===1)return reply({detail:'连接中断'},false);
@@ -96,6 +98,8 @@ async function until(test) {
   await until(()=>find('.target-shelf'));
   find('.target-shelf').click();
   await until(()=>find('.issue-rack'));
+  assert.equal(find('a[href*="/issue/old"]'),null);
+  assert.equal(w.document.querySelectorAll('#row-issues .shelf-magazine').length,2);
   const cover=find('.issue-cover').outerHTML;
   assert.match(cover,/№ 04/);
   for(const key of ['--cloth','--foil','--px','--py']){
@@ -107,8 +111,11 @@ async function until(test) {
   find('.issue-rack a').dispatchEvent(new w.KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));
   await until(()=>find('.rack-index strong').textContent===other.title);
   find('.issue-rack a').click();
+  await until(()=>find('.magazine-contents a'));
+  open('#/issue/old?from=shelf');
   await until(()=>find('.issue-blurb'));
   assert.match(find('.issue-blurb').textContent,/仅有来源预览或链接/);
+  assert.equal(find('.shelf-control'),null);
   assert.equal(find('.magazine-contents'),null);
   assert.equal(find('.read-issue'),null);
   open('#/study/reunion?issue=film');
@@ -143,5 +150,9 @@ async function until(test) {
   assert.ok(find('#row-issues .shelf-magazine'));
   assert.equal(find('.rack-index strong').textContent,other.title);
   assert.equal(other.resume_paragraph,undefined);
+  open('#/study/issues');
+  await until(()=>find('.archive-issues .folio-current'));
+  assert.equal(find('a[href*="/issue/old"]'),null);
+  assert.equal(hidden.saved,true);
   console.log('OK: cover, explicit save and retry, unread shelf, links, resume after reopen, remove without losing visits.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w?.close());

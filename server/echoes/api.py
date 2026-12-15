@@ -120,8 +120,17 @@ class Writing(BaseModel):
     paragraph:str|None=None
 
 
+# Keep task history available even when the issue cannot open a full article.
+_SHELF_READABLE="""j.state IN ('ready','partial') AND EXISTS(
+    SELECT 1 FROM edition_sources src
+    JOIN paragraphs cited ON cited.id=src.paragraph_id
+    JOIN revisions rev ON rev.id=cited.revision_id AND rev.coverage='full'
+    JOIN paragraphs opening ON opening.revision_id=rev.id AND opening.ordinal=0
+    WHERE src.edition_id=j.id AND src.checked AND trim(opening.original, ' \t\n\r\u00a0\u3000')<>'')"""
+
 # Number the whole archive before filtering by issue or shelf membership.
-_ISSUES="""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,o.revision_id AS origin_revision,
+_ISSUES=f"""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,o.revision_id AS origin_revision,
+    {_SHELF_READABLE} AS shelf_readable,
     row_number() OVER (ORDER BY e.created_at,e.id) AS number,
     s.saved_at IS NOT NULL AS saved,s.saved_at,
     p.revision_id AS resume_revision,p.id AS resume_paragraph,
@@ -137,7 +146,7 @@ _ISSUES="""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,o.revision_id
 def _issue_list(c):
     if not db.reading_tables_enabled():
         return db.rows(c,"SELECT e.id,e.question,e.title,j.state FROM editions e JOIN jobs j ON j.id=e.id ORDER BY e.created_at DESC")
-    return db.rows(c,f"""SELECT id,question,title,state,number,saved,saved_at,resume_revision,resume_paragraph,lead_title
+    return db.rows(c,f"""SELECT id,question,title,state,number,saved,saved_at,shelf_readable,resume_revision,resume_paragraph,lead_title
         FROM ({_ISSUES}) i ORDER BY number DESC""")
 
 
@@ -223,10 +232,9 @@ def get_issue(issue:str):
 def save_issue(issue:str):
     _require_editions()
     with db.transaction() as c:
-        job=db.one(c,"""SELECT EXISTS(SELECT 1 FROM edition_sources WHERE edition_id=j.id AND checked) AS ready
-          FROM jobs j WHERE j.id=%s""",(issue,))
+        job=db.one(c,f"SELECT {_SHELF_READABLE} AS ready FROM jobs j WHERE j.id=%s",(issue,))
         if not job["ready"]:
-            raise db.Problem("这期还没有可保存的已核实材料。",409)
+            raise db.Problem("这期还没有可上架的正文。",409)
         c.execute("""INSERT INTO saved_editions(edition_id,saved_at) VALUES(%s,%s)
                      ON CONFLICT(edition_id) DO NOTHING""",(issue,db.now()))
     return {"saved":True}

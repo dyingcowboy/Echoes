@@ -6,7 +6,7 @@ const {chromium}=require('playwright');
 const root=path.resolve(process.argv[2]||'web/dist');
 const origin='http://echoes.test';
 const library={profile:{onboarding_complete:true},visits:[],notes:[],placements:[],issues:[],turns:[]};
-const volume=n=>({id:'v'+n,number:n,title:'城市与河流 · '+n,question:'每天走过的路如何成为诗？',saved:true,state:'ready'});
+const volume=n=>({id:'v'+n,number:n,title:'城市与河流 · '+n,question:'每天走过的路如何成为诗？',saved:true,state:'ready',shelf_readable:true});
 const sources=['a','b'].map(revision=>({url:'https://example.org/'+revision,kind:'文章',title:'河流 '+revision,
   revision,coverage:'full',first_paragraph:revision+0,paragraph_id:revision+3,publisher:'Echoes',quote:'选段'}));
 const paragraphs=revision=>Array.from({length:50},(_,ordinal)=>({ordinal,id:revision+ordinal,

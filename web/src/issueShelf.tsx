@@ -44,6 +44,7 @@ export function SaveIssue({issue,refresh,remove=false}:{issue:IssueSummary;refre
   const [pending,setPending]=useState(false);
   const [error,setError]=useState('');
   const [confirmed,setConfirmed]=useState<boolean|null>(null);
+  if (!issue.shelf_readable && !remove) return null;
   async function change() {
     if (pending) return;
     setPending(true); setError('');

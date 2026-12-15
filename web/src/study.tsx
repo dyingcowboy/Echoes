@@ -436,14 +436,15 @@ function Wiki({run,record}:Common & {record:string}) {
 }
 
 export function Study(props:StudyProps) {
-  const {library,run,refresh,section,record,params}=props;
+  const {run,refresh,section,record,params}=props;
+  const library={...props.library,issues:props.library.issues.filter(issue=>issue.shelf_readable)};
   const notes:Thought[]=library.notes;
   let content:React.ReactNode;
   if(section==='note') content=<NoteDetail key={record} {...props}/>;
   else if(section==='wiki') content=<Wiki key={record} {...props}/>;
   else if(section==='settings') content=<Settings {...props}/>;
   else if(physicalEditions && section==='reunion') content=<Bookcase library={library} refresh={refresh} params={params}/>;
-  else if(physicalEditions && ['thoughts','issues','marks','media'].includes(section)) content=<ReadingArchive {...props}/>;
+  else if(physicalEditions && ['thoughts','issues','marks','media'].includes(section)) content=<ReadingArchive {...props} library={library}/>;
   else if(section==='issues'||section==='media') content=<><ReunionTabs section={section}/><StudyCollections library={library} section={section}/></>;
   else if(['reunion','marks','thoughts'].includes(section)) content=<><ReunionTabs section={section}/>
     {section==='reunion'?<Shelf library={library} run={run} refresh={refresh} params={params}/>:

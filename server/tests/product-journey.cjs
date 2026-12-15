@@ -309,6 +309,15 @@ async function api(page,method,path,data,status=200) {
     const empty=await completed(missing.id);
     assert.equal(empty.state,'empty');
     assert.deepEqual(empty.sources,[]);
+    assert.equal(empty.shelf_readable,false);
+    await api(page,'PUT','issues/'+missing.id+'/shelf',undefined,409);
+    await page.goto(origin+'/#/study/reunion');
+    await page.reload();
+    await page.locator('#row-issues a[href*="'+featured+'"]').waitFor();
+    assert.equal(await page.locator('#row-issues a[href*="'+missing.id+'"]').count(),0);
+    await page.goto(origin+'/#/study/issues');
+    await page.locator('.archive-issues .folio-current').waitFor();
+    assert.equal(await page.locator('.archive-issues a[href*="'+missing.id+'"]').count(),0);
     await api(page,'POST','issues/'+missing.id+'/resume');
     assert.equal((await completed(missing.id)).state,'empty');
     const imported=await api(page,'POST','import',{url:'https://example.org/manual/article',keep_full:true});
@@ -350,6 +359,8 @@ async function api(page,method,path,data,status=200) {
     await page.locator('.magazine').getByText('昆曲的身段',{exact:true}).first().waitFor();
     const daily=await api(page,'GET','issues/'+new URL(page.url()).hash.split('/').at(-1));
     assert(daily.from_subscription);
+    assert.equal(daily.shelf_readable,false);
+    assert.equal(await page.locator('.magazine .shelf-control').count(),0);
     await fits();
     console.log(process.argv[3], 'edition, shelf, pre-read, learning, page turn, re-login, trail, archive, recommendations, removal passed.');
   } finally {await browser.close();}

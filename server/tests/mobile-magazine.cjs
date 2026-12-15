@@ -10,7 +10,7 @@ const d=w.document,find=sel=>d.querySelector(sel);
 const library={profile:{onboarding_complete:true,taste:'帕特森'},media:[],placements:[],notes:[],turns:[],
   visits:[{id:'p1',marked:true,original:'光从窗口照进来。',revision:'essay',title:'读过的访谈',url:'https://example.org/essay',ordinal:0,questions:[]},
     {id:'test',revision:'demo',marked:true,title:'测试样文',url:'https://example.org/echoes/phase2'}],
-  issues:[{id:'unread',title:'旧刊名',question:'旧问题',state:'ready'}]};
+  issues:[{id:'unread',title:'旧刊名',question:'旧问题',state:'ready',shelf_readable:true}]};
 let saved,exported,question;
 let dailyRequests=0, opens=0, libraryReads=0;
 const intervals=[],wakeups=[];
@@ -32,7 +32,7 @@ if(invited)library.capabilities={registration:true,shared_budget:true,scheduled:
 if(invited)library.can_invite=false;
 const issues=[], searches=[];
 const issue={id:'morning',state:'ready',title:'一场长镜头',question:'每日选读',number:2,
-  from_subscription:true,introduction:'',sources:[
+  from_subscription:true,shelf_readable:false,introduction:'',sources:[
     {kind:'订阅摘要',title:'岸边',publisher:'放映室',excerpt:'夜里的船',url:'https://example.org/bank',
       paragraph_id:'river',revision:'bank',coverage:'preview'},
     {kind:'音频',title:'江面上的船',publisher:'放映室',
@@ -67,9 +67,6 @@ w.fetch=async (route,options)=>{
     opens++; data={id:'morning'};
   }
   else if(route==='/api/issues/morning')data=issue;
-  else if(route==='/api/issues/morning/shelf'&&options.method==='PUT'){
-    data={saved:true}; issue.saved=true; library.issues.unshift(issue);
-  }
   else if(route==='/api/articles/bank')data={...issue.sources[0],id:'bank',feed_excerpt:true,notes:[],
     paragraphs:[{id:'river',ordinal:0,original:'夜里的船',translation:'A boat in the night.'}]};
   else if(route==='/api/visits/river'&&options.method==='PUT'){reads.push(item);data={};}
@@ -411,15 +408,10 @@ if(invited)assert.equal(libraryReads,beforeReturn+1);
   assert.equal(issue.saved,undefined);
   assert.equal(find('.program-card a').href,issue.sources[1].url);
   assert.equal(find('.program-card a').target,'_blank');
-  button('保存到书架').click();
-  await wait(()=>find('.shelf-control [role=status]'));
-  assert.equal(issue.saved,true);
-  assert.deepEqual(reads,[]);
-  w.location.hash='#/issue/morning?from=shelf';
-  await wait(()=>find('.issue-contents a'));
-  assert.equal(find('.issue-contents a[target=_blank]').href,issue.sources[1].url);
-  find('.issue-contents a').click();
-  await wait(()=>find('.reader-issue'));
+  assert.equal(find('.shelf-control'),null);
+  find('.source-card h2 a').click();
+  await wait(()=>find('#line-river'));
+  assert.equal(find('.shelf-control'),null);
   assert.match(find('.reader-lead').textContent,/订阅摘要/);
   assert.equal(find('.page-turns'),null);
   assert.deepEqual(reads,[{question:'每日选读',issue:'morning'}]);

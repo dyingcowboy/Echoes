@@ -19,6 +19,7 @@ class ShelfCases:
         self.quote = db.stable_id(preview, 0)
         self.full = db.store_article(c, url, "Essay", ["Quote", "Last paragraph"], "full")
         self.last = db.stable_id(self.full, 1)
+        self.second = db.store_article(c, "https://example.org/second", "Second", ["Opening", "Ending"], "full")
         for issue, date, checked in [("first", "2026-01-01", True), ("next", "2026-02-01", True),
                                      ("pending", "2026-03-01", False)]:
             c.execute("""INSERT INTO editions(id,question,introduction,created_at)
@@ -26,6 +27,50 @@ class ShelfCases:
             c.execute("INSERT INTO jobs(id,state,run,taste,error) VALUES(%s,'partial','','','')", (issue,))
             c.execute("""INSERT INTO edition_sources(edition_id,ordinal,url,title,excerpt,reason,checked,paragraph_id)
                          VALUES(%s,0,%s,'Essay','','',%s,%s)""", (issue, url, checked, self.quote))
+            c.execute("""INSERT INTO edition_sources(edition_id,ordinal,url,title,excerpt,reason,checked,paragraph_id)
+                         VALUES(%s,1,'https://example.org/second','Second','','',%s,%s)""",
+                      (issue, checked, db.stable_id(self.second, 1)))
+
+    def test_only_completed_issues_with_a_verified_body_belong_on_the_shelf(self):
+        def visible():
+            return [i["number"] for i in api._issue_list(self.c) if i["shelf_readable"]]
+
+        self.assertEqual(visible(), [2, 1])
+        api.save_issue("next")
+        api.read(self.last, api.ReadEvent(issue="next"))
+        db.mark(self.c, self.last, True)
+        for state in ("empty", "failed", "running", "paused"):
+            self.c.execute("UPDATE jobs SET state=%s WHERE id='next'", (state,))
+            self.assertEqual(visible(), [1])
+            detail = api.get_issue("next")
+            self.assertTrue(detail["saved"])
+            self.assertEqual(detail["resume_paragraph"], self.last)
+            self.assertFalse(detail["shelf_readable"])
+            with self.assertRaises(db.Problem) as error:
+                api.save_issue("next")
+            self.assertEqual(error.exception.status, 409)
+        self.c.execute("UPDATE jobs SET state='ready' WHERE id='next'")
+        self.assertEqual(visible(), [2, 1])
+        self.assertTrue(db.shelf(self.c)[0]["marked"])
+
+    def test_links_previews_blank_text_and_missing_opening_are_not_bodies(self):
+        def hidden():
+            self.assertFalse(api.get_issue("first")["shelf_readable"])
+            with self.assertRaises(db.Problem) as error:
+                api.save_issue("first")
+            self.assertEqual(error.exception.status, 409)
+
+        self.c.execute("UPDATE paragraphs SET original=%s WHERE revision_id=%s AND ordinal=0",
+                       (" \n\t　", self.second))
+        hidden()
+        self.c.execute("DELETE FROM paragraphs WHERE revision_id=%s AND ordinal=0", (self.second,))
+        hidden()
+        self.c.execute("DELETE FROM edition_sources WHERE edition_id='first' AND ordinal=1")
+        hidden()
+        self.c.execute("UPDATE edition_sources SET paragraph_id=NULL WHERE edition_id='first'")
+        hidden()
+        self.c.execute("DELETE FROM edition_sources WHERE edition_id='first'")
+        hidden()
 
     def test_saving_does_not_read_or_reorder_and_removal_only_unshelves(self):
         self.assertEqual(api.save_issue("first"), {"saved": True})
