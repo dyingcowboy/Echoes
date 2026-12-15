@@ -165,13 +165,16 @@ button.culture-flip {width:min(310px,calc(100vw - 76px));aspect-ratio:0.72;displ
 .wax-seal,.cat-letter {align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:28px 32px;gap:14px;box-sizing:border-box}
 .wax-seal {background:repeating-linear-gradient(130deg,transparent 0 11px,#e7dbbc0e 12px 13px);font-family:var(--visit-serif)}
 .wax-seal img,.cat-letter img {width:58px;height:58px;object-fit:contain;border:1px solid #c4aa76;background:#ede1bf;padding:5px;border-radius:50%}
-.wax-seal strong {font:600 34px/1.4 var(--visit-serif);letter-spacing:.2em}
+.wax-seal strong {font:600 34px/1.4 var(--visit-serif);letter-spacing:.2em;text-indent:.2em}
+.wax-seal img {box-shadow:0 0 0 4px #233f34,0 0 0 5px #c9aa72,0 6px 12px #0003;margin-bottom:6px}
+.wax-seal small::before,.wax-seal small::after {content:"";display:inline-block;width:24px;margin:0 9px;border-top:1px solid #c4aa76;vertical-align:middle}
+.chat-reply[aria-busy=true] .shelf-status {color:var(--visit-moss);font-family:var(--visit-serif)}
 .wax-seal small {color:#efe3c4;font:14px/1.5 var(--visit-serif)}
 .cat-letter {gap:12px}
 .cat-letter strong {font:600 24px/1.5 var(--visit-serif)}
 .cat-letter>span {font:16px/1.65 var(--visit-serif);overflow-wrap:anywhere;text-align:left;min-height:0;overflow-y:auto}
 .cat-letter i {align-self:flex-end;font:16px var(--visit-serif);color:#e3d3a5}
-.culture-flip[data-face=sealed] .cat-letter,.culture-flip[data-face=front] .cat-letter,.culture-flip[data-face=back] .wax-seal {display:none}
+.culture-flip:not([data-face=back]) .cat-letter,.culture-flip[data-face=back] .wax-seal {display:none}
 .flip-hint {margin:0;color:var(--visit-faint);font:14px/1.5 var(--visit-serif)}
 .card-actions {justify-content:center}
 .card-actions[hidden] {display:none}
@@ -181,7 +184,7 @@ button.culture-flip {width:min(310px,calc(100vw - 76px));aspect-ratio:0.72;displ
 @media(prefers-reduced-motion:reduce) {.card-leaf {transition:none}}
 @media(prefers-reduced-motion:no-preference) {
   .card-table.opening .culture-flip {animation:open-card .6s cubic-bezier(.19,.78,.36,1)}
-  @keyframes open-card {from {opacity:.35;transform:perspective(950px) rotateY(-70deg) translateY(16px)}}
+  @keyframes open-card {from {opacity:0;transform:translateY(30px) rotate(-5deg) scale(.95)}}
 }
 @media(max-height:665px) {
   .card-table {gap:10px;margin-block:12px 24px}

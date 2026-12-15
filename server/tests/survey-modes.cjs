@@ -208,6 +208,15 @@ const sampleCard=conversation=>({title:'余韵收藏家',trait:'echo',greeting:'
 async function personalVisits() {
   await trial(async()=>{throw new Error('catalogue selection must be local');},async({doc,calls})=>{
     const win=doc.defaultView;
+    const scenes=win.eval('pairGroups.flat().flatMap(s=>s.options.map(detail=>({work:s.name,detail})))');
+    assert.equal(scenes.length,48);
+    for (const chat of scenes) {
+      const first=win.openingQuestion(chat);
+      assert(first.question.includes(chat.detail.name));
+      const next=first.choices.map(choice=>win.localQuestion({...chat,replies:[{choice,text:''}]}));
+      assert.equal(new Set(next.map(q=>q.question)).size,4);
+      assert(next.every(q=>new Set(q.choices).size===3));
+    }
     const catalogue=win.eval('Object.entries(starterWorks).map(([starter,work])=>({starter,work:work.title}))');
     assert.equal(catalogue.length,85);
     for (const chat of catalogue) {
@@ -458,6 +467,7 @@ async function requiredSetup(direct) {
         let value;
         if (path.endsWith('douban')) value=count===1 ? {detail:'这个主页没有公开标记'} : {entries:[
           {medium:'book',title:'不应外发',status:'读过'},{medium:'movie',title:'重慶森林',status:'想看'}]};
+        else if (path.endsWith('follow-up')) value={question:count===1?'那场雨呢？':'脚步声是谁的？',choices:['我','朋友','过路人']};
         else if (path.endsWith('setup')) value=count===1 ? {detail:'保存失败'} :
           {initial:{...body,name:'重庆森林',focus:'凤梨罐头',interest:'追问过期那天的结局',
             portrait:{title:'故事追踪者',lead:'找那些把倒计时藏在日常小物里的故事。'}}};
@@ -473,7 +483,7 @@ async function requiredSetup(direct) {
     startPairs(dom.window.document);
     assert.equal(doc.querySelectorAll('.pair-screen .pick').length,2);
     assert(!find('.taste-form20,[data-visit=leave]'));
-    assert.match(find('.pair-intro').textContent,/文艺人格卡.*01 \/ 02.*选两次/s);
+    assert.match(find('.pair-intro').textContent,/文艺人格卡.*01 \/ 02.*聊/s);
     const first = find('.pair-choices').textContent;
     const seen = new Set();
     for(let i=0;i<12;i++) {
@@ -500,11 +510,52 @@ async function requiredSetup(direct) {
     assert.match(find('[data-pick="0"]').textContent,/听一首歌里的心事/);
     assert.match(find('[data-pick="1"]').textContent,/追问过期那天的结局/);
     pick(0);
-    assert.match(find('.setup-review h1').textContent,/单曲循环/);
+    assert.match(find('.setup-review').textContent,/那盘磁带/);
+    assert.equal(find('.setup-review h1').textContent,'我们怎么聊？');
     click('revise'); pick(1);
     assert(!find('[name=tags]'));
     assert.match(find('.setup-mark').textContent,/重慶森林/);
-    const proceed=direct?'open':'save';
+    assert(!find('[data-setup=open]'));
+    if (direct) {
+      click('topics');
+      find('[data-visit=pickedMark]').click();
+      assert.match(find('.intro-chat h1').textContent,/重慶森林.*想看/);
+      find('[data-visit=words]').click();
+      find('.chat-reply textarea').value='另一个起点的草稿';
+      find('[data-visit=back]').click();
+      find('[data-visit=summary]').click();
+      click('words');
+      assert.equal(find('.chat-reply textarea').value,'');
+      const submit=()=>find('.chat-reply').requestSubmit();
+      const words=()=>find('.chat-reply textarea');
+      assert(!find('[data-visit=finishEarly]'));
+      assert.match(find('.intro-chat').textContent,/凤梨罐头/);
+      words().value='我只记得那场雨。';
+      submit(); await nextTurn();
+      assert.match(find('.intro-chat h1').textContent,/那场雨/);
+      words().value='车窗上有一只手。';
+      find('[data-visit=back]').click();
+      words().value='其实是雨停后的脚步声。';
+      submit(); await nextTurn();
+      assert.equal(words().value,'');
+      assert.match(find('.intro-chat h1').textContent,/脚步声/);
+      assert(!calls.some(c=>c.path.endsWith('/finish') || c.path.endsWith('/setup')));
+      words().value='有人跑来接我。';
+      submit(); submit(); await nextTurn();
+      assert.match(find('.chat-reply [role=status]').textContent,/保存失败/);
+      submit(); await nextTurn();
+      assert.match(find('.chat-reply [role=status]').textContent,/暂时不能写卡/);
+      assert.equal(words().value,'有人跑来接我。');
+      submit(); await nextTurn();
+      assert.deepEqual(calls.slice(2).map(c=>c.path.split('/').pop()),['follow-up','follow-up','setup','setup','finish','finish']);
+      assert.deepEqual(calls[6],calls[7]);
+      assert.deepEqual(calls[7].body.replies.map(r=>r.text),['其实是雨停后的脚步声。','有人跑来接我。']);
+      assert.doesNotMatch(JSON.stringify(calls[7]),/车窗|不应外发|reader-88/);
+      assert.equal(find('.culture-flip').dataset.face,'sealed');
+      console.log('First interview, revision, retry and sealed card passed.');
+      return;
+    }
+    const proceed='save';
     click(proceed); click(proceed); await nextTurn();
     assert.equal(calls.length,3);
     assert.match(find('.setup-error').textContent,/保存失败/);
@@ -513,8 +564,7 @@ async function requiredSetup(direct) {
       subject:'chungking',detail:'pineapple',mark:{title:'重慶森林',status:'想看'}}});
     assert.equal(find('.setup-saved h1').textContent,'故事追踪者');
     assert.match(find('.setup-saved').textContent,/初始画像.*追问过期那天的结局.*倒计时/s);
-    if (direct) assert.match(find('.setup-error').textContent,/画像已保存.*暂时不能写卡/);
-    else {assert.equal(calls.length,4); click('card'); await nextTurn();}
+    assert.equal(calls.length,4); click('card'); await nextTurn();
     assert(find('[data-setup=enter]:not(:disabled)'));
     click('card'); await nextTurn();
     assert.equal(calls.length,6);

@@ -97,7 +97,7 @@ function pairScreen(draft) {
     <div class="pair-intro">
       <div class="pair-progress">${previous || '<span class="pair-edition">文艺人格卡</span>'}<span>${draft.bonus?bonusLabel:first?'02 / 02':'01 / 02'}</span></div>
       <h1 tabindex="-1">${esc(pairQuestion(group,first))}</h1>
-      ${!first ? '<p class="pair-goal">选两次，我送你一张文艺卡。</p>' : ''}
+      ${!first ? '<p class="pair-goal">选两张卡，聊聊你在意的细节。</p>' : ''}
       ${!first && draft.mark && (aiOpening || group.some(s=>pairAffinity(s,draft.mark))) ?
         '<p class="pair-source">'+(aiOpening?'AI 选题 · ':'')+'从你选的《'+esc(draft.mark.title)+'》出发</p>' : ''}
       ${draft.bonus ? '<p class="pair-goal">刚才你选了「'+esc(draft.detail.interest)+'」。换到这里呢？</p>' : ''}

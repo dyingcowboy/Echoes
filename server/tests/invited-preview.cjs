@@ -65,7 +65,20 @@ async function api(page,method,path,data,status=200) {
     await survey.locator('[data-pick="0"]').click();
     await survey.locator('.pair-crumb').waitFor();
     await survey.locator('[data-pick="1"]').click();
-    await survey.locator('[data-setup=open]').click();
+    await survey.locator('[data-setup=words]').click();
+    await survey.locator('textarea[name=words]').fill('我想起小巷尽头的风铃。');
+    await survey.locator('.chat-reply .visit-primary').click();
+    await survey.getByText('风铃响起时，你想到了谁？',{exact:true}).waitFor();
+    assert(!(await me()).profile.onboarding_complete);
+    await survey.locator('[data-visit=choices]').click();
+    await survey.locator('.reply-option').first().click();
+    const cardResponse=visitor.waitForResponse(r=>r.url().endsWith('/api/onboarding/finish'));
+    await survey.locator('.chat-reply .visit-primary').click();
+    const cardData=await (await cardResponse).json();
+    assert.deepEqual(cardData.conversation.replies.map(r=>r.text||r.choice),['我想起小巷尽头的风铃。','以前的邻居']);
+    await survey.getByRole('button',{name:'揭开我的文艺卡'}).click();
+    await survey.locator('.culture-flip').click();
+    assert.match(await survey.locator('.cat-letter>span').textContent(),/风铃.*邻居/);
     await survey.getByText('开始漫游 →',{exact:true}).click();
     await visitor.locator('#roam-query').waitFor();
     await visitor.reload();
@@ -194,7 +207,7 @@ async function api(page,method,path,data,status=200) {
       await subject.click();
     }
     const detail=frame.locator('button[data-pick="0"]',{hasText:'那盘磁带'});
-    assert.match(await frame.locator('.pair-intro').textContent(),/文艺人格卡.*01 \/ 02.*选两次/s);
+    assert.match(await frame.locator('.pair-intro').textContent(),/文艺人格卡.*01 \/ 02.*聊/s);
     await pickChungking();
     await detail.waitFor();
     await first.reload();

@@ -162,7 +162,7 @@ main.wrap.narrow:has(.setup-page) {width:min(91%,515px);max-width:none;margin:0 
 .setup-review>.pair-wait {margin-block:12px}
 .setup-buttons .pair-wait + [data-setup=save] {display:none}
 .setup-page .pair-wait button {text-decoration:underline;text-underline-offset:3px}
-.setup-review:has([data-setup=open]) {max-width:430px;margin:auto}
+.setup-review:has(.interview-modes) {max-width:430px;margin:auto}
 .setup-review .setup-print {
   position:relative;margin:0;padding:clamp(18px,4vh,32px) 18px 22px;
   background:#203f34;color:#fcf4da;border:1px solid #29523e;border-radius:5px;
@@ -176,7 +176,14 @@ main.wrap.narrow:has(.setup-page) {width:min(91%,515px);max-width:none;margin:0 
   content:"✦";color:#d9b569;font:19px Georgia,serif;margin:0 5%;
 }
 .setup-review .setup-print>div::after {align-self:flex-start;margin-top:10px;font-size:14px}
-.setup-review .setup-buttons .visit-primary {min-height:52px;letter-spacing:.07em}
+.interview-modes {display:grid;grid-template-columns:1fr 1fr;width:100%;gap:10px;margin-bottom:5px}
+.setup-page .interview-modes button {
+  background:#fffaf0;border:1px solid #847a5d;border-radius:4px;font-size:17px;min-height:54px;
+  box-shadow:0 2px #d5c39c;
+}
+.interview-modes span {color:var(--visit-rust);padding-left:4px}
+.setup-page .interview-modes button:is(:hover,:focus-visible) {background:#e4ebdf;border-color:var(--visit-moss)}
+@media(max-width:360px) {.setup-page .interview-modes button {font-size:15px}}
 .setup-review .encore-pick {margin:10px 0}
 .setup-page button.encore-entry,.setup-fields summary:not([hidden]) {
   display:block;width:100%;border-top:1px solid var(--visit-rule);border-radius:0;text-align:left;

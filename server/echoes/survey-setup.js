@@ -9,8 +9,8 @@ function setupSummary(first, detail, saved) {
   return `<div class="setup-print">
     <div>${pairArt(first.id)}${pairArt(detail.id)}</div>
     <span>${esc(pairTitle(first))}　×　${esc(detail.name)}</span>
-    <h1 tabindex="-1">${esc(saved?.portrait?.title || detail.title)}</h1>
-    <p>${saved?.portrait ? '你选了「'+esc(saved.interest)+'」。' : esc(detail.line)}</p>
+    <h1 tabindex="-1">${data.needsSetup?'我们怎么聊？':esc(saved?.portrait?.title || detail.title)}</h1>
+    ${data.needsSetup?'':`<p>${saved?.portrait ? '你选了「'+esc(saved.interest)+'」。' : esc(detail.line)}</p>`}
   </div>`;
 }
 
@@ -93,11 +93,15 @@ function encorePanel({encore}) {
 function setupFields() {
   const {first,detail,mark} = view.setup;
   shell(`<section class="setup-page setup-review">
-    <div class="pair-edition">${detail?'尤利西斯给你的题词':'豆瓣书影音'}</div>
+    <div class="pair-edition">${detail?'尤利西斯 · 初次见面':'豆瓣书影音'}</div>
     ${detail ? setupSummary(first,detail) : '<h1 tabindex="-1">带哪部作品来认识回响？</h1>'}
     <div class="shelf-status setup-error" role="alert"></div>
     ${detail ? `<div class="setup-buttons">
-      <button type="button" data-setup="open" class="visit-primary">开启我的文艺卡 →</button>
+      <div class="interview-modes">
+        <button type="button" data-setup="choices">挑几个答案 <span>→</span></button>
+        <button type="button" data-setup="words">多聊两句 <span>→</span></button>
+      </div>
+      <button type="button" data-setup="topics">${mark?'聊聊《'+esc(mark.title)+'》或其他作品':'换部作品聊'}</button>
       <button type="button" data-setup="revise">改改选择</button>
       <button type="button" data-setup="save">${data.guest?'先去漫游':'只保存画像'}</button>
     </div>
@@ -169,31 +173,43 @@ function unreadSetupId(page) {
   return true;
 }
 
+// Do not mark the interview complete while the reader is still answering.
+async function savePair() {
+  if (!data.needsSetup) return;
+  const draft = view.setup;
+  const body = {subject:draft.first.id,detail:draft.detail.id,mark:draft.mark};
+  if (draft.encore) body.encore = {subject:draft.encore.first.id,detail:draft.encore.detail.id};
+  const result = await postVisit('setup',body);
+  data.initial = result.initial;
+  data.needsSetup = false;
+  delete view.setup;
+}
+
 async function submitSetup(button) {
   const page = button.closest('.setup-page');
   const error = page.querySelector('.setup-error');
-  const draft = view.setup;
   const action = button.dataset.setup;
-  let body;
   if (action !== 'card') {
     if (unreadSetupId(page)) return;
-    if (!draft.detail) {setupScreen(); return;}
-    body = {subject:draft.first.id,detail:draft.detail.id,mark:draft.mark};
-    if (draft.encore) body.encore = {subject:draft.encore.first.id,detail:draft.encore.detail.id};
+    if (!view.setup.detail) {setupScreen(); return;}
+    if (action==='topics') {
+      view.stage='topics'; view.replyMode='choices'; meet(); return;
+    }
+    if (action==='choices' || action==='words') {
+      view.replyMode=action;
+      return chatAboutPair();
+    }
   }
   const controls = page.querySelectorAll('button,input');
   controls.forEach(item=>item.disabled=true);
   error.textContent = '';
   const label = button.textContent;
   try {
-    if (body) {
+    if (action==='save') {
       button.textContent = '正在保存…';
-      const result = await postVisit('setup',body);
-      data.initial = result.initial;
-      data.needsSetup = false;
-      delete view.setup;
+      await savePair();
       view.stage = 'saved';
-      if (action==='save') return data.guest ? go('home') : meet();
+      return data.guest ? go('home') : meet();
     }
     button.textContent = '尤利西斯正在写卡片…';
     const {first,detail} = currentPair();
@@ -202,14 +218,9 @@ async function submitSetup(button) {
     await issueCard(chat, [
       {question:pairQuestion(group,null),choice:first.name,text:''},
       {question:first.question,choice:detail.name,text:''}
-    ], action==='open');
+    ]);
   } catch (e) {
-    const message = e instanceof TypeError ? '没能连上书房，请再试一次。' : e.message;
-    if (action==='open' && !data.needsSetup) {
-      // The first write succeeded. Retry only the card, never the saved answers.
-      savedSetup();
-      document.querySelector('.setup-error').textContent = '画像已保存。' + message;
-    } else error.textContent = message;
+    error.textContent = e instanceof TypeError ? '没能连上书房，请再试一次。' : e.message;
   } finally {
     button.textContent = label;
     controls.forEach(item=>item.disabled=false);
@@ -316,7 +327,7 @@ document.addEventListener('click',event=>{
       if (data.needsSetup && unreadSetupId(button.closest('.setup-page'))) return;
       draft.encore=null; draft.detail=null; setupScreen(); break;
     case 'clear': changeSetupMark(null); break;
-    case 'open': case 'save': case 'card': submitSetup(button); break;
+    case 'topics': case 'choices': case 'words': case 'save': case 'card': submitSetup(button); break;
     case 'more': view.stage='topics'; view.replyMode='choices'; meet(); break;
     case 'enter': go(view.welcome21?'home':'study'); break;
   }

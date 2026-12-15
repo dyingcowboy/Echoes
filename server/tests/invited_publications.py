@@ -46,6 +46,12 @@ def generate(instruction, user_text, **kwargs):
             last = payload["材料"][0]["paragraphs"][-1]
             assert last["original"].startswith("Last line ")
             return json.dumps({"action":"choose","ref":1,"ordinals":[last["ordinal"]]})
+        if "reply" in payload and "风铃" in payload["reply"]["text"]:
+            return json.dumps(dict(anchor="风铃", question="风铃响起时，你想到了谁？",
+                                   choices=["以前的邻居", "我自己", "说不清"]))
+        if "初访交流" in payload and "风铃" in user_text:
+            assert payload["初访交流"]["replies"][1]["choice"] == "以前的邻居"
+            return json.dumps(dict(character=1, greeting="风铃一响，我也想认识你的老邻居了。"))
         if "候选" in payload:
             assert "sample_reader" not in user_text and "未选的作品" not in user_text
             key = "starry" if "已选" in payload["线索"] else "chungking"

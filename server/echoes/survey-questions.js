@@ -35,12 +35,31 @@ const firstThreads = {
     ['是那几个字打动了我','得是那个人的口气','离不开当时的情境']]
 };
 
+// A detail can be a sound, a person or an imagined scene. Use the chosen
+// detail without assuming the reader knows the work or shares the inferred trait.
+const detailThreads = {
+  echo: ['sound','echo','life','line'],
+  people: ['people','life','echo','story'],
+  story: ['story','people','form','life'],
+  form: ['form','echo','roots','line'],
+  era: ['era','life','people','roots'],
+  world: ['world','story','echo','form'],
+  roots: ['roots','era','form','life'],
+  live: ['live','sound','people','echo'],
+  ethics: ['ethics','people','story','life']
+};
+
 function openingQuestion(chat) {
   const mark = chat.mark, id = chat.starter;
   const title = id ? entryLabelFlow19(id) : '《'+chat.work+'》';
   const make = (question, keys, hint) => ({
     question, hint, threads:keys, choices:keys.map(key=>firstThreads[key][0])
   });
+  if (chat.detail) {
+    const {name,trait,ask} = chat.detail;
+    return make('想到「'+name+'」，你最想和我聊起什么？',
+      detailThreads[trait], ask || '我会选它，是因为……');
+  }
   if (mark?.status.startsWith('想')) {
     return make('当时，是什么让你把'+title+'放进「'+mark.status+'」的？',
       ['cover','friend','timing','later'], '我第一次听说它，是在……');

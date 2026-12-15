@@ -12,6 +12,7 @@ function byUlysses(note='') {
 }
 
 function leaveVisit() {
+  if (data.needsSetup) return '';
   return visitButton('leave',view.welcome21?'先去漫游':'回到书房');
 }
 
@@ -49,12 +50,13 @@ function firstVisitPrint() {
 }
 function chooseTopic() {
   const {first} = currentPair();
+  const mark = view.setup?.mark || data.initial?.mark;
   shell(`<div class="visit-edition visit-sources">
-    <div class="visit-foot">${visitButton('summary','← 回看画像')}${leaveVisit()}</div>
+    <div class="visit-foot">${visitButton('summary',data.needsSetup?'← 回到选择':'← 回看画像')}${leaveVisit()}</div>
     <section class="visit-topic">${byUlysses()}
       <h2 tabindex="-1">最近，哪部作品让你想找个人聊聊？</h2>
       ${visitButton('pickedPair','接着聊'+esc(pairTitle(first))+' →')}
-      ${data.initial?.mark ? visitButton('pickedMark','接着聊我'+esc(data.initial.mark.status)+'的《'+esc(data.initial.mark.title)+'》 →') : ''}
+      ${mark ? visitButton('pickedMark','接着聊我'+esc(mark.status)+'的《'+esc(mark.title)+'》 →') : ''}
       ${data.portrait?.source==='douban' && data.portrait.entries?.length ? visitButton('continueShelf','从以前的豆瓣标记里挑') : ''}
       <form class="own-title">
         <div class="visit-field"><input name="title" aria-label="作品名" required maxlength="100" autocomplete="off"
@@ -89,11 +91,16 @@ function beginShelf(entries) {
 
 
 
+function chatAboutPair() {
+  const {first,detail} = currentPair();
+  beginChat({route:'cards',work:first.name,picks:[first.name],direction:detail.interest,detail});
+}
+
 function beginChat(topic) {
   const old = view.chat;
   const same = old && old.route===topic.route && old.work===topic.work &&
-    old.mark===topic.mark && old.starter===topic.starter && old.direction===topic.direction;
-  view.chat = {...(same?old:{replies:[]}), ...topic, step:0};
+    old.mark===topic.mark && old.starter===topic.starter && old.direction===topic.direction && old.detail===topic.detail;
+  view.chat = {...(same?old:{replies:[]}), ...topic, step:0, interview:data.needsSetup};
   view.stage = 'chat';
   meet();
 }
@@ -129,7 +136,7 @@ function chatScreen() {
   const context = chat.step ? previousWords(chat.replies[0]) :
     chat.direction ? `<p class="picked-route"><small>你刚选的那条线索</small>${esc(chat.direction)}</p>` : '';
   shell(`<section class="intro-chat">
-    <div class="visit-foot">${visitButton('back',chat.step?'← 改改上一句':chat.route==='cards'?'← 换条线索':'← 换一部')}${leaveVisit()}</div>
+    <div class="visit-foot">${visitButton('back',chat.step?'← 改改上一句':chat.route==='cards'?'← 换个起点':'← 换一部')}${leaveVisit()}</div>
     ${context}${byUlysses(chat.step?'再聊一句':'初次见面')}
     <h1 tabindex="-1">${esc(question)}</h1>
     <form class="chat-reply">
@@ -139,10 +146,8 @@ function chatScreen() {
       <div class="visit-foot">${visitButton(picking?'words':'choices',picking?'我想自己说':'给我几个选项')}
       ${chat.step ? visitButton('rephrase',chat.alternate?'换回原来的问法':'换个问法') : ''}</div>
       <p class="shelf-status" role="status"></p>
-      <div class="visit-actions"><button type="submit" class="visit-primary">${chat.step?'收下我的文艺卡 →':'接着聊 →'}</button>
-        <button type="submit" class="chat-link" data-visit="finishEarly">${chat.step?'只用上一句写卡':'就说这些，收下卡片'}</button></div>
-      <p class="visit-private">${chat.step?'收卡后，对话会留在你的私人书房。分享预览只展示卡面。':
-        '发出后，AI 会根据你的回答接着聊或写卡。收卡后对话才会存进书房。'}</p>
+      <div class="visit-actions"><button type="submit" class="visit-primary">${chat.step?'请尤利西斯写卡 →':'接着聊 →'}</button>
+        ${chat.interview?'':'<button type="submit" class="chat-link" data-visit="finishEarly">'+(chat.step?'只用上一句写卡':'就说这些，收下卡片')+'</button>'}</div>
     </form></section>`, 'narrow');
   toggleFinish(document.querySelector('.chat-reply'));
   focusVisit('.intro-chat h1');
@@ -213,11 +218,11 @@ function showCultureCard(card) {
   const sealed = view.cardFace === 'sealed';
   const title = card.title || traits18[characterKey(card)]?.[0] || '我的文艺名片';
   const greeting = card.greeting || '初次见面，我是尤利西斯。等你挑一部想聊的作品，我们就从那里开始。';
-  shell(`<section class="card-table${view.cardFace==='opening'?' opening':''}"><h1 class="card-heading">${sealed?'你的文艺卡到了':'我的文艺卡'}</h1>
+  shell(`<section class="card-table${sealed?' opening':''}"><h1 class="card-heading">${sealed?'你的文艺卡到了':'我的文艺卡'}</h1>
     <button type="button" class="culture-flip" data-visit="flip" data-face="${sealed?'sealed':'front'}"
       aria-label="${sealed?'揭开我的文艺卡':esc(title)+'，翻到背面'}"><span class="card-leaf">
       <span class="paper-front" aria-hidden="true">${cardFront(card)}</span><span class="paper-back" aria-hidden="true">
-      <span class="wax-seal"><img src="/ulysses.png" alt=""><strong>亲启</strong><small>轻触揭开</small></span>
+      <span class="wax-seal"><img src="/ulysses.png" alt=""><strong>亲启</strong><small>尤利西斯 · 寄</small></span>
       <span class="cat-letter"><img src="/ulysses.png" alt=""><strong>给刚认识的你</strong><span>${esc(greeting)}</span><i>尤利西斯</i></span></span>
     </span></button><p class="flip-hint" aria-live="polite">${sealed?'轻触卡片揭晓':'翻到背面，有一句话写给你'}</p>
     <div class="visit-actions card-actions" ${sealed?'hidden':''}>
@@ -225,7 +230,6 @@ function showCultureCard(card) {
       ${characterKey(card) ? visitButton('share','分享文艺卡') : ''}
       ${card.source==='douban' && !characterKey(card) && card.entries?.length ? visitButton('continueShelf','完成初访') : ''}</div>
     <div class="visit-afterword" ${sealed?'hidden':''}>${reviewVisit(card)}${history18()}</div></section>`,'narrow');
-  if (view.cardFace==='opening') view.cardFace='front';
   window.scrollTo(0,0);
 }
 
@@ -316,6 +320,7 @@ async function shareCard(key) {
 function flipCard(button) {
   const was = button.dataset.face, face = was==='front' ? 'back' : 'front';
   button.dataset.face = face;
+  if (was==='sealed') button.closest('.card-table').classList.remove('opening');
   view.cardFace = face;
   const card=data.portrait, title=card.title || traits18[characterKey(card)]?.[0] || '我的文艺名片';
   const greeting=button.querySelector('.cat-letter>span').textContent;
@@ -347,7 +352,9 @@ function reviewVisit(card) {
       ${mark?`<p>豆瓣 · ${esc(mark.status)}《${esc(mark.title)}》</p>`:''}
       ${artCredits()}</details>`;
   }
-  return `<details class="visit-record"><summary>回看我们聊的「${esc(conversation.work)}」</summary><dl>${rows}</dl></details>`;
+  return `<details class="visit-record"><summary>回看我们聊的「${esc(conversation.work)}」</summary>
+    ${initial ? '<p>'+esc(initial.name)+' · '+esc(initial.focus)+'</p>' : ''}
+    <dl>${rows}</dl>${initial ? artCredits() : ''}</details>`;
 }
 
 function changePrompt() {
@@ -377,12 +384,10 @@ document.addEventListener('click', event => {
   if (form?.getAttribute('aria-busy')==='true') return;
   switch (button.dataset.visit) {
     case 'summary':
-      rememberSources(); savedSetup(); break;
-    case 'pickedPair': {
-      const {first,detail} = currentPair();
-      beginChat({route:'cards',work:first.name,picks:[first.name],direction:detail.interest});
+      rememberSources();
+      if (data.needsSetup) setupFields(); else savedSetup();
       break;
-    }
+    case 'pickedPair': chatAboutPair(); break;
     case 'choices':
     case 'words':
       if (form) rememberReply(form);
@@ -395,7 +400,7 @@ document.addEventListener('click', event => {
     case 'local': askNext(chat,localQuestion(chat)); break;
     case 'moreWorks': chat.page=(chat.page+1)%Math.ceil(chat.entries.length/3); chooseWork(); break;
     case 'pickedMark': {
-      const mark=data.initial.mark;
+      const mark=view.setup?.mark || data.initial.mark;
       beginChat({route:'douban',mark,work:mark.title});
       break;
     }
@@ -411,6 +416,7 @@ document.addEventListener('click', event => {
       if (!form) {chatScreen(); break;}
       rememberReply(form);
       if (chat.step) {chat.step=0; chatScreen();}
+      else if (data.needsSetup && chat.route==='cards') setupFields();
       else if (chat.route==='douban' && chat.entries) {view.stage='chooseWork'; chooseWork();}
       else {view.stage='topics'; meet();}
       break;
@@ -430,7 +436,7 @@ async function postVisit(path, body, signal) {
 
 function toggleFinish(form) {
   const chat=view.chat;
-  if (!chat.step) return;
+  if (!chat.step || chat.interview) return;
   const reply=chat.replies[1];
   const text=form.elements.words?.value.trim() ?? reply?.text;
   const choice=form.elements.choice?.value ?? reply?.choice;
@@ -440,13 +446,14 @@ document.addEventListener('input', event => {
   if (event.target.form?.matches('.chat-reply')) toggleFinish(event.target.form);
 });
 
-async function issueCard(chat, replies, open=false) {
+async function issueCard(chat, replies) {
+  if (data.needsSetup) await savePair();
   const card=await postVisit('finish',{route:chat.route, work:chat.work,
     marks:chat.mark?[{title:chat.mark.title,status:chat.mark.status}]:[],
     picks:chat.picks||[],tags:chat.tags||[],direction:chat.direction||'',note:chat.note||'',replies});
   if (view.chat!==chat) return;
   if (data.portrait && data.portrait.conversationKey!==card.conversationKey) (data.portraitHistory18??=[]).push(data.portrait);
-  data.portrait=card; view.draft={...card}; view.stage='result'; view.cardFace=open?'opening':'sealed';
+  data.portrait=card; view.draft={...card}; view.stage='result'; view.cardFace='sealed';
   delete view.chat; delete view.setup; delete view.manualTitle;
   meet();
   focusVisit('.culture-flip');
