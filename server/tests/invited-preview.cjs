@@ -33,6 +33,7 @@ async function api(page,method,path,data,status=200) {
     await tryGuest.waitFor();
     assert.equal(await slow.locator('.login-spread').evaluate(el=>getComputedStyle(el).display),'grid');
     for (const endpoint of ['library','guest']) {
+      step='slow '+endpoint+' and retry';
       let release;
       const pending=new Promise(resolve=>{release=resolve;});
       await slow.route('**/api/'+endpoint,async r=>{await pending;await r.abort();},{times:1});

@@ -46,6 +46,7 @@ export function Login({ onLogin, registration, guest, active, connecting, failed
   const heading = useRef<HTMLHeadingElement>(null);
   const register = step === 'register';
   const opening = connecting || (step === 'hello' && busy);
+  const canReconnect = slow || (connecting && failed);
 
   useEffect(() => {
     setSlow(false);
@@ -135,8 +136,8 @@ export function Login({ onLogin, registration, guest, active, connecting, failed
         <p className="login-letter">窗边那只黑猫就是我。在回响，我陪你读书，也陪你聊电影。</p>
         <p className="login-letter">散场后，你还惦记着哪一幕？<br/>我会从那里开始，给你编一期杂志。</p>
         {error && <p role="alert">{error}</p>}
-        {opening && <button className="visit-primary" disabled={!slow && !failed} onClick={()=>location.reload()}>
-          {failed || slow ? '重新连接书房' : '正在打开书房…'}
+        {opening && <button className="visit-primary" disabled={!canReconnect} onClick={()=>location.reload()}>
+          {canReconnect ? '重新连接书房' : '正在打开书房…'}
         </button>}
         {guest && !opening && <button className="visit-primary" onClick={visit}>
           {active==='guest' ? '继续游客体验' : '游客尝鲜'} <Glyph name="arrow"/>
