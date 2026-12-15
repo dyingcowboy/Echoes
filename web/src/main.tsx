@@ -12,7 +12,7 @@ import { Talk } from './talk';
 import { Login } from './login';
 import { Portrait } from './portrait';
 import { Masthead } from './print';
-import { cloudAI, cloudTest, invitedPreview, isPreview, unavailable } from './preview';
+import { cloudAI, cloudTest, isPreview, unavailable } from './preview';
 import { CloudSearch } from './cloudAI';
 import './edition.css';
 
@@ -21,6 +21,7 @@ function App() {
   const [library, setLibrary] = useState<Library | null>(null);
   const [error, setError] = useState('');
   const [signedOut, setSignedOut] = useState(false);
+  const [registration, setRegistration] = useState(false);
   const catalog = useRef<Issue|null>(null);
   const latest = useRef(0);
   const tab = useRef<BroadcastChannel | null>(null);
@@ -29,7 +30,7 @@ function App() {
   async function refresh() {
     const request = ++latest.current;
     const result = await api<Library>('library');
-    if (request === latest.current) { hasSession.current = true; setLibrary(result); setSignedOut(false); }
+    if (request === latest.current) { hasSession.current = true; setRegistration(result.can_invite !== undefined); setLibrary(result); setSignedOut(false); }
   }
   const run: Run = action => {
     setError('');
@@ -38,15 +39,17 @@ function App() {
   useEffect(() => {
     const navigate = () => {
       captureFolio(); setHash(location.hash); setError('');
-      if (invitedPreview && hasSession.current && /^#\/roam(?:\?|$)/.test(location.hash)) run(refresh);
+      if (hasSession.current && /^#\/roam(?:\?|$)/.test(location.hash)) run(refresh);
     };
     window.addEventListener('hashchange', navigate);
-    if (invitedPreview && 'BroadcastChannel' in window) {
+    if ('BroadcastChannel' in window) {
       tab.current = new BroadcastChannel('echoes-session');
       tab.current.onmessage = () => { location.replace('/#/roam'); location.reload(); };
     }
-    const signOut = () => {
-      if (invitedPreview && hasSession.current) {
+    const signOut = (event: Event) => {
+      if (event instanceof CustomEvent && typeof event.detail?.registration === 'boolean')
+        setRegistration(event.detail.registration);
+      if (hasSession.current) {
         tab.current?.postMessage('logout');
         location.hash = '#/roam';
       }
@@ -77,23 +80,21 @@ function App() {
   }, [page, id, anchor, firstVisit, signedOut]);
 
   function content() {
-    if (signedOut) return <Login onLogin={async () => {
+    if (signedOut) return <Login registration={registration} onLogin={async () => {
       tab.current?.postMessage('login'); setError(''); await refresh();
     }} />;
     if (!library) return error ? <button onClick={() => run(refresh)}>重新连接</button> : <p>正在打开回响…</p>;
-    if (invitedPreview && survey) return <Portrait firstVisit={firstVisit} {...props} />;
     if (cloudTest && page === 'roam') {
-      if (invitedPreview) return <section className="roam-page roam-invited"><CloudSearch library={library} {...props}/></section>;
       const sample = library.visits.find(v=>v.url==='https://example.org/echoes/phase2') || library.visits[0];
       return <section className="roam-page">
         <h1>{sample && sample.title || '测试书房'}</h1>
         {cloudAI && <p><a href="#/talk">与尤利西斯对谈 →</a></p>}
         {sample && <a className="open-pick" href={'#/read/' + sample.revision}>阅读样文，摘录或写手记 →</a>}
         <p><a href="#/study/thoughts">我的手记</a>　<a href="#/study/marks">我的摘录</a>　<a href="#/study/media">影音收藏</a></p>
-        {cloudAI && <CloudSearch library={library} {...props}/>}
+        {cloudAI && <CloudSearch run={run}/>}
       </section>;
     }
-    if (cloudTest && !['study','read','media'].includes(page) && !(cloudAI && page==='talk') && !(invitedPreview && page==='issue')) {
+    if (cloudTest && !['study','read','media'].includes(page) && !(cloudAI && page==='talk')) {
       return <p>本次测试仅开放阅读和书房记录。 <a href="#/roam">返回样文</a></p>;
     }
     if (isPreview && (survey || !['roam','read','study','talk'].includes(page))) {
@@ -117,7 +118,7 @@ function App() {
   const reader = Boolean(library && !survey && page==='read');
   const navigation = Boolean(library && !firstVisit && !reader);
   return <div className={navigation ? 'journal with-tabs' : 'journal'}>
-    {!reader && <Masthead active={active} navigate={navigation} visiting={invitedPreview && page==='roam'}/>}
+    {!reader && <Masthead active={active} navigate={navigation} visiting={!cloudTest && !isPreview && page==='roam'}/>}
     {isPreview && !reader && <p style={{textAlign:'center',fontSize:13,color:'#805332'}}>回响试读版 · 仅供浏览，未连接私人书房与 AI 服务</p>}
     <main className={survey ? 'page survey-page' : 'page'}>{error && !signedOut && <p role="alert">{error}</p>}<OpenIssue.Provider value={catalog}>{content()}</OpenIssue.Provider></main>
   </div>;

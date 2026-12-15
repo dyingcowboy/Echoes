@@ -180,6 +180,7 @@ class Chat(BaseModel):
     question: str = Field(min_length=1, max_length=500)
     anchor: str | None = None
     previous: str | None = None
+    from_first_visit: bool = False
     seek_connection: bool = False
     thought_id: UUID | None = None
 
@@ -335,10 +336,43 @@ def reply_events(chunks, save, *, before_delta=None):
         chunks.close()
 
 
+def first_visit_context(c, question):
+    from .editorial import clipped
+    from .companion import conversation_guidance
+
+    row = c.execute("""SELECT portrait->>'trait' AS trait,
+        portrait->'conversation'->>'work' AS work,
+        portrait->'conversation'->'replies' AS replies, initial_preferences
+        FROM profile WHERE id=1 AND onboarding_complete AND portrait->>'source'='conversation'""").fetchone()
+    work = clipped(row and row["work"], 180)
+    answers = row and row["replies"]
+    replies = []
+    if isinstance(answers, list):
+        for answer in answers[-2:]:
+            if isinstance(answer, dict):
+                reply = {key: clipped(answer.get(key), limit)
+                         for key, limit in (("question", 120), ("choice", 100), ("text", 320))}
+                if reply["text"] or reply["choice"]:
+                    replies.append(reply)
+    if not work or not replies:
+        raise db.Problem("找不到这次初访的回答，请回到文化画像查看。", 409)
+    guidance = conversation_guidance({"portrait": {"trait": row["trait"], "conversation": {"replies": replies}}})
+    data = {"本次问题": question, "初次见面": {"想聊的作品": work, "初访问答": replies}}
+    if row.get("initial_preferences"):
+        data["初次见面"]["初访选择"] = row["initial_preferences"]
+    return guidance, {**data, "上一轮": None}
+
+
+def _intro_only(body):
+    return body.from_first_visit and not (body.previous or body.anchor or body.thought_id)
+
+
 def _recall_conversation(conn, body):
     from .companion import conversation_guidance
 
     question = body.question.strip()
+    if _intro_only(body):
+        return first_visit_context(conn, question)
     intro = conn.execute("""SELECT self_reported_mbti AS "自报 MBTI",
                          portrait->'conversation'->>'work' AS "想聊的作品",
                          portrait->'conversation'->'replies' AS "初访问答",
@@ -367,6 +401,8 @@ def _recall_conversation(conn, body):
 
 
 def _recall_reading(conn, body):
+    if _intro_only(body):
+        return [], [], None, []
     hits, notes, thread = dialogue_evidence(conn, body)
     return hits, notes, thread, wiki_edits(conn, [hit["article_id"] for hit in hits])
 
@@ -404,7 +440,7 @@ def chat(body: Chat, request: Request, stream: bool = False):
     reading = None
 
     def check(conn):
-        auth.require_local(conn, request)
+        auth.require_reader(conn, request)
         if reading is not None:
             _check_reading(conn, body, reading)
 
@@ -463,12 +499,12 @@ def chat(body: Chat, request: Request, stream: bool = False):
 
         def check_stream():
             with db.transaction() as conn:
-                auth.require_local(conn, request)
+                auth.require_reader(conn, request)
 
         return StreamingResponse(reply_events(chunks(), save, before_delta=check_stream),
                                  media_type="application/x-ndjson",
                                  headers={"Cache-Control": "no-store, no-transform"})
-    return save(run.model(lambda: provider.generate(instruction, prompt, max_tokens=1400)))
+    return save(run.model(lambda: provider.generate(instruction, prompt, max_tokens=1400, json_output=True, purpose="dialogue")))
 
 
 def save_reply(body, turn, answer, hits, notes, candidate=None, *, conn=None):
@@ -516,7 +552,7 @@ def rate_moment(turn: str, body: EurekaFeedback):
 @router.put("/dialogue/{turn}/keep")
 def keep(turn: str):
     with db.transaction() as conn:
-        conn.execute("LOCK TABLE kept_connections IN SHARE ROW EXCLUSIVE MODE")
+        conn.execute("SELECT pg_advisory_xact_lock(hashtext(current_schema() || '.kept_connections'))")
         data = transcript(conn, turn)
         if data["saved_note"]:
             return {"note_id": data["saved_note"]}

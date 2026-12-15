@@ -39,6 +39,7 @@ if [[ "$mode" == check ]]; then
     PGPASSWORD=$(cat .env.echoes-db)
   fi
   PYTHONPATH=server .venv/bin/python -m unittest discover -s server/tests -v
+  NODE_PATH="$PWD/web/node_modules" node server/tests/intro-transfer.cjs "$check_build/dist"
   NODE_PATH="$PWD/web/node_modules" node server/tests/mobile-magazine.cjs "$check_build/dist"
   NODE_PATH="$PWD/web/node_modules" node server/tests/reader.cjs "$check_build/dist"
   NODE_PATH="$PWD/web/node_modules" node server/tests/talk.cjs "$check_build/dist"

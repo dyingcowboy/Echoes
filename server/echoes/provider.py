@@ -159,7 +159,7 @@ class Provider:
         yield from self._responses("chat/completions", payload, upper_input*rates[0]+max_tokens*rates[1],
                                    "flash", rates)
 
-    def generate(self,instruction,user_text,deep=False,max_tokens=1100,json_output=False,*,preread=False):
+    def generate(self,instruction,user_text,deep=False,max_tokens=1100,json_output=False,*,preread=False,purpose=None):
         model, rates = self._model(deep)
         messages=[{"role":"system","content":instruction},{"role":"user","content":user_text}]
         for output in ((max_tokens,) if preread else (max_tokens,max_tokens*2)):

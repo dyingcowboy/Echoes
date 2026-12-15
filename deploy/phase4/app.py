@@ -17,6 +17,10 @@ for method in ("PUT", "DELETE"):
 for method in ("GET", "POST"):
     allowed[method] += r"|/api/thoughts/[a-f0-9-]{36}/trail"
 allowed["POST"] += r"|/api/(register|invitations|onboarding/(setup|douban|select|follow-up|finish))"
+allowed["POST"] += r"|/api/(issues|dialogue|import(/text)?|media/(resolve|subtitles|translate))"
+allowed["GET"] += r"|/api/wiki(/[a-f0-9]{64})?"
+allowed["PUT"] += r"|/api/(room/(decor|(desk|shelf)/[a-f0-9]{64})|dialogue/[a-f0-9]{32}/(feedback|keep)|wiki/[a-f0-9]{64})"
+allowed["DELETE"] += r"|/api/(room/(desk|shelf)|(visits|wiki)/[a-f0-9]{64})"
 allowed["GET"] += r"|/api/(pre-read|bulletin/settings)"
 allowed["PUT"] += r"|/api/(pre-read(/learning)?|bulletin/settings)"
 allowed["POST"] += r"|/api/(pre-read(/(source|feedback))?|bulletin/[a-f0-9]{32}/open)"

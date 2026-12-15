@@ -99,6 +99,18 @@ class InvitedMeterTests(unittest.TestCase):
         self.assertEqual(exhausted.exception.status, 409)
         self.send.assert_called_once()
 
+    def test_structured_dialogue_and_captions_use_the_shared_meter(self):
+        self.send.side_effect = [reply('{"answer":"读完了"}'), reply('{"0":"夜行"}')]
+        self.assertEqual("".join(self.ai.stream_json("JSON", "站" * 4000, 1400)), '{"answer":"读完了"}')
+        self.assertEqual(self.reserve.call_args.args[1], "dialogue")
+        self.assertEqual(self.send.call_args.args[1]["response_format"], {"type":"json_object"})
+        self.ai.generate("字幕 JSON", "night", json_output=True, max_tokens=3600, purpose="captions")
+        self.assertEqual(self.reserve.call_args.args[1], "captions")
+        self.assertEqual(self.send.call_args.args[1]["max_tokens"], 3600)
+        self.assertEqual(self.settle.call_count, 2)
+        for call in self.reserve.call_args_list:
+            self.assertEqual(call.args[3], cloud.INVITED_LIMIT)
+
     def test_editorial_limits_do_not_expand_chat(self):
         with self.assertRaises(db.Problem):
             list(self.ai.stream("talk", "字" * 3000))

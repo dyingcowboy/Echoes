@@ -1,8 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { api } from './data';
-import { invitedPreview } from './preview';
 
-export function Login({ onLogin }: {onLogin: () => Promise<void>}) {
+export function Login({ onLogin, registration }: {registration:boolean;onLogin: () => Promise<void>}) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [register, setRegister] = useState(false);
@@ -29,7 +28,7 @@ export function Login({ onLogin }: {onLogin: () => Promise<void>}) {
   return <section className="login-spread">
     <div className="login-scene"><img src="/study.jpg" alt="回响书房的木刻版画" /></div>
     <div className="login-copy"><h1>{register ? '创建你的书房' : '登录你的书房'}</h1>
-      {invitedPreview && <p><button type="button" className="chat-link" disabled={busy}
+      {registration && <p><button type="button" className="chat-link" disabled={busy}
         onClick={() => { setError(''); setRegister(!register); }}>
         {register ? '已有账号，返回登录' : '有邀请码？注册书房 →'}</button></p>}
       <form key={String(register)} className="book-login" onSubmit={submit}>

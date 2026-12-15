@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {creditText} from './credit';
 import { api, go, sourceName, type Library, type Note, type Run, type Visit } from './data';
 import { TalkSources, type Conversation } from './talk';
-import { cloudTest, invitedPreview, isPreview, physicalEditions } from './preview';
+import { isPreview, physicalEditions } from './preview';
 import { Invitations } from './login';
 import { newThoughtId, talkTurnLink, ThoughtTrail, type ThoughtEditor } from './thoughtTrail';
 import './study.css';
@@ -211,7 +211,7 @@ function Settings({library,run,refresh}: Common) {
     {physicalEditions && 'bulletin' in library && <Subscriptions run={run} refresh={refresh}/>}
     <h2>账号与退出</h2>
     {!physicalEditions && <p>书房仅自己可见。</p>}
-    {invitedPreview && 'can_invite' in library && library.can_invite === true && <Invitations/>}
+    {library.can_invite === true && <Invitations/>}
     {!isPreview && <button onClick={()=>run(async()=>{
       await api('session','DELETE');window.dispatchEvent(new Event('echoes-sign-out'));
     })}>退出登录</button>}

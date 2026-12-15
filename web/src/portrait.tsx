@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react';
 import { go, type Run } from './data';
-import { invitedPreview } from './preview';
 
 export function Portrait({ firstVisit, refresh, run }: {
   firstVisit: boolean; refresh: () => Promise<void>; run: Run;
@@ -14,7 +13,7 @@ export function Portrait({ firstVisit, refresh, run }: {
         await refresh();
         const path = event.data.path;
         if (path === 'talk') {
-          const prefix = invitedPreview ? 'talk?intro=1&q=' : 'talk?q=';
+          const prefix = 'talk?intro=1&q=';
           go(prefix + encodeURIComponent('我们初次见面聊到的那件事，我也想听听你的看法。'));
         } else {
           go(path === 'study' ? 'study' : 'roam');

@@ -16,7 +16,7 @@ w.TextDecoder = TextDecoder;
 w.scrollTo = w.HTMLElement.prototype.scrollIntoView = ()=>{};
 w.fetch = async (route,options) => {
   if (route==='/api/library') return Response.json({profile:{onboarding_complete:true},visits:[],turns:[],notes:[]});
-  assert.equal(route,'/api/dialogue/stream');
+  assert.equal(route,'/api/dialogue?stream=true');
   assert.equal(options.method,'POST');
   const body = JSON.parse(options.body);
   const id = String(requests.push(body));

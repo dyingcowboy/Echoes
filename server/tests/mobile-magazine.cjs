@@ -27,6 +27,8 @@ w.setTimeout=(callback,ms,...args)=>{
 const automatic=[{name:'放映室',url:'https://film.example.org/feed'},{name:'剧场',url:'https://stage.example.org/feed'}];
 let subscriptions={enabled:true,feeds:[],topics:[],muted:[],version:0};
 library.bulletin={feature:null};
+const invited=process.argv[3]==='--invited';
+if(invited)library.can_invite=false;
 const issues=[], searches=[];
 const issue={id:'morning',state:'ready',title:'一场长镜头',question:'每日选读',number:2,
   from_subscription:true,introduction:'',sources:[
@@ -111,24 +113,6 @@ function typeText(selector,text){
   }
   if(process.argv[3]==='--cloud'){
     await wait(()=>find('#cloud-query'));
-    if(find('.roam-invited')){
-      assert.equal(find('.roam-slogan').textContent,'随时从好奇心启程，开启一场漫游。');
-      assert.doesNotMatch(d.body.textContent,/云端测试|DeepSeek|检索节选编成|文化画像|初访问卷|阅读样文|我的藏刊|我的手记|我的摘录|影音收藏|账号与退出|邀请新读者/);
-      assert.equal(find('.roam-page a'),null);
-      assert.equal(find('.masthead a[aria-label=设置]').hash,'#/study/settings');
-      assert.match(find('.roam-pick').textContent,/夜航三帖/);
-      await wait(()=>wakeups.length===1);
-      assert.equal(intervals.includes(60000),false);
-      assert.equal(libraryReads,1);
-      wakeups[0]();
-      assert.equal(libraryReads,2);
-      Object.defineProperty(d,'hidden',{configurable:true,value:true});
-      d.dispatchEvent(new w.Event('visibilitychange'));
-      assert.equal(libraryReads,2);
-      delete d.hidden;
-      d.dispatchEvent(new w.Event('visibilitychange'));
-      assert.equal(libraryReads,3);
-    }
     assert.equal(find('.roam-motto').textContent,'让每一次好奇都有回响');
     assert.equal(find('.roam-motto').control,find('#cloud-query'));
     const topic=text=>typeText('#cloud-query',text);
@@ -161,11 +145,6 @@ function typeText(selector,text){
     await wait(()=>searches.length===3);
     assert.equal(searches[2],'四天工作制');
     assert.deepEqual(issues,[]);
-    if(find('.roam-invited')){
-      await checkBulletin(true);
-      assert.equal(searches.length,3);
-      console.log('OK: invited settings, subscription, reading, shelf and recommendation fallback.');
-    }
     console.log('OK: cloud search, optional focus, skip, direct search, 120-character limit, no issue requests.');
     return;
   }
@@ -173,7 +152,8 @@ function typeText(selector,text){
   const typeQuery=text=>typeText('#roam-query',text);
   const motto=find('.roam-motto');
   assert.equal(motto.textContent,'让每一次好奇都有回响');
-  assert.ok(motto.nextElementSibling===find('.roam-search'));
+  assert.equal(motto.nextElementSibling.textContent,'随时从好奇心启程，开启一场漫游。');
+  assert.equal(find('.roam-slogan').nextElementSibling,find('.roam-search'));
   assert.ok(motto.control===find('#roam-query'));
   assert.equal(find('#roam-query').placeholder,'最近对什么感兴趣？AI 为你编一期文化杂志');
   assert.equal(find('.roam-field span').textContent,find('#roam-query').placeholder);
@@ -182,10 +162,22 @@ function typeText(selector,text){
   assert.equal(find('.roam-search button'),null);
   assert.equal(find('.roam-media').hash,'#/media');
   assert.equal(find('.roam-search + .roam-media'),find('.roam-media'));
-  assert.equal(find('.social-preview').textContent,'去别人的书房做客敬请期待');
-  const edition=find('.daily-edition');
-  assert.equal(edition.textContent.trim(),'今日精选');
-  assert.equal(edition.querySelector('button, a, time, img, article'),null);
+  assert.ok(find('.visit-room'));
+  assert.match(find('.roam-pick').textContent,/夜航三帖/);
+  assert.doesNotMatch(d.body.textContent,/云端测试|检索节选编成|文化画像|初访问卷|阅读样文|我的藏刊|我的手记|我的摘录|影音收藏|账号与退出|邀请新读者/);
+  if(invited){
+      await wait(()=>wakeups.length===1);
+      assert.equal(intervals.includes(60000),false);
+      assert.equal(libraryReads,1);
+      wakeups[0]();
+      assert.equal(libraryReads,2);
+      Object.defineProperty(d,'hidden',{configurable:true,value:true});
+      d.dispatchEvent(new w.Event('visibilitychange'));
+      assert.equal(libraryReads,2);
+      delete d.hidden;
+      d.dispatchEvent(new w.Event('visibilitychange'));
+      assert.equal(libraryReads,3);
+  }
   assert.equal(find('.daily-index, [aria-roledescription="轮播"]'),null);
   assert.equal(dailyRequests,0);
   assert.equal(find('.read-again').hash,'#/read/essay/p1');
@@ -316,8 +308,8 @@ function typeText(selector,text){
   w.location.hash='#/study/wiki';
   await wait(()=>find('.study-archive h1')?.textContent==='知识条目');
   assert.equal(find('.study-archive a').hash,'#/study');
-  await checkBulletin(false);
-  console.log('OK: reserved daily space, no daily request, prompts, links, focus, skip, media exports, archive, reunion, legacy routes.');
+  await checkBulletin(invited);
+  console.log('OK: shared recommendation, no daily request, prompts, links, focus, skip, media exports, archive, reunion, legacy routes.');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>w.close());
 
 async function checkBulletin(invited){
@@ -397,11 +389,11 @@ async function checkBulletin(invited){
   if(invited)assert.equal(libraryReads,beforeReturn+1);
   assert.match(find('.daily-edition').textContent,/今日精选.*一场长镜头.*一条船/);
   assert.equal(find('.roam-pick'),null);
-  if(invited){
-    assert.equal(find('.roam-index'),null);
-    typeText('#cloud-query','夜航');
+  {
+    assert.ok(find('.roam-index'));
+    typeText('#roam-query','夜航');
     await wait(()=>!find('.bulletin-cover'));
-    typeText('#cloud-query','');
+    typeText('#roam-query','');
     await wait(()=>find('.bulletin-cover'));
   }
   assert.equal(opens,0);
@@ -445,7 +437,7 @@ async function checkBulletin(invited){
   assert.deepEqual(subscriptions.feeds,['https://example.org/feed']);
   assert.deepEqual(subscriptions.topics,['长镜头','电影']);
   w.location.hash='#/roam';
-  await wait(()=>find(invited?'.roam-pick':'.daily-space'));
+  await wait(()=>find('.roam-pick'));
   assert.equal(find('.bulletin-cover'),null);
   assert.equal(dailyRequests,0);
 }

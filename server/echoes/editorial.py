@@ -19,6 +19,44 @@ def clipped(value, limit):
     return value.strip()[:limit] if isinstance(value, str) else ""
 
 
+# A public-domain issue, stored only when opened in the current reader's room.
+NIGHT_VOYAGE = [
+    ("峨眉山月歌", "峨眉山月歌", "李白", "峨眉山月半轮秋，影入平羌江水流。", "夜发清溪向三峡，思君不见下渝州。",
+     "先跟着地名读一遍。清溪、三峡、渝州，一句比一句走得远，只有水里的半轮月亮始终跟着船。"),
+    ("楓橋夜泊", "枫桥夜泊", "张继", "月落乌啼霜满天，江枫渔火对愁眠。", "姑苏城外寒山寺，夜半钟声到客船。",
+     "船停了，月也落了。读到结尾，留心那个「到」字。还在赶路的，只剩一阵钟声。"),
+    ("泊船瓜洲", "泊船瓜洲", "王安石", "京口瓜洲一水间，钟山只隔数重山。", "春风自绿江南岸，明月何时照我还。",
+     "「一水」「只隔」，归途听来近在咫尺。可最后一句问起归期，眼前这段水路忽然变长了。"),
+]
+
+
+def featured_edition():
+    rows = [dict(url="https://zh.wikisource.org/wiki/" + slug, title=title, byline=author,
+                 publisher="维基文库", date="", excerpt=first, lines=[first, last], reason=reason)
+            for slug, title, author, first, last, reason in NIGHT_VOYAGE]
+    issue = db.stable_id("night-voyage-v1")[:32]
+    title = "夜航三帖"
+    query = "同一轮月，怎么照见三条不同的船？"
+    intro = "AI 编选 · 从李白的江水，到张继的钟声，再到王安石的归期。三首诗依维基文库所录版本转为简体。"
+    with db.transaction() as c:
+        inserted = c.execute("""INSERT INTO editions(id,question,title,introduction,created_at)
+                     VALUES(%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING RETURNING id""",
+                     (issue, query, title, intro, db.now())).fetchone()
+        if not inserted:
+            return {"id": issue}
+        c.execute("""INSERT INTO jobs(id,state,run,taste,error)
+                     VALUES(%s,'ready',%s,'','')""", (issue, uuid4().hex))
+        for n, row in enumerate(rows):
+            rev = db.store_article(c, row["url"], row["title"], row["lines"], "full", row)
+            paragraph = db.stable_id(rev, 0)
+            c.execute("""INSERT INTO edition_sources(edition_id,ordinal,url,title,excerpt,reason,
+                         publisher,source_date,kind,paragraph_id,byline)
+                         VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                      (issue, n, row["url"], row["title"], row["excerpt"], row["reason"],
+                       row["publisher"], row["date"], "古诗", paragraph, row["byline"]))
+    return {"id": issue}
+
+
 def create(conn, question, origin=None, previous_question=""):
     if origin:
         db.one(conn, "SELECT id FROM paragraphs WHERE id=%s", (origin,))
@@ -28,11 +66,11 @@ def create(conn, question, origin=None, previous_question=""):
     conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (key,))
     existing = conn.execute("""SELECT e.id FROM editions e JOIN jobs j ON j.id=e.id
         WHERE e.question=%s AND e.origin IS NOT DISTINCT FROM %s AND e.previous_question=%s AND j.taste=%s
-        AND (NOT %s OR NOT EXISTS (
+        AND NOT EXISTS (
           SELECT 1 FROM edition_sources s LEFT JOIN paragraphs p ON p.id=s.paragraph_id
           LEFT JOIN revisions r ON r.id=p.revision_id
-          WHERE s.edition_id=e.id AND r.coverage IS DISTINCT FROM 'full'))
-        ORDER BY e.created_at DESC LIMIT 1""", (question, origin, previous_question, taste, db.invited())).fetchone()
+          WHERE s.edition_id=e.id AND s.kind NOT IN ('音频','视频') AND r.coverage IS DISTINCT FROM 'full')
+        ORDER BY e.created_at DESC LIMIT 1""", (question, origin, previous_question, taste)).fetchone()
     if existing:
         return existing["id"], None
     issue, run = uuid4().hex, uuid4().hex
@@ -97,8 +135,7 @@ def plan_research(info, provider):
         "一期只围绕 question 里读者真正好奇的一个问题。若读者补充了具体追问，以这个细节为主线，"
         "前情只用于辨认谈论对象。默认用 text 找可读完的文章，优先原作者、开放许可全文和公开访谈。"
         "每篇应从不同角度直接回答同一个问题，不要只围绕同一个人物、作品或意象凑篇数。"
-        + ("云端仅编文字全文。涉及电影、播客时找相关访谈或评论全文，medium 固定 text。"
-           if db.invited() else "只有读者要求影音时才用 video 找单条视频、audio 找单集播客。") +
+        "只有读者要求影音时才用 video 找单条视频、audio 找单集播客。"
         "按阅读顺序安排。第一步直奔读者追问的细节，随后寻找能补足现场、核对说法或提出不同看法的材料。"
         "在 goal 里写清每一步要查的具体问题。只有一个切口时可以只找一份。"
         "若用户限定材料或媒介，就尊重限定，不凑齐体裁。不要将文字专访当成音视频。"
@@ -116,8 +153,6 @@ def plan_research(info, provider):
         if not query:
             continue
         medium = row.get("medium") if row.get("medium") in ("video","audio") else "text"
-        if db.invited() and medium!="text":
-            continue
         if medium!="text":
             sites=["youtube.com","bilibili.com"] if medium=="video" else ["podcasts.apple.com","xiaoyuzhoufm.com"]
         steps.append({"medium":medium,"goal":clipped(row.get("goal"),200) or query, "query":query, "sites":sites[:2],

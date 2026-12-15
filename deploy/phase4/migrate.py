@@ -142,7 +142,24 @@ def agent_access(c, *, local):
         db.select_room(c, 0)
 
 
-def migrate(*, editorial_only=False, agent_only=False):
+def product_access(c):
+    # Match the shared reader routes. Do not grant access to other sessions or to the scheduler.
+    with c.pipeline():
+        for slot in range(SLOTS + 1):
+            db.select_room(c, slot)
+            c.execute("GRANT SELECT(picks,day) ON daily_selections TO echoes_preview")
+            c.execute("GRANT INSERT(synopsis), UPDATE(synopsis) ON source_previews TO echoes_preview")
+            c.execute("GRANT INSERT, UPDATE(reader_rating,rated_at) ON connections TO echoes_preview")
+            c.execute("GRANT INSERT ON kept_connections, saved_turns TO echoes_preview")
+            c.execute("GRANT SELECT, INSERT ON wiki_changes TO echoes_preview")
+            c.execute("GRANT DELETE ON visits, questions TO echoes_preview")
+            c.execute("GRANT INSERT, DELETE ON placements TO echoes_preview")
+            c.execute("""GRANT INSERT(room_light,room_print,print_spot), UPDATE(room_light,room_print,print_spot)
+                         ON profile TO echoes_preview""")
+        db.select_room(c, 0)
+
+
+def migrate(*, editorial_only=False, agent_only=False, product_only=False):
     dsn = os.environ["ECHOES_MIGRATION_DSN"]
     url = urlsplit(dsn)
     local = url.hostname == "127.0.0.1" and url.path == "/echoes_phase2"
@@ -160,13 +177,15 @@ def migrate(*, editorial_only=False, agent_only=False):
             raise SystemExit("Expected seeded Preview.")
         c.execute("SELECT token_ceiling FROM public.requests LIMIT 0")
         c.execute("SET LOCAL lock_timeout='3s'")
-        if not (editorial_only or agent_only):
+        if not (editorial_only or agent_only or product_only):
             prepare(c)
             reading_tables(c)
-        if not agent_only:
+        if not (agent_only or product_only):
             editorial_access(c)
-        if not editorial_only:
+        if not (editorial_only or product_only):
             agent_access(c, local=local)
+        if not (editorial_only or agent_only):
+            product_access(c)
     print("Invitation schemas ready.", SLOTS)
 
 
@@ -176,8 +195,9 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--editorial-only",action="store_true")
     mode.add_argument("--agent-only",action="store_true")
+    mode.add_argument("--product-only",action="store_true")
     args=parser.parse_args()
     try:
-        migrate(editorial_only=args.editorial_only, agent_only=args.agent_only)
+        migrate(editorial_only=args.editorial_only, agent_only=args.agent_only,product_only=args.product_only)
     except psycopg.Error as exc:
         raise SystemExit(f"Migration failed ({type(exc).__name__}, {exc.sqlstate}).") from None

@@ -43,7 +43,14 @@ def check_first_visit(root):
         assert (root / "public" / name[1:]).stat().st_size > 0, name
 
     # Exercise the packaged handler with a synthetic room and no provider calls.
-    body = phase3.StreamChat(question="我想听听你的看法。", from_first_visit=True)
+    from echoes import dialogue
+    def recall(body):
+        with db.transaction() as c:
+            guidance, data = dialogue._recall_conversation(c, body)
+            hits, notes, _, _ = dialogue._recall_reading(c, body)
+        return guidance, json.dumps(data, ensure_ascii=False), hits, notes
+
+    body = dialogue.Chat(question="我想听听你的看法。", from_first_visit=True)
     conn = Mock()
     row = conn.execute.return_value.fetchone
     row.return_value = {"work": "合成作品", "trait": "form",
@@ -51,10 +58,10 @@ def check_first_visit(root):
     with patch.object(db, "shared", return_value=nullcontext(conn)):
         token = db.room.set(2)
         try:
-            instruction, prompt, hits, notes = phase3.context(body)
+            instruction, prompt, hits, notes = recall(body)
             row.return_value = None
             try:
-                phase3.context(body)
+                recall(body)
             except db.Problem as exc:
                 assert exc.status == 409
             else:
@@ -67,7 +74,7 @@ def check_first_visit(root):
         intro = json.loads(prompt)["初次见面"]
         assert intro["想聊的作品"] == "合成作品" and intro["初访问答"][0]["text"] == "钟声停了"
         try:
-            phase3.context(body)
+            recall(body)
         except db.Problem as exc:
             assert exc.status == 401
         else:
@@ -122,7 +129,8 @@ async def check(root, phase4):
         assert await status(host, "/api/library") == 401
         assert await status(host, "/api/dialogue/stream", "POST") == 401
         assert await status(host, "/api/session", "POST", "https://other.invalid") == 403
-        assert await status(host, "/api/issues", "POST") == 403
+        for path in ("issues", "dialogue", "import", "import/text", "media/resolve", "media/subtitles", "media/translate"):
+            assert await status(host, "/api/" + path, "POST") == (401 if phase4 else 403)
         for op in ("pause","resume","advance"):
             assert await status(host, "/api/issues/"+"a"*32+"/"+op, "POST") == (401 if phase4 else 403)
         assert await status(host, "/initial-visit.html") == (401 if phase4 else 403)

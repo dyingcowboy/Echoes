@@ -4,7 +4,9 @@ import {api,go,type Library,type Medium,type Run} from './data';
 import {PressArt,pressSources} from './pressArt';
 import {Glyph} from './print';
 import {youtubeId} from './links';
-import {invitedPreview,isPreview} from './preview';
+import {isPreview} from './preview';
+import {bindingStyle,periodical} from './folio';
+import type {IssueSummary} from './data';
 
 type Format='text'|Medium;
 type Pick={medium:Format;url:string;title:string;reason:string;publisher:string;byline?:string};
@@ -47,15 +49,52 @@ export function ProgramArt({url,image,caption,medium}:{url:string;image?:string;
   </span>;
 }
 
+const feature = {title:'夜航三帖',question:'同一轮月，怎么照见三条不同的船？'};
+
+function Recommendation({issues,open,busy}:{issues:IssueSummary[];open:(id?:string)=>void;busy:boolean}) {
+  const special=issues.find(x=>x.title===feature.title && x.question===feature.question);
+  const archive=issues.find(x=>x!==special && !x.saved && x.state==='ready' && x.lead_title);
+  const issue=archive || special;
+  const book=periodical(issue || {...feature,id:'',state:'ready'});
+  return <article className="roam-pick" aria-label="推荐阅读" style={bindingStyle(book)}>
+    <header><strong>{archive?'往期荐读':'AI 编选'}</strong><i lang="en">Echoes Review</i></header>
+    <button type="button" disabled={busy} onClick={()=>open(issue?.id)}>
+      <span className="pick-letter">
+        <small>回响文化杂志{issue && '　№ '+book.number}</small>
+        <strong>{book.title}</strong>
+        <span>{archive?'首篇 · '+archive.lead_title:<>李白、张继、王安石<br/>三条船上的月亮。</>}</span>
+        <b>{busy?'正在翻开…':'翻开本期'} <Glyph name="arrow"/></b>
+      </span>
+      <span className="folio-print" role="img" aria-label="本期主题版画"/>
+    </button>
+  </article>;
+}
+
 export function Daily({library,refresh,run}:{library:Library;refresh:()=>Promise<void>;run:Run}){
+  const [busy,setBusy]=useState(false);
   if(isPreview)return <PreviewEdition library={library}/>;
+  function open(id?:string){
+    if(id){go('issue/'+id);return;}
+    if(busy)return;
+    const start=location.hash;
+    setBusy(true);
+    run(async()=>{
+      try{
+        const result=await api<{id:string}>('issues','POST',{question:feature.title,featured:true});
+        if(location.hash===start)go('issue/'+result.id);
+        await refresh();
+      }finally{setBusy(false);}
+    });
+  }
   return <div className="roam-spread">
-    <DailyEdition bulletin={library.bulletin} run={run} refresh={refresh}/>
+    <DailyEdition bulletin={library.bulletin} scheduled={library.can_invite!==undefined} run={run} refresh={refresh}>
+      <Recommendation issues={library.issues} busy={busy} open={open}/>
+    </DailyEdition>
     <aside className="roam-index"><ReadingLinks library={library}/></aside>
   </div>;
 }
 
-export function DailyEdition({bulletin,refresh,run,children}:{
+function DailyEdition({bulletin,refresh,run,children,scheduled}:{scheduled:boolean;
   bulletin:Library['bulletin'];refresh:()=>Promise<void>;run:Run;children?:React.ReactNode;
 }){
   const busy=useRef(false);
@@ -63,7 +102,7 @@ export function DailyEdition({bulletin,refresh,run,children}:{
   useEffect(()=>{
     if(!enabled)return;
     function reload(){if(!document.hidden)run(refresh);}
-    if(invitedPreview){
+    if(scheduled){
       // Let the database sleep between visits. Check once after the morning edition in Shanghai.
       let timer:number;
       const schedule=()=>{
@@ -79,7 +118,7 @@ export function DailyEdition({bulletin,refresh,run,children}:{
     const timer=window.setInterval(reload,60000);
     window.addEventListener('focus',reload);
     return ()=>{window.clearInterval(timer);window.removeEventListener('focus',reload);};
-  },[enabled]);
+  },[enabled,scheduled]);
   const feature=bulletin?.feature;
   if(!feature && children)return <>{children}</>;
   function open(key:string){
@@ -173,7 +212,7 @@ function PreviewEdition({library}:{library:Library}){
 }
 
 function ReadingLinks({library}:{library:Library}){
-  const last=library.visits[0];
+  const last=library.visits.find(v=>v.url!=='https://example.org/echoes/phase2');
   return <>
     {last&&<section className="next-read"><h2>接着读</h2>
       <a className="read-again" href={'#/read/'+last.revision+'/'+last.id}>
@@ -181,6 +220,6 @@ function ReadingLinks({library}:{library:Library}){
         <span><strong>{last.title}</strong><small>{creditText(last)} · 第 {last.ordinal+1} 段</small></span><Glyph name="arrow"/>
       </a>
     </section>}
-    <div className="social-preview"><strong>去别人的书房做客</strong><small>敬请期待</small></div>
+    {isPreview && <div className="social-preview"><strong>去别人的书房做客</strong><small>敬请期待</small></div>}
   </>;
 }

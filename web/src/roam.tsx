@@ -5,7 +5,7 @@ import {PressArt} from './pressArt';
 import {Daily,ProgramArt} from './daily';
 import {detectMedia,mediaLink} from './links';
 import { Glyph } from './print';
-import {cloudTest, invitedPreview, isPreview, physicalEditions} from './preview';
+import {cloudTest, isPreview, physicalEditions} from './preview';
 import {bindingStyle,periodical} from './folio';
 import {IssueGuide, IssueOpening, OpenIssue, resumeUrl, SaveIssue, sourceUrl} from './issueShelf';
 import './roam.css';
@@ -60,13 +60,14 @@ export function Roam({library, run, refresh}: {library: Library; run: Run; refre
 
   function compile(question: string) {
     if (!question || pending) return;
+    const start = location.hash;
     setPending(true);
     run(async () => {
       try {
         if (Array.from(question).length > 500) throw new Error('请将问题缩短到 500 字以内。');
         const out = await api<{id: string}>('issues', 'POST', {question, origin:params.get('origin'),
           previous_question:params.get('previous_question') || ''});
-        go('issue/' + out.id);
+        if (location.hash===start) go('issue/' + out.id);
         await refresh();
       } finally { setPending(false); }
     });
@@ -74,7 +75,8 @@ export function Roam({library, run, refresh}: {library: Library; run: Run; refre
 
   return <div className="roam-page">
     <label className="roam-motto" htmlFor="roam-query">让每一次好奇都有回响</label>
-    {!isPreview && <><form id="topic-form" className="roam-search" role="search" onSubmit={e => {
+    {!isPreview && <><p className="roam-slogan">随时从好奇心启程，开启一场漫游。</p>
+    <form id="topic-form" className="roam-search" role="search" onSubmit={e => {
       e.preventDefault();
       if (!value || pending) return;
       if (isLink) {
@@ -100,13 +102,13 @@ export function Roam({library, run, refresh}: {library: Library; run: Run; refre
       {isLink?'作为音视频打开':'粘贴音视频链接，提取字幕'}<Glyph name="arrow"/>
     </a>}
     {url && <ImportForm key={url} url={url} run={run}/>}</>}
-    <Daily library={library} refresh={refresh} run={run}/>
+    {!value && <Daily library={library} refresh={refresh} run={run}/>}
   </div>;
 }
 
 function IssueFront({issue}:{issue:Issue}) {
   const book=periodical(issue);
-  const title=invitedPreview && book.title.endsWith('…') ? issue.question : book.title;
+  const title=book.title.endsWith('…') ? issue.question : book.title;
   return <header className="issue-front" style={bindingStyle(book)}>
     <div>
       <p className="eyeline">回响文化杂志　／　№ {book.number}</p>
@@ -174,14 +176,14 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
         setError(''); setIssue(value);
         if (value.state === 'running') {
           wasRunning = true;
-          if (invitedPreview && value.needs_worker && !advancing) {
+          if (value.needs_worker && !advancing) {
             advancing = true;
             void api('issues/' + id + '/advance','POST')
               .catch(e=>{if(live)setError((e as Error).message);})
               .finally(()=>{advancing=false;});
           }
-          timer = window.setTimeout(poll, invitedPreview ? 2200 : 400);
-        } else if (wasRunning && invitedPreview) {
+          timer = window.setTimeout(poll, value.needs_worker !== undefined ? 2200 : 400);
+        } else if (wasRunning) {
           await refresh();
         }
       } catch (e) { if (live) setError((e as Error).message); }
@@ -225,13 +227,13 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
     {issue && <>
       {onShelf ? <IssueOpening issue={issue} from={from} refresh={refresh}>{contents}</IssueOpening> :
         canOpen ? <><IssueFront issue={issue}/>{contents}</> : <h1>{issue.title || issue.question}</h1>}
-      {!contents && !onShelf && !invitedPreview && <IssueGuide issue={issue}/>}
+      {!contents && !onShelf && <IssueGuide issue={issue}/>}
       {issue.origin && <p>沿段追问　<a href={'#/read/' + issue.origin_revision + '/' + issue.origin +
         (issue.previous_question ? '?q=' + encodeURIComponent(issue.previous_question) : '')}>回到起点原段</a>
         {issue.previous_question && '　原问题 · ' + issue.previous_question}</p>}
       <div className="issue-progress"><span role="status">{issue.state === 'running'
         ? issue.total_sources ? '正在编排本期目录' : issue.search_query ? '正在查找并核对原刊全文' : '正在梳理本期问题'
-        : invitedPreview && issue.sources.some(s=>s.kind==='检索节选') ? '检索节选' : stateLabel}　·　{readableCount} 篇可读{programCount>0&&` · ${programCount} 则音视频`}</span>
+        : issue.sources.some(s=>s.kind==='检索节选') ? '检索节选' : stateLabel}　·　{readableCount} 篇可读{programCount>0&&` · ${programCount} 则音视频`}</span>
         {canOpen && !onShelf && !contents && <SaveIssue issue={issue} refresh={refresh}/>}
         {issue.state !== 'ready' && <button className="quiet" disabled={pending} onClick={() => {
           setPending(true);
@@ -245,6 +247,6 @@ export function Magazine({id, run, refresh}: {id: string; run: Run; refresh:()=>
         <summary>{programCount?'影音与出处':issue.introduction?'编者导语与出处':'引文与出处'}</summary>
         <IssueGuide issue={issue} onShelf={onShelf}/>
         {sources}
-      </details> : invitedPreview && issue.state==='running' ? null : sources}
+      </details> : issue.state==='running' ? null : sources}
     </>}</div>;
 }

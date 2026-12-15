@@ -21,9 +21,15 @@ python_bin=${PYTHON:-.venv/bin/python}
 # Optional empty output directory keeps the exact package exercised below.
 pkg=${1:-"$tmp/pkg"}
 bash deploy/phase4/build.sh "$pkg"
+# Compare the distributed entry point, scripts, styles and static files byte for byte.
+# Only the questionnaire artwork is served by Python instead of the local static directory.
+pnpm --dir web run build --outDir "$tmp/local"
+diff -qr -x initial-art "$tmp/local" "$pkg/public"
 "$python_bin" -IB server/tests/preview_package.py "$pkg" --phase4
-NODE_PATH="$PWD/web/node_modules" node server/tests/intro-transfer.cjs "$pkg/public"
-NODE_PATH="$PWD/web/node_modules" node server/tests/mobile-magazine.cjs "$pkg/public" --cloud
+for suite in intro-transfer reader talk thought-flow issue-shelf; do
+  NODE_PATH="$PWD/web/node_modules" node "server/tests/$suite.cjs" "$pkg/public"
+done
+NODE_PATH="$PWD/web/node_modules" node server/tests/mobile-magazine.cjs "$pkg/public" --invited
 NODE_PATH="$PWD/web/node_modules" node server/tests/preread.cjs "$pkg/public" --cloud
 pg=$(docker run -d --rm -e POSTGRES_DB=echoes_phase2 -e POSTGRES_HOST_AUTH_METHOD=trust \
     -p 127.0.0.1::5432 postgres:17-alpine)
@@ -36,6 +42,7 @@ export ECHOES_MIGRATION_DSN="postgresql://postgres@$addr/echoes_phase2"
 "$python_bin" -m deploy.phase3.migrate
 "$python_bin" -m deploy.phase4.migrate
 "$python_bin" -m deploy.phase4.migrate
+DATABASE_URL="postgresql://echoes_preview@$addr/echoes_phase2" "$python_bin" server/tests/invited_access.py
 unset ECHOES_MIGRATION_DSN
 VERCEL_ENV=preview ECHOES_AI_DATABASE_URL="postgresql://echoes_preview@$addr/echoes_phase2" \
   "$python_bin" -IBu - "$tmp" "$pkg" <<'PY' &
@@ -58,9 +65,14 @@ def fake_marks(account):
             dict(title='测试唱片', status='想听', medium='music')]
 douban.public_marks=fake_marks
 static=StaticFiles(directory=root/'public',html=True)
-def fake_stream(*args, **kwargs):
-    yield '测试'
-    yield '回答'
+def fake_stream(instruction, text, kind, **kwargs):
+    assert kind == "dialogue" and kwargs["json_output"]
+    data = json.loads(text)
+    candidate = None
+    if data["本次问题"] == "后来我又回到了车站":
+        candidate = dict(score=2, thought="车站的两次重逢", reader_quotes=["从手记接着聊","后来我又回到了车站"])
+    yield '{"answer":"测试'
+    yield '回答","connection":' + json.dumps(candidate) + '}'
 phase3.ai.stream=fake_stream
 import runpy
 runpy.run_path("server/tests/invited_publications.py")

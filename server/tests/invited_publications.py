@@ -57,7 +57,7 @@ def generate(instruction, user_text, **kwargs):
         assert "json" in instruction.casefold()
     if "steps" in instruction:
         return json.dumps({"title":data["question"],"steps":[
-            {"query":data["question"]+str(n),"goal":"station","sites":["example.org"]} for n in (1,2)]})
+            {"query":str(n)+data["question"],"goal":"station","sites":["example.org"]} for n in (1,2)]})
     if "sources" in data:
         text = data["sources"][0]["verified_passages"][0]
         assert "small station" in text["text"]

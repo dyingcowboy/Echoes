@@ -9,7 +9,7 @@ out=$(cd "$out" && pwd)
 from pathlib import Path
 from deploy.phase4.package import stage_backend
 stage_backend(Path(sys.argv[1]))' "$out"
-pnpm --dir web run build --mode phase4 --outDir "$out/public"
+pnpm --dir web run build --outDir "$out/public"
 # Only the rendered questionnaire and its illustrations, never the release archive.
 PYTHONPATH=server "${PYTHON:-.venv/bin/python}" -B - "$out" <<'PY'
 import sys

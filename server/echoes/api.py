@@ -63,7 +63,7 @@ async def same_origin(request:Request, call_next):
         elif await run_in_threadpool(auth.authenticated, cookie):
             slot = 0
         if slot is None:
-            return JSONResponse({"detail": "请先登录私人书房。"}, status_code=401,
+            return JSONResponse({"detail": "请先登录私人书房。", "registration": db.invited()}, status_code=401,
                                 headers={"Cache-Control": "no-store"})
     scope = db.room.set(slot)
     try:
@@ -110,7 +110,9 @@ class Writing(BaseModel):
 _ISSUES="""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,o.revision_id AS origin_revision,
     row_number() OVER (ORDER BY e.created_at,e.id) AS number,
     s.saved_at IS NOT NULL AS saved,s.saved_at,
-    p.revision_id AS resume_revision,p.id AS resume_paragraph
+    p.revision_id AS resume_revision,p.id AS resume_paragraph,
+    (SELECT title FROM edition_sources WHERE edition_id=e.id AND checked
+        AND paragraph_id IS NOT NULL ORDER BY ordinal LIMIT 1) AS lead_title
     FROM editions e JOIN jobs j ON j.id=e.id
     LEFT JOIN paragraphs o ON o.id=e.origin
     LEFT JOIN saved_editions s ON s.edition_id=e.id
@@ -121,9 +123,7 @@ _ISSUES="""SELECT e.*,j.state,j.error,j.first_ready,j.search_query,o.revision_id
 def _issue_list(c):
     if not db.reading_tables_enabled():
         return db.rows(c,"SELECT e.id,e.question,e.title,j.state FROM editions e JOIN jobs j ON j.id=e.id ORDER BY e.created_at DESC")
-    lead = """, (SELECT title FROM edition_sources WHERE edition_id=i.id AND checked
-        AND paragraph_id IS NOT NULL ORDER BY ordinal LIMIT 1) AS lead_title""" if db.invited() else ""
-    return db.rows(c,f"""SELECT id,question,title,state,number,saved,saved_at,resume_revision,resume_paragraph{lead}
+    return db.rows(c,f"""SELECT id,question,title,state,number,saved,saved_at,resume_revision,resume_paragraph,lead_title
         FROM ({_ISSUES}) i ORDER BY number DESC""")
 
 
@@ -147,20 +147,33 @@ def library():
           "profile":c.execute("SELECT taste,onboarding_complete,room_light,room_print,print_spot FROM profile WHERE id=1").fetchone()}
 
 
+def schedule_issue(tasks,issue,run):
+    if db.invited():
+        tasks.add_task(editorial.run_cloud_issue,db.room.get(),issue,app.state.provider)
+    else:
+        tasks.add_task(editorial.run_issue,issue,run,app.state.provider)
+
+
 class IssueQuestion(Question):
+    featured:bool=False
     origin:str|None=Field(default=None,max_length=80)
     previous_question:str=Field(default="",max_length=500)
 
 
 @app.post("/api/issues",status_code=202)
 def create_issue(body:IssueQuestion,tasks:BackgroundTasks):
+    _require_editions()
     query=body.question.strip()
+    if body.featured:
+        if query != "夜航三帖" or body.origin or body.previous_question:
+            raise db.Problem("这期推荐暂不可用。",404)
+        return editorial.featured_edition()
     if not query:
         raise db.Problem("请输入问题。")
     with db.transaction() as c:
         issue,run=editorial.create(c,query,body.origin,body.previous_question)
     if run:
-        tasks.add_task(editorial.run_issue,issue,run,app.state.provider)
+        schedule_issue(tasks,issue,run)
     return {"id":issue}
 
 
@@ -241,9 +254,7 @@ def manage_issue(issue:str,operation:str,tasks:BackgroundTasks):
             if claimed:
                 if db.invited():
                     c.execute("UPDATE jobs SET lease_until=NULL WHERE id=%s",(issue,))
-                    tasks.add_task(editorial.run_cloud_issue,db.room.get(),issue,app.state.provider)
-                else:
-                    tasks.add_task(editorial.run_issue,issue,run,app.state.provider)
+                schedule_issue(tasks,issue,run)
         else:
             raise db.Problem("未知任务操作。",404)
     return {"saved":True}

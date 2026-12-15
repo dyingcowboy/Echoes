@@ -1,6 +1,5 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {api,sourceName,type Paragraph} from './data';
-import {invitedPreview} from './preview';
 import {newThoughtId as newRequestId} from './thoughtTrail';
 import './preread.css';
 
@@ -65,7 +64,7 @@ function Reading({result,busy,onReceipt,onChange}:{
   </>;
 }
 
-export function PreRead(){
+export function PreRead({shared}:{shared:boolean}){
   const dialog=useRef<HTMLDialogElement>(null);
   const info=useRef<HTMLDetailsElement>(null);
   const [settings,setSettings]=useState<Settings|null>(null);
@@ -138,7 +137,7 @@ export function PreRead(){
         <div className="preread-folio">
           <details className="preread-info" ref={info}>
             <summary aria-label="预读用量与数据"><span aria-hidden="true">i</span></summary>
-            <p>挑选时，DeepSeek 会收到本次选法和最多三篇藏刊文章的标题、节选。费用计入{invitedPreview?'邀请版共享':'本地'}额度。</p>
+            <p>挑选时，DeepSeek 会收到本次选法和最多三篇藏刊文章的标题、节选。费用计入{shared?'邀请版共享':'本地'}额度。</p>
             {settings && !result && <div className="preread-actions">
               <button type="button" className="preread-text" disabled={busy}
                 onClick={()=>manage(settings.learning?'pause':'resume')}>{settings.learning?'暂停':'恢复'}学习选法</button>

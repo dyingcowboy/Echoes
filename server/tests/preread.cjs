@@ -6,7 +6,7 @@ const root=path.resolve(process.argv[2]||'web/dist');
 const origin='http://echoes.test';
 const library={profile:{onboarding_complete:true},visits:[],notes:[],placements:[],issues:[],turns:[]};
 const invited=process.argv.includes('--cloud');
-if(invited)library.bulletin=null;
+if(invited)Object.assign(library,{bulletin:null,can_invite:false});
 const paragraphs=[{id:'p7',ordinal:7,original:'问：“车一直没来，你在等谁？”'},
   {id:'p8',ordinal:8,original:'答：“等你问我这句话。”'}];
 const ready={status:'ready',revision:'r2',title:'在车站等一场雨',url:'https://example.org/interview',
@@ -73,7 +73,7 @@ async function check(browser,mobile){
     await page.goto(origin+'/#/roam');
     const cover=page.locator('.bulletin-cover');
     await cover.waitFor();
-    assert.equal(await page.locator('.roam-index,.roam-pick').count(),0);
+    assert.equal(await page.locator('.roam-pick').count(),0);
     assert(await cover.evaluate(el=>el.scrollWidth<=el.clientWidth && document.documentElement.scrollWidth<=innerWidth));
     library.bulletin=null;
   }

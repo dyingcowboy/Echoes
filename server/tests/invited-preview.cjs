@@ -27,8 +27,8 @@ async function api(page,method,path,data,status=200) {
     step='owner';
     await api(host,'POST','session',owner);
     await host.reload();
-    await host.locator('#cloud-query').waitFor();
-    assert.equal(await host.locator('.roam-page a, .roam-page details').count(),0);
+    await host.locator('#roam-query').waitFor();
+    assert.equal(await host.locator('.roam-media').getAttribute('href'),'#/media');
     await host.getByLabel('设置',{exact:true}).click();
     await host.locator('summary',{hasText:'邀请新读者'}).click();
     await host.getByText('生成一次性邀请码').click();
@@ -113,7 +113,7 @@ async function api(page,method,path,data,status=200) {
     for(const clue of ['重庆森林','那盘磁带',initial.scene,initial.interest,'想听','测试唱片']) assert(profile.taste.includes(clue),clue);
     assert.doesNotMatch(profile.taste,/sample_reader|未选的作品/);
     await frame.locator('[data-setup=enter]').click();
-    await first.locator('#cloud-query').waitFor();
+    await first.locator('#roam-query').waitFor();
     await first.locator('.masthead nav a[href="#/study"]').click();
     await first.getByText('文艺人格',{exact:true}).click();
     await frame.locator('.setup-saved').waitFor();
