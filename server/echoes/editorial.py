@@ -9,7 +9,7 @@ import unicodedata
 from uuid import uuid4
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
 
-from . import db
+from . import db, quality
 from .media import clean_link, medium_of, enrich_choice
 from .provider import SourceUnavailable, current_issue, paragraphs
 from .source import incomplete_text, public_page
@@ -770,6 +770,7 @@ def prepare_candidates(issue,run,candidates,step,provider,transaction,prior):
                     return False
                 blocks=source.get("blocks")
                 if not blocks:
+                    quality.record("text.unavailable")
                     continue
                 # The reader's earlier permission only applies to the same URL
                 # and exact text. Do not fetch their notes or privately pasted copy.
@@ -778,11 +779,14 @@ def prepare_candidates(issue,run,candidates,step,provider,transaction,prior):
                     revision=db.stable_id(db.stable_id(source["url"]),"full",blocks)
                     if not conn.execute("SELECT 1 FROM revisions WHERE id=%s AND coverage='full'",(revision,)).fetchone():
                         source.pop("blocks")
+                        quality.record("text.restricted")
                         continue
                 fingerprint=db.stable_id(blocks)
                 if source["url"] in prior or fingerprint in prior:
                     source.pop("blocks")
+                    quality.record("text.duplicate")
                     continue
+                quality.record("text.available")
                 prior.update((source["url"],fingerprint))
         return True
     finally:
@@ -904,13 +908,18 @@ def compile_issue(issue, run, provider, transaction, *, deadline=None):
             sources = db.rows(conn,"SELECT title,quote,kind FROM edition_sources WHERE edition_id=%s ORDER BY ordinal",(issue,))
             gaps = db.one(conn,"SELECT gaps FROM jobs WHERE id=%s",(issue,))["gaps"]
         intro=issue_introduction(sources,gaps,provider,question=info["question"])
+        state = None
         with transaction() as conn:
             if active(conn,issue,run,lock=True):
                 conn.execute("UPDATE editions SET introduction=%s WHERE id=%s",(intro,issue))
                 state=("partial" if gaps else "ready") if sources else "empty"
                 conn.execute("UPDATE jobs SET state=%s,error='' WHERE id=%s",(state,issue))
+        if state:
+            quality.record("issue." + state)
     except Exception as exc:
         message = str(exc) if isinstance(exc,db.Problem) else "专题编选中断，可从已有材料继续。"
         with transaction() as conn:
-            conn.execute("UPDATE jobs SET state='failed',error=%s WHERE id=%s AND run=%s AND state='running'",
-                         (message,issue,run))
+            result = conn.execute("UPDATE jobs SET state='failed',error=%s WHERE id=%s AND run=%s AND state='running'",
+                                  (message,issue,run))
+        if result.rowcount:
+            quality.record("issue.failed")

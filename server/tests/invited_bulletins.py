@@ -10,8 +10,8 @@ from urllib.request import build_opener, ProxyHandler, Request
 
 import psycopg
 
-from deploy.phase4.run_bulletins import run
-from echoes import auth, bulletin
+from deploy.phase4.run_bulletins import overdue, run
+from echoes import auth, bulletin, db
 
 
 def api(token, method, path, payload=None, expected=200):
@@ -48,7 +48,17 @@ def check(addr):
     for token, topic in ((owner, "昆曲"), (guest, "爵士")):
         setting = api(token, "GET", path)
         api(token, "PUT", path, dict(version=setting["version"],enabled=True,feeds=[],topics=[topic]))
+    def late(slot):
+        marker = db.room.set(slot)
+        try:
+            with patch.object(bulletin, "clock", return_value=datetime.now(bulletin.SHANGHAI).replace(hour=11)):
+                return overdue()
+        finally:
+            db.room.reset(marker)
+
+    assert late(0) and late(1)
     assert deliver() >= 2
+    assert not late(0) and not late(1)
     with patch.object(bulletin, "clock", return_value=datetime.now(bulletin.SHANGHAI).replace(hour=9)):
         assert run(lambda url: (_ for _ in ()).throw(AssertionError("duplicate fetch"))) == 0
     first, second = [api(t, "GET", "library")["bulletin"]["feature"] for t in (owner,guest)]
@@ -62,7 +72,7 @@ def check(addr):
     setting = api(guest, "GET", path)
     api(guest, "PUT", path, dict(version=setting["version"],enabled=False,feeds=[],topics=[]))
     api(guest, "POST", "bulletin/" + second["key"] + "/open", expected=409)
-    assert api(owner, "GET", path)["enabled"]
+    assert api(owner, "GET", path)["enabled"] and not late(1)
     print("Invited scheduled role, private column restrictions, room selection, open and pause passed.")
 
 

@@ -119,6 +119,11 @@ def reader(send):
         expect(all(isinstance(library.get(k), list) for k in ("issues", "visits", "notes", "turns")), "Bad library")
         expect("has_examples" in send("/api/pre-read") and "enabled" in send("/api/bulletin/settings"),
                 "Reading services unavailable")
+        usage = send("/api/ai/usage")
+        if usage["upper_yuan"] >= usage["limit_yuan"] * 0.8:
+            print("::warning::Shared Preview budget has reached 80% of its cap.")
+        if usage["uncertain"]:
+            print("::warning::Preview has reserved or unsettled requests. Check the ledger before retrying.")
         visit = send("/initial-visit.html", raw=True)
         expect(b"__READER_CARDS__" not in visit and b'data-setup="save"' in visit, "Unrendered questionnaire")
         send("/api/issues", "POST", {"question": "x"*501}, expected=422)

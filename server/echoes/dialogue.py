@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from pydantic_core import from_json
 
-from . import db
+from . import db, quality
 
 router = APIRouter(prefix="/api")
 
@@ -302,6 +302,7 @@ def wiki_edits(conn, article_ids):
 
 
 def reply_events(chunks, save, *, before_delta=None):
+    saved = False
     raw = sent = pending = ""
     next_flush = 0
     try:
@@ -327,12 +328,15 @@ def reply_events(chunks, save, *, before_delta=None):
         if pending:
             before_delta()
             yield json.dumps({"delta": pending}, ensure_ascii=False) + "\n"
-        yield json.dumps({"turn": save(raw)}, ensure_ascii=False) + "\n"
+        event = json.dumps({"turn": save(raw)}, ensure_ascii=False) + "\n"
+        saved = True
+        yield event
     except db.Problem as exc:
         yield json.dumps({"error": str(exc)}, ensure_ascii=False) + "\n"
     except Exception:
         yield json.dumps({"error": "回复中断或保存失败，请刷新历史核对。"}) + "\n"
     finally:
+        quality.record("chat.saved" if saved else "chat.interrupted")
         chunks.close()
 
 

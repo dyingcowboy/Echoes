@@ -7,6 +7,8 @@ from pathlib import Path
 import os
 import re
 from uuid import uuid4
+
+from . import quality
 from urllib.parse import urlsplit, urlunsplit
 import ipaddress
 
@@ -198,6 +200,7 @@ def reserve(conn, operation, amount, limit):
     updated=conn.execute("""UPDATE budget SET committed=committed+%s
         WHERE id=1 AND committed+%s<=%s RETURNING committed""",(amount,amount,limit)).fetchone()
     if not updated:
+        quality.record("cost.blocked")
         raise Problem("剩余额度不足，本次请求未发出。", 409)
     key=uuid4().hex
     conn.execute("INSERT INTO requests VALUES(%s,%s,%s,%s,%s,%s)",(key,operation,amount,amount,"reserved",now()))
@@ -209,3 +212,4 @@ def settle(conn, key, amount, status):
                         RETURNING reserved""",(amount,status,key)).fetchone()
     if item:
         conn.execute("UPDATE budget SET committed=committed+%s WHERE id=1",(amount-item["reserved"],))
+        quality.record({"uncertain": "cost.uncertain", "rejected": "cost.rejected"}.get(status, "cost.settled"))

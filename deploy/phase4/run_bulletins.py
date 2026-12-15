@@ -8,6 +8,16 @@ from echoes import bulletin, db
 from .migrate import BRANCH
 
 
+def overdue():
+    now = bulletin.clock().astimezone(bulletin.SHANGHAI)
+    if now.hour < 10:
+        return False
+    with db.transaction() as c:
+        return db.one(c, """SELECT enabled AND NOT EXISTS (
+            SELECT 1 FROM bulletins WHERE day=%s) AS missing FROM subscriptions WHERE id=1""",
+            (now.date(),))["missing"]
+
+
 def run(fetch=None):
     url = urlsplit(os.environ["DATABASE_URL"])
     local = url.hostname == "127.0.0.1" and url.path == "/echoes_phase2"
@@ -24,7 +34,8 @@ def run(fetch=None):
     def visit(row):
         context = db.room.set(row["slot"])
         try:
-            return bulletin.tick(fetch=fetch)
+            created = bulletin.tick(fetch=fetch)
+            return created, overdue()
         except Exception as error:
             # Do not expose source URLs, user IDs or DB exceptions in public Actions logs.
             print("Room check failed:", type(error).__name__)
@@ -36,7 +47,9 @@ def run(fetch=None):
         results = list(workers.map(visit, rooms))
     if None in results:
         raise RuntimeError("One or more checks failed")
-    return sum(results)
+    if any(missing for _, missing in results):
+        print("::warning::Daily reading missing in at least one enabled room after 10:00 Shanghai time.")
+    return sum(created for created, _ in results)
 
 
 if __name__ == "__main__":
