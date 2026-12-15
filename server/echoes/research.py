@@ -124,11 +124,19 @@ def consume(plan, index):
 
 
 def requested_count(question):
-    match = re.search(r"(?<![第\d])([两二三四五六七八九十]|[1-9]\d*)篇", question)
-    if not match:
+    match = re.search(r"([一两二三四五六七八九十百\d]+)\s*篇", question)
+    if not match or question[:match.start()].rstrip().endswith("第"):
         return None
-    n = match[1]
-    return int(n) if n.isdecimal() else "一二三四五六七八九十".index(n.replace("两", "二")) + 1
+    n = match[1].replace("两", "二")
+    if n.isdecimal():
+        return int(n) or None
+    digits = "一二三四五六七八九"
+    if not re.fullmatch(r"[一二三四五六七八九]?十[一二三四五六七八九]?|[一二三四五六七八九]", n):
+        return None
+    if "十" in n:
+        high, low = n.split("十")
+        return 10 * (digits.index(high) + 1 if high else 1) + (digits.index(low) + 1 if low else 0)
+    return digits.index(n) + 1
 
 
 def evaluate(decision, refs, prior, tried, author_keys):
@@ -150,7 +158,7 @@ def evaluate(decision, refs, prior, tried, author_keys):
             continue
         authors.update(names)
         urls.add(source["url"])
-        chosen.append(dict(source, title=source["names"][0], quote=quote, reason=reason.strip()[:300], kind="文章"))
+        chosen.append(dict(source, title=source["names"][0], quote=quote, reason=reason.strip(), kind="文章"))
     return chosen, assignments(followups, tried)
 
 

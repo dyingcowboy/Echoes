@@ -144,7 +144,10 @@ MAGAZINE_POLICY = (
 def wants_collection(question, plan=None):
     if review_commissioned(question):
         return False
-    if re.search(r"多篇|几篇|多位作者|不同作者|多位影评人|[两二三四五六2-6]篇",question):
+    count = research.requested_count(question)
+    if count is not None:
+        return count > 1
+    if re.search(r"多篇|几篇|多位作者|不同作者|多位影评人",question):
         return True
     if re.search(r"这篇|一篇|单篇|https?://|\b(?:one|a single) review\b",question,re.I):
         return False
@@ -206,8 +209,7 @@ def plan_research(info, provider):
     # A named subject (e.g. a film) need not be the requested primary document.
     # Keep source-specific constraints on the stricter, per-step validation path.
     open_brief = (collection and plan.get("scope") == "collection"
-                  and not any(s["sites"] for s in steps) and not all(s["primary"] for s in steps)
-                  and not re.search(r"一手|原著|原文对读|本人|指定|原作对读", info["question"]))
+                  and not any(s["sites"] or s["primary"] for s in steps))
     return {"title": clipped(plan.get("title"),160) or info["question"], "steps":steps,
             "collection":collection, "bilingual":bilingual, "open_brief":open_brief}
 
@@ -1129,19 +1131,37 @@ def independent_assignment(question, provider):
         '输出 JSON {"goal":"核实的问题","query":"简短的公开检索词"}。', {"question": question})
 
 
-def assess_reports(question, prior, proposals, tried, provider):
-    """The editor receives only attributable excerpts. The application owns every ref."""
+def review_context(blocks):
+    return [clipped(blocks[i], 280) for i in sorted({0, len(blocks)//2, len(blocks)-1})]
+
+
+def review_packet(question, prior, proposals, tried):
+    """Keep the model view small. The full prior and tried lists still govern admission."""
     refs, reports = {}, []
     for source in proposals:
         passages = []
-        for quote in source["passages"]:
+        for quote in source["passages"][:6]:
             ref = len(refs) + 1
             refs[ref] = source, quote
             passages.append({"ref": ref, "text": quote})
-        blocks = source["blocks"]
-        reports.append({"title": source["names"][0], "author": source["byline"],
-                        "publisher": source["publisher"], "passages": passages,
-                        "context": [clipped(blocks[i], 280) for i in sorted({0, len(blocks)//2, len(blocks)-1})]})
+        reports.append({"title": clipped(source["names"][0], 180), "author": clipped(source["byline"], 120),
+                        "publisher": clipped(source["publisher"], 120), "passages": passages,
+                        "context": review_context(source["blocks"])})
+    previous = [{"title": clipped(s["title"], 120), "author": clipped(s["byline"], 80),
+                 "quote": clipped(s["quote"], 180)} for s in prior[-4:]]
+    return refs, {"question": question, "prior": previous, "reports": reports, "tried": tried[-10:]}
+
+
+def review_fits(data):
+    # The cloud adapter serializes the JSON again as a chat message. Reserve space
+    # for the system instruction, roles and the adapter's envelope inside 96 KiB.
+    payload = json.dumps(data, ensure_ascii=False)
+    return len(json.dumps(payload, ensure_ascii=False).encode()) <= 80 * 1024
+
+
+def assess_reports(question, prior, proposals, tried, provider):
+    """The editor receives only attributable excerpts. The application owns every ref."""
+    refs, data = review_packet(question, prior, proposals, tried)
     decision = model_json(provider, MAGAZINE_POLICY +
         "你是主编尤利西斯。研究员已分头查过原刊。以读者原问为唯一选题，研究方向只是线索，可以舍弃或跨方向取稿。"
         "按篇序从 reports 中选择直接切题、观点或细节互补的完整文章，每篇给一个来自该文的原句 ref 和具体入选理由。"
@@ -1153,8 +1173,12 @@ def assess_reports(question, prior, proposals, tried, provider):
         "选稿不足时可以改派研究员。给出新的简短公开检索词，换语言或角度，避免沿用失败的限定和未经读者提出的假设。"
         "不带私人信息、网址或站点限制。稿件已足够或没有值得尝试的办法时 followups 留空。"
         '只返回 JSON {"picks":[{"ref":1,"reason":"如何回应原问"}],"followups":[{"goal":"尚缺什么","query":"公开检索短词"}]}。',
-        {"question": question, "prior": prior, "reports": reports, "tried": tried}, deep=True)
-    return research.evaluate(decision, refs, prior, tried, author_keys)
+        data, deep=True)
+    chosen, more = research.evaluate(decision, refs, prior, tried, author_keys)
+    for item in chosen:
+        evidence = "\n".join([item["title"], item["quote"], *review_context(item["blocks"])])
+        item["reason"] = checked_copy(item["reason"], evidence, 240) or item["quote"]
+    return chosen, more
 
 
 def commission(issue, run, desk, transaction, info, plan, index, pages, valid, deadline):
@@ -1179,8 +1203,14 @@ def commission(issue, run, desk, transaction, info, plan, index, pages, valid, d
             if not valid() or not prepare_candidates(issue, run, leads, dict(step, full_text=True),
                     desk, transaction, seen, plan["outcomes"], pages=pages):
                 return False
-            proposals.extend(item for item in leads if item.get("blocks") and item.get("passages")
-                             and item.get("publisher_checked_url") == item["url"] and author_keys(item))
+            group = [item for item in leads if item.get("blocks") and item.get("passages")
+                     and item.get("publisher_checked_url") == item["url"] and author_keys(item)]
+            if proposals and group:
+                tried = [s["query"] for s in plan["steps"][:end + 1]]
+                _, packet = review_packet(info["question"], prior, proposals + group, tried)
+                if not review_fits(packet):
+                    break  # Keep the entire next search receipt for the next review.
+            proposals.extend(group)
             end += 1
             # Leave time to review and commit this batch on a short cloud invocation.
             if deadline is not None and deadline - monotonic() < 40:

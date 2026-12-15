@@ -60,6 +60,25 @@ class Routing(unittest.TestCase):
         self.assertEqual(research.requested_count("请选两篇文章"), 2)
         self.assertEqual(research.requested_count("请选3篇"), 3)
         self.assertIsNone(research.requested_count("从第三篇谈起"))
+        self.assertEqual(research.requested_count("十二篇评论"), 12)
+        self.assertEqual(research.requested_count("请选3 篇"), 3)
+        self.assertIsNone(research.requested_count("从第十二篇谈起"))
+        self.assertFalse(editorial.wants_collection("读1篇影评"))
+
+    def test_primary_work_and_criticism_keep_per_step_checks(self):
+        provider = Mock()
+        provider.generate.return_value = json.dumps(dict(scope="collection", steps=[
+            dict(query="故乡 原文", primary=True, work="故乡"), dict(query="故乡 评论")]))
+        info = dict(question="鲁迅《故乡》全文和两篇评论", previous_question="", taste="", origin_text="")
+        self.assertFalse(editorial.plan_research(info, provider)["open_brief"])
+
+    def test_unverifiable_editorial_reason_falls_back_to_literal_evidence(self):
+        provider = Mock()
+        provider.generate.return_value = json.dumps(dict(picks=[dict(ref=1, reason="原文在1999年写道‘天亮了’。")]))
+        item = dict(url="a", byline="某甲", names=["原题"], publisher="刊物", passages=["天黑了。"],
+                    blocks=["第一段。", "天黑了。"])
+        picks, _ = editorial.assess_reports("原问", [], [item], [], provider)
+        self.assertEqual(picks[0]["reason"], "天黑了。")
 
     def test_newspaper_logo_and_numeric_cms_id_are_not_credits(self):
         html = """<meta name="author" content="104636"><h1 class="logo">报社</h1>
@@ -170,6 +189,34 @@ class Commission(unittest.TestCase):
         self.assertEqual(job["search_step"], 1)
         self.assertEqual(job["research_plan"]["reports"], {research.search_key(steps[1]): []})
         self.assertEqual(job["gaps"], [])
+
+    def test_joint_review_splits_long_chinese_results_without_losing_a_report(self):
+        steps = [dict(goal=q, query=q, sites=[], medium="text", primary=False) for q in "abcd"]
+        plan = dict(steps=steps, independent=None, outcomes={})
+        self.provider.search.side_effect = lambda q: [
+            dict(url=f"https://example.org/{q}{n}", title=q+str(n)) for n in range(5)]
+        batches = []
+
+        def generate(instruction, data, **kw):
+            messages = [{"role":"system", "content":instruction}, {"role":"user", "content":data}]
+            self.assertLessEqual(len(json.dumps(messages, ensure_ascii=False).encode()) + 512, 96 * 1024)
+            batches.append([item["author"] for item in json.loads(data)["reports"]])
+            return '{"picks":[]}'
+
+        def page(url, **kw):
+            author = url.rsplit("/", 1)[1]
+            kw["metadata"].update(byline=author, publisher="放映室")
+            return author, [author + str(i) + "他抬头望向窗外的山。" * 30 for i in range(8)], []
+
+        self.provider.generate.side_effect = generate
+        with patch.object(editorial, "public_page", side_effect=page), patch.object(
+                editorial, "article_quotes", return_value={"字"*150+str(i):"" for i in range(6)}):
+            self.assertTrue(editorial.commission(self.issue, self.run, self.desk(), self.transaction,
+                dict(question="读几篇影评"), plan, 0, {}, lambda: True, None))
+        self.assertGreater(len(batches), 1)
+        self.assertEqual([author for group in batches for author in group],
+                         [q+str(n) for q in "abcd" for n in range(5)])
+        self.assertEqual(self.provider.search.call_count, 4)
 
     def test_editor_reassigns_then_stops_when_request_met(self):
         def generate(instruction, data, **kw):

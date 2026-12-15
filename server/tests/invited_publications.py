@@ -121,8 +121,9 @@ def generate(instruction, user_text, **kwargs):
         return json.dumps({"query":"Llewyn Davis road","goal":"公路"})
     if "reports" in data:
         assert [r["author"] for r in data["reports"]] == ["Jo", "May", "Sam"]
-        return json.dumps({"picks":[{"ref":r["passages"][0]["ref"], "reason":r["title"]}
-                                    for r in data["reports"]]})
+        reasons = ["听他独自唱完一首歌。", "猫回来了，有些东西却没有回来。", "从错过的公路出口看归途。"]
+        return json.dumps({"picks":[{"ref":r["passages"][0]["ref"], "reason":reason}
+                                    for r, reason in zip(data["reports"], reasons)]})
     if "sources" in data:
         text = data["sources"][0]["verified_passages"][0]
         assert "small station" in text["text"] or data["sources"][0]["url"].split("/")[-1] in {"review",*reviews}
