@@ -1,73 +1,149 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="772" viewBox="0 0 1120 772" role="img" aria-labelledby="title desc">
-  <title id="title">动态多智能体编刊 · 镜头前的人</title>
-  <desc id="desc">读者问镜头是否会改变人的举止。主编尤利西斯分派两项独立研究，分别查导演访谈与被拍者自述，收到原文后统一审稿。若只有导演转述，研究员再查当事人原话。最后由主编安排篇序，编成一期杂志。</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="952" viewBox="0 0 1120 952" role="img" aria-labelledby="title desc" lang="zh-CN">
+  <title id="title">回响多智能体编刊实验 · 镜头前的人</title>
+  <desc id="desc">尤利西斯把同一个读者问题交给两名研究员。一人按指定方向查导演访谈，另一人只看原问，自选被拍者的视角。主编汇总原句、出处和备选稿，先去重和重选。如果只有导演转述，最多追加一次调查，寻找被拍者本人的原话，交回主编复核后成刊。</desc>
   <style>
-    text { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; text-anchor: middle; fill: #253445; font-size: 24px }
-    .heading { font-size: 29px; font-weight: 700 }
-    .blue { fill: #285da2 }
-    .green { fill: #106e61 }
-    .orange { fill: #ad4625; font-size: 22px; font-weight: 600 }
-    .wire { fill: none; stroke: #315f9f; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }
-    .signals { display: none }
+    text { font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif; font-size:26px; fill:#24364a; text-anchor:middle }
+    .head { font-size:31px; font-weight:700 }
+    .small { font-size:22px; font-weight:600; letter-spacing:1px }
+    .blue { fill:#22589d }
+    .green { fill:#096959 }
+    .rust { fill:#ab421f }
+    .caption { fill:#425566 }
+    .ink { fill:none; stroke:#25384b; stroke-width:3; stroke-linejoin:round; stroke-linecap:round }
+    .wire { fill:none; stroke:#315f9f; stroke-width:3.2; stroke-linecap:round; stroke-linejoin:round }
+    .loop { stroke:#b54924; stroke-dasharray:6 6 }
+    .signals { display:none }
+    @media (max-width:580px) {
+      text { font-size:33px }
+      .head { font-size:36px }
+      .small { font-size:29px }
+    }
     @media (prefers-reduced-motion: no-preference) {
-      .signals { display: inline; fill: none; stroke: #148e78; stroke-width: 7; stroke-linecap: round; stroke-dasharray: 3 120 }
-      .signals use { opacity: 0; animation: pass 12s linear infinite }
+      .signals { display:inline; fill:none; stroke:#13977d; stroke-width:8; stroke-linecap:round; stroke-dasharray:2 110 }
+      .signals use { opacity:0; animation:pass 12s linear infinite }
       @keyframes pass {
-        0% { stroke-dashoffset: 3; opacity: 0 }
-        1%, 10% { opacity: 1 }
-        12%, 100% { stroke-dashoffset: -97; opacity: 0 }
+        0% { stroke-dashoffset:2; opacity:0 }
+        1%,10% { opacity:1 }
+        12%,100% { stroke-dashoffset:-98; opacity:0 }
       }
     }
   </style>
   <defs>
-    <path id="follow-up" pathLength="100" d="M850 546H1050Q1062 546 1062 534V417"/>
-    <marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M1 1 10 6 1 11" fill="none" stroke="#315f9f" stroke-width="2" stroke-linejoin="round"/>
+    <marker id="arrow" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M1 1L10 6 1 11" fill="none" stroke="#315f9f" stroke-width="2"/>
     </marker>
-    <marker id="retry" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="6" markerHeight="6" orient="auto">
-      <path d="M1 1 10 6 1 11" fill="none" stroke="#b44824" stroke-width="2" stroke-linejoin="round"/>
+    <marker id="retry" viewBox="0 0 12 12" refX="10" refY="6" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M1 1L10 6 1 11" fill="none" stroke="#b54924" stroke-width="2"/>
     </marker>
+    <pattern id="hatch" patternUnits="userSpaceOnUse" width="6" height="6" patternTransform="rotate(29)">
+      <path d="M0 0V6" stroke="#407b7b" stroke-width="1.6"/>
+    </pattern>
+    <path id="assign-a" pathLength="100" d="M560 276V303H294Q280 303 280 317V336"/>
+    <path id="assign-b" pathLength="100" d="M560 276V303H826Q840 303 840 317V336"/>
+    <path id="report-a" pathLength="100" d="M280 508V550Q280 562 293 562H326V594"/>
+    <path id="report-b" pathLength="100" d="M840 508V550Q840 562 827 562H326V594"/>
+    <path id="request" pathLength="100" d="M624 640H743"/>
+    <path id="return" pathLength="100" d="M748 716H629"/>
+    <path id="publish" pathLength="100" d="M326 754V803"/>
   </defs>
-  <rect width="1120" height="772" fill="#fffdf6"/>
-  <path d="M34 16H1086M34 756H1086" stroke="#273444" stroke-width="2"/>
-  <path d="M140 75 Q370 66 565 73 T968 72" stroke="#ffdf81" stroke-width="13" opacity=".65" fill="none"/>
-  <text x="560" y="72" style="font-size:36px;font-weight:700">纪录片里的人，面对镜头还会像平时一样吗？</text>
+
+  <rect width="1120" height="952" fill="#fffdf6"/>
+  <path d="M28 65H1092M28 930H1092" stroke="#26384a" stroke-width="2.5"/>
+  <text x="29" y="47" style="text-anchor:start;font:italic bold 38px Georgia,serif">Echoes</text>
+  <path d="M188 21V49" stroke="#a8b1b3" stroke-width="2"/>
+  <text x="209" y="44" class="small" style="text-anchor:start">回响编辑部</text>
+  <text x="1091" y="44" class="small blue" style="text-anchor:end">多智能体编刊实验</text>
+
+  <path d="M415 127Q601 119 796 125T992 123" fill="none" stroke="#ffe69c" stroke-width="16"/>
+  <text x="560" y="125" style="font-size:43px;font-weight:700">纪录片里的人，面对镜头还会像平时一样吗？</text>
   <g class="wire" marker-end="url(#arrow)">
-    <path d="M560 92V125"/>
-    <path id="assign-a" pathLength="100" d="M560 229V258H292Q281 258 281 269V296"/>
-    <path id="assign-b" pathLength="100" d="M560 229V258H828Q839 258 839 269V296"/>
-    <path id="report-a" pathLength="100" d="M281 413V442Q281 453 292 453H560V492"/>
-    <path id="report-b" pathLength="100" d="M839 413V442Q839 453 828 453H560V492"/>
-    <path id="publish" pathLength="100" d="M560 598V637"/>
+    <path d="M560 143V170"/>
+    <use href="#assign-a"/><use href="#assign-b"/>
+    <path d="M326 562V594"/>
+    <use href="#publish"/>
   </g>
-  <rect x="270" y="129" width="580" height="100" rx="12" fill="#eef5fd" stroke="#315f9f" stroke-width="2.5"/>
-  <text x="560" y="170" class="heading blue">主编 · 尤利西斯</text>
-  <text x="560" y="207">按选题组队 · 本期从两个视角并行查证</text>
-  <g fill="#eef8f3" stroke="#207968" stroke-width="2.5">
-    <rect x="32" y="300" width="498" height="113" rx="12"/>
-    <rect x="590" y="300" width="498" height="113" rx="12"/>
+  <path class="wire" d="M280 508V550Q280 562 293 562H827Q840 562 840 550V508"/>
+  <text x="560" y="546" class="small blue">交回原句、出处与备选稿</text>
+
+  <!-- The same editor plans the work and chooses the reading order. -->
+  <rect x="262" y="175" width="596" height="101" rx="12" fill="#edf4fd" stroke="#325e99" stroke-width="2.5"/>
+  <g transform="translate(345 224)" class="ink">
+    <path d="M-15 25Q0 31 15 25L15 31Q1 36 -15 31Z" fill="#396bb3" stroke="none"/>
+    <path d="M-27 -7L-31 -29L-13 -18Q-2 -22 12 -18L29 -29L26 -6C37 11 22 27 0 27C-23 27 -36 12 -27 -7Z" fill="#243447"/>
+    <g stroke="#fffdf6" stroke-width="2.5">
+      <circle cx="-11" cy="2" r="2" fill="#fffdf6"/><circle cx="11" cy="2" r="2" fill="#fffdf6"/>
+      <path d="M-3 9L0 11L3 9"/>
+    </g>
+    <path d="M-22 10L-36 7M-22 14L-35 17M21 10L35 7M21 14L34 17" stroke-width="2.4"/>
   </g>
-  <text x="281" y="345" class="heading green">研究员 A · 查导演访谈</text>
-  <text x="281" y="386">导演怎样判断对方放松下来了？</text>
-  <text x="839" y="345" class="heading green">研究员 B · 找被拍者自述</text>
-  <text x="839" y="386">面对镜头时，他们自己有什么感受？</text>
-  <text x="560" y="442" class="blue" style="font-weight:600">交回原文与出处</text>
-  <rect x="270" y="496" width="580" height="102" rx="12" fill="#eef5fd" stroke="#315f9f" stroke-width="2.5"/>
-  <text x="560" y="537" class="heading blue">尤利西斯 · 审稿</text>
-  <text x="560" y="574">对照双方原话，保留不同看法，排定篇序</text>
-  <use href="#follow-up" fill="none" stroke="#b44824" stroke-width="3" stroke-dasharray="2.4 1.8" marker-end="url(#retry)"/>
+  <text x="602" y="214" class="head blue">主编 · 尤利西斯</text>
+  <text x="602" y="257">按选题组队，两路并行查证</text>
+
+  <g fill="#edf8f3" stroke="#248170" stroke-width="2.5">
+    <rect x="28" y="341" width="504" height="167" rx="12"/>
+    <rect x="588" y="341" width="504" height="167" rx="12"/>
+  </g>
+  <!-- Camera and compass distinguish the two briefs even without colour. -->
+  <g class="ink" transform="translate(110 380)">
+    <circle cx="-10" cy="-11" r="9" fill="#fffdf6"/><circle cx="10" cy="-11" r="9" fill="#fffdf6"/>
+    <rect x="-21" y="0" width="39" height="24" rx="3" fill="#fffdf6"/>
+    <rect x="-20" y="1" width="17" height="21" fill="url(#hatch)" stroke="none"/>
+    <path d="M18 8L31 1V23L18 17Z" fill="#a8dcca"/>
+    <path d="M-10 -12V-10M10 -12V-10M5 7H11"/>
+  </g>
+  <g class="ink" transform="translate(670 382)">
+    <circle r="23" fill="#fffdf6"/>
+    <path d="M0 -23V-18M0 18V23M-23 0H-18M18 0H23" stroke-width="2"/>
+    <path d="M12 -13L5 5L-12 13L-5 -5Z" stroke="#096959" fill="#a8dcca" stroke-width="2.4"/>
+    <path d="M12 -13L5 5L-5 -5Z" stroke="none" fill="#096959"/>
+  </g>
+  <text x="313" y="393" class="head green">研究员 A · 定向查证</text>
+  <text x="873" y="393" class="head green">研究员 B · 独立探索</text>
+  <text x="280" y="441" class="caption">受主编委托，查导演访谈</text>
+  <text x="840" y="441" class="caption">只看读者原话，自选角度</text>
+  <text x="280" y="485" style="font-weight:600">导演如何判断对方放松了？</text>
+  <text x="840" y="485" style="font-weight:600">被拍者自己觉得自在吗？</text>
+
+  <rect x="28" y="599" width="596" height="155" rx="12" fill="#edf4fd" stroke="#325e99" stroke-width="2.5"/>
+  <g class="ink" transform="translate(99 672) rotate(-7)">
+    <path d="M-30 -27H12V34H-30Z" fill="#cedfee"/>
+    <path d="M-18 -35H15L28 -21V26H-18Z" fill="#fffdf6"/>
+    <path d="M15 -35V-21H28M-9 -13H15M-9 -4H9" stroke-width="2.2"/>
+    <path d="M-8 10L0 17L16 4" stroke="#187e69" stroke-width="4"/>
+  </g>
+  <text x="367" y="644" class="head blue">主编审稿</text>
+  <text x="367" y="687">稿件或作者重复，先看备选稿</text>
+  <text x="367" y="731">对照原文，保留不同看法</text>
+
+  <rect x="748" y="599" width="344" height="155" rx="12" fill="#fff2e8" stroke="#b54924" stroke-width="2.5" stroke-dasharray="8 6"/>
+  <text x="920" y="645" class="head rust">增派研究员</text>
+  <text x="920" y="687">只有导演的转述？</text>
+  <text x="920" y="731">去找被拍者的自述</text>
+  <g class="wire loop" marker-end="url(#retry)">
+    <use href="#request"/><use href="#return"/>
+  </g>
+  <text x="686" y="628" class="small rust">补查</text>
+  <text x="686" y="704" class="small rust">再审</text>
+
+  <rect x="28" y="808" width="1064" height="101" rx="12" fill="#fff3d5" stroke="#bf8b2c" stroke-width="2.5"/>
+  <g class="ink" transform="translate(102 856) rotate(-9)">
+    <path d="M-23 -30L19 -32L26 -25V33L-15 36Q-23 35 -23 30Z" fill="#fffdf6"/>
+    <path d="M-23 30V-26Q-23 -31 -16 -31L19 -32V24L-16 26Q-23 26 -23 30Z" fill="#f4c04e"/>
+    <path d="M-16 -28V25M-11 -19H12M-11 -13H7M-14 31L20 29" stroke-width="2"/>
+    <circle cx="1" cy="6" r="10" fill="#fff4cb"/>
+    <circle cx="1" cy="6" r="5" fill="#25384b"/>
+  </g>
+  <text x="313" y="870" style="font-size:36px;font-weight:700">《镜头前的人》</text>
+  <path d="M494 830V887" stroke="#c9a55f" stroke-width="2"/>
+  <text x="792" y="848" style="font-weight:600">翻开目录，选择感兴趣的文章</text>
+  <text x="792" y="892" class="caption">原文与中译对照，附作者和出处</text>
+
   <g class="signals" aria-hidden="true">
-    <use href="#assign-a"/>
-    <use href="#assign-b"/>
-    <use href="#report-a" style="animation-delay: 2s"/>
-    <use href="#report-b" style="animation-delay: 2s"/>
-    <use href="#follow-up" stroke="#ca5823" style="animation-delay: 4.3s"/>
-    <use href="#report-b" stroke="#ca5823" style="animation-delay: 6.4s"/>
-    <use href="#publish" stroke="#b98535" style="animation-delay: 8.6s"/>
+    <use href="#assign-a"/><use href="#assign-b"/>
+    <use href="#report-a" style="animation-delay:2s"/>
+    <use href="#report-b" style="animation-delay:2s"/>
+    <use href="#request" stroke="#c14f26" style="animation-delay:4s"/>
+    <use href="#return" stroke="#c14f26" style="animation-delay:6s"/>
+    <use href="#publish" stroke="#b98535" style="animation-delay:8s"/>
   </g>
-  <text x="959" y="483" class="orange">只有转述？</text>
-  <text x="959" y="517" class="orange">补查本人原话</text>
-  <rect x="270" y="641" width="580" height="96" rx="12" fill="#fff4d6" stroke="#b98535" stroke-width="2.5"/>
-  <text x="560" y="681" class="heading">《镜头前的人》</text>
-  <text x="560" y="717">本期目录 · 原刊全文 · 作者与出处</text>
 </svg>

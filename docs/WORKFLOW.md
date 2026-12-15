@@ -50,16 +50,28 @@
 4. **依次合入。** 多个会话可分别开发和预览，由一个会话串行集成并负责共享发布配置。重新获取主线，检查新提交和部署触发条件。主线前进就先在任务工作树整合并复测。涉及权限、费用、迁移、共享架构或发布流程时按[发布安全约定](RELEASE_SAFETY.md)独立审查。通过后在干净的主目录用 `git merge --ff-only codex/reader-search` 合入，复测受影响的流程。禁止强推、重置他人分支或批量暂存。
 5. **收尾。** 先用 `git branch --merged main`、`git status --short -uall --ignored` 核对归属、未跟踪文件和私人配置。确认已合入、无人使用且可删除后，在主目录运行 `git worktree remove <路径>` 和 `git branch -d <任务分支>`。远端删除还要有授权、无打开的 PR 且提交号未变。未合入或用途不明就保留。
 
+### 文档与代码同步
+
+- 提交前按实际改动核对 `PRODUCT_CONTEXT.md` 的当前状态、对应决定和下一步。交互变化对照设计标准和同一路径的测试，运行边界变化对照部署说明、差异清单及验收命令。只改受影响的段落。内部重构且行为不变时无需补写进度。
+- 合入前再对照最新主线，尤其是挑选提交或合并多个任务时。用 `git diff --name-status origin/main...HEAD` 核对交付文件，用 `git ls-files --error-unmatch -- <路径>` 检查文档引用的本地原图、样稿和脚本已受跟踪。出现多个合并基点时，另按候选提交逐项核对两端最终内容。
+- 交接说明同步的文档或无需更新的原因。描述线上现状以部署回执和实际运行版本为准。分支上的新能力标明待合入或待验证，发布后再更新仍有差异的现状。
+
 ### 从改动到上线
 
 | 目标 | 操作与通过条件 |
 | --- | --- |
 | 本地迭代 | 启动下方开发模式。文字改动读回检查，页面改动试相应交互，类型检查用 `pnpm --dir web exec tsc --noEmit`。后端只跑相关用例，例如 `PYTHONPATH=server:. .venv/bin/python -m unittest server.tests.test_repository`。 |
 | 手机试用 | 检查 `git log --oneline origin/main..HEAD`、`git diff --stat origin/main..HEAD` 和中间提交。仓库公开，确认用户授权且分支为可信的 `codex/*` 后运行 `git push -u origin HEAD`。从该提交的 Vercel 状态取链接，核对版本、访问保护并走一遍修改的操作。 |
-| 正式发布 | 在干净候选上运行 `bash scripts/check-ci.sh` 和 `bash deploy/phase4/test.sh`，确认同一 SHA 的 GitHub 两项检查通过。已有同一干净提交的结果可以复用。合入后再次核对目标和授权，获准才执行 `git push origin main`。 |
+| 正式发布 | 在干净候选上运行 `python3 scripts/ci_scope.py "$(git merge-base origin/main HEAD)"`，按下方分级验收，确认同一 SHA 的 GitHub 检查通过。已有同一干净提交的结果可以复用。合入后再次核对目标和授权，获准才执行 `git push origin main`。 |
 | 发布验收 | 推送即触发 Production，主线 CI 的 `Verify Production` 是发布后的验收。按[部署说明](../deploy/README.md)分别核实 CI、版本与登录读写。发生问题时先停止后续推送，按[恢复步骤](RELEASE_SAFETY.md)处理。 |
 
 变更默认分支或语言统计时另查[源码与仓库展示](AI_NATIVE_ENGINEERING.md#10-源码与仓库展示)。日常发布不需要重做这些检查。
+
+### 分级验收
+
+在锁定依赖已安装的干净工作树中，令 `level=$(python3 scripts/ci_scope.py "$(git merge-base origin/main HEAD)")`。所有级别运行 `bash deploy/phase4/test.sh "$(mktemp -d)" "$level"`。visual 覆盖指定文档和 CSS，检查双端构建、路由与阅读冒烟。web 增加页面交互回归。backend 另跑 `bash scripts/check-ci.sh backend`，用临时数据库验证 Python 用例。full 另跑 `bash scripts/check-ci.sh`，覆盖双端真实数据库和浏览器流程。跨前后端、权限、迁移、发布、未知范围和手动 CI 均用 full。开发分支对比与主线的共同祖先，主线对比推送前版本，历史不足时全量。
+
+发布时用 `gh run view RUN_ID --json headSha,jobs` 跟进对应提交。Ready to try 成功且仍为当前主线时立即在聊天发送 https://echoesroom.vercel.app/ 和检查状态，继续用 `gh run watch RUN_ID --exit-status` 跟进并报告最终结果。仅有部署回执不能确认线上版本。
 
 ### 本地开发和版本管理
 

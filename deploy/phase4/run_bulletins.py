@@ -1,5 +1,6 @@
 """One bounded pass over registered invitation rooms. No browser or model credentials."""
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 import os
 import ssl
 from urllib.parse import urlsplit
@@ -18,7 +19,8 @@ def overdue():
             (now.date(),))["missing"]
 
 
-def run(fetch=None):
+@contextmanager
+def scheduler_reader():
     url = urlsplit(os.environ["DATABASE_URL"])
     local = url.hostname == "127.0.0.1" and url.path == "/echoes_phase2"
     if not db.invited() or url.username != "echoes_bulletin":
@@ -26,9 +28,16 @@ def run(fetch=None):
     if not local and (not (url.hostname or "").endswith(".neon.tech") or "-pooler." not in url.hostname):
         raise ValueError("Expected pooled preview database")
     with db.shared() as c:
+        c.execute("SET TRANSACTION READ ONLY")
+        c.execute("SET LOCAL statement_timeout='15s'")
         target = db.one(c, "SELECT current_user AS role, current_setting('neon.branch_id', true) AS branch")
         if target["role"] != "echoes_bulletin" or not local and target["branch"] != BRANCH:
             raise ValueError("Unexpected database")
+        yield c
+
+
+def run(fetch=None):
+    with scheduler_reader() as c:
         rooms = db.rows(c, "SELECT slot FROM echoes_access.bulletin_rooms ORDER BY slot")
 
     def visit(row):

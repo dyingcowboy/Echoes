@@ -216,7 +216,34 @@ def guest_archives(c):
     c.execute(Path(db.__file__).with_name("guest_rooms.sql").read_text())
 
 
-def migrate(*, editorial_only=False, agent_only=False, product_only=False, guests_only=False, archives_only=False):
+def monitor_access(c):
+    # Only aggregate current states. Guest snapshots and reader content stay private.
+    rooms = ["public"] + [f"bookroom_{i}" for i in range(1, SLOTS + 1)]
+    rooms += [f"guest_room_{i}" for i in range(1, GUEST_SLOTS + 1)]
+    jobs = " UNION ALL ".join(
+        f"""SELECT j.state FROM {room}.jobs j JOIN {room}.editions e USING (id)
+            WHERE j.state IN ('ready','partial','failed','empty')
+              AND e.created_at::timestamptz BETWEEN now() - interval '24 hours' AND now()"""
+        for room in rooms
+    )
+    c.execute(f"""CREATE OR REPLACE VIEW echoes_access.runtime_counts WITH (security_barrier=true) AS
+        SELECT * FROM (
+            SELECT count(*) FILTER (WHERE status='reserved') AS stale_reserved,
+                   count(*) FILTER (WHERE status='uncertain') AS stale_uncertain
+              FROM public.requests
+             WHERE status IN ('reserved','uncertain') AND created_at::timestamptz <= now() - interval '1 hour'
+        ) costs CROSS JOIN (
+            SELECT count(*) AS finished,
+                   count(*) FILTER (WHERE state='failed') AS failed,
+                   count(*) FILTER (WHERE state='empty') AS empty
+              FROM ({jobs}) recent
+        ) issues""")
+    c.execute("REVOKE ALL ON echoes_access.runtime_counts FROM PUBLIC, echoes_preview")
+    c.execute("GRANT SELECT ON echoes_access.runtime_counts TO echoes_bulletin")
+
+
+def migrate(*, editorial_only=False, agent_only=False, product_only=False, guests_only=False, archives_only=False,
+            monitor_only=False):
     dsn = os.environ["ECHOES_MIGRATION_DSN"]
     url = urlsplit(dsn)
     local = url.hostname == "127.0.0.1" and url.path == "/echoes_phase2"
@@ -234,6 +261,9 @@ def migrate(*, editorial_only=False, agent_only=False, product_only=False, guest
             raise SystemExit("Expected seeded Preview.")
         c.execute("SELECT token_ceiling FROM public.requests LIMIT 0")
         c.execute("SET LOCAL lock_timeout='3s'")
+        if monitor_only:
+            monitor_access(c)
+            return
         if archives_only:
             guest_archives(c)
             return
@@ -251,6 +281,7 @@ def migrate(*, editorial_only=False, agent_only=False, product_only=False, guest
             product_access(c)
         if not (editorial_only or agent_only or product_only):
             guest_rooms(c)
+            monitor_access(c)
     print("Invitation schemas ready.", SLOTS)
 
 
@@ -263,6 +294,7 @@ if __name__ == "__main__":
     mode.add_argument("--product-only",action="store_true")
     mode.add_argument("--guests-only",action="store_true")
     mode.add_argument("--archives-only",action="store_true")
+    mode.add_argument("--monitor-only",action="store_true")
     args=parser.parse_args()
     try:
         migrate(**vars(args))

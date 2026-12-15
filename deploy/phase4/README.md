@@ -40,6 +40,12 @@
 
 **验证与暂停。** 用 `gh workflow run bulletin.yml --ref main` 唤醒一轮，不会越过当日和时段检查。无人访问时确认[调度记录](https://github.com/dyingcowboy/Echoes/actions/workflows/bulletin.yml)，再从固定入口检查封面。回滚网页前，若需要暂停整批取材，先停用对应的定时工作流并确认没有运行中的任务。保留已打开的刊物与反馈记录。
 
+## 运行巡检
+
+[独立检查](../../.github/workflows/runtime.yml)在主线启用后复用 `invited-bulletin` 环境。调度历史任务只需读取 Actions 记录，数据库连接只交给另一个任务的最后一步。检查进程使用只读事务，不唤醒编刊，不调用模型。查看[阈值和处置](../../docs/RELEASE_SAFETY.md#独立运行检查)。
+
+已有邀请库须先按下方迁移约定完成独立审查、另行授权和恢复点准备。用直连执行 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate --monitor-only`，仅安装 `echoes_access.runtime_counts` 汇总视图。仅将视图的查询权限授予现有调度角色，不授予账本、任务表或存档的读取权限。核对视图、权限及原有记录后再登记结构摘要。线上发布不会代办迁移。暂停巡检只需停用该工作流，保留每日选读。
+
 ## GitHub Actions 发布
 
 [工作流](../../.github/workflows/ci.yml)只负责检查。开发分支和主线复用[云端构建脚本](vercel-build.sh)，从源码生成 `reader_web`、后端模块和版本戳。[构建检查](package.py)拒绝遗漏模块、未声明文件、私密内容、意外链接和未核验迁移。阶段二、三的迁移与计费适配仍有调用方，保留在原目录。

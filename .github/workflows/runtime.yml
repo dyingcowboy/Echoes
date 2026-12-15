@@ -1,0 +1,54 @@
+name: Echoes runtime checks
+
+on:
+  schedule:
+    # Shanghai 00:13, 03:13, ... 21:13. Check after the bulletin's 90 minute grace period.
+    - cron: '13 1,4,7,10,13,16,19,22 * * *'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  schedule:
+    if: github.repository == 'dyingcowboy/Echoes' && github.ref == 'refs/heads/main' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify scheduled runs of Invited daily reading
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh run list --workflow bulletin.yml --branch main --event schedule --limit 20 \
+            --json event,headBranch,createdAt,conclusion | python3 -I deploy/phase4/check_schedule.py
+
+  database:
+    if: github.repository == 'dyingcowboy/Echoes' && github.ref == 'refs/heads/main' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: invited-bulletin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Install locked dependencies
+        run: |
+          python -m pip install uv==0.11.7
+          UV_PROJECT_ENVIRONMENT="$PWD/.venv" uv sync --project server --locked --no-install-project
+      - name: Check overdue charges and editorial outcomes
+        env:
+          DATABASE_URL: ${{ secrets.ECHOES_BULLETIN_URL }}
+          PYTHONPATH: server:.
+        run: .venv/bin/python -B -m deploy.phase4.check_runtime
