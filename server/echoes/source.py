@@ -450,6 +450,12 @@ def public_page(raw_url, *, include_links=False, metadata=None):
         page.feed(content)
         page.close()
         result = page.article()
+        # The return link can sit inside the final paragraph, including an author credit.
+        if urlsplit(url).hostname in {"www.sohu.com", "sohu.com", "m.sohu.com"} and result[1]:
+            blocks = result[1]
+            blocks[-1] = blocks[-1].removesuffix("返回搜狐，查看更多").rstrip()
+            if not blocks[-1]:
+                blocks.pop()
         # On this mobile template, meta.author names the site editor.
         if metadata is not None and urlsplit(url).hostname == "m.gmw.cn" and "u-mainText" in content:
             metadata.pop("byline", None)

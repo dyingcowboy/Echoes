@@ -91,6 +91,15 @@ class Routing(unittest.TestCase):
         self.assertEqual(page.article()[0], "在上海的日子")
         self.assertEqual(source.credits(html)["byline"], "程旸")
 
+    def test_return_link_is_not_part_of_the_last_author_credit(self):
+        url = "https://www.sohu.com/a/sample"
+        html = """<article><h1>故乡</h1><p>镜头停在门外。</p>
+            <p>作者：张 荣<a href="/">返回搜狐，查看更多</a></p></article>"""
+        with patch.object(source, "public_resource", return_value=(url, "text/html", html.encode(), "utf-8")):
+            _, blocks, _, _ = editorial.publication(url)
+        self.assertEqual(blocks[-1], "作者：张 荣")
+        self.assertEqual(editorial.source_byline("\n\n".join(blocks)), "张 荣")
+
     def test_mobile_reprint_uses_body_credit_and_omits_share_controls(self):
         url = "https://m.gmw.cn/example"
         html = """<meta name="author" content="值班编辑"><h1>全部导航</h1>
