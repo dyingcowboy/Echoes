@@ -1,16 +1,19 @@
 -- One row per inactive visitor. Only the guest switch can read or write snapshots.
 ALTER TABLE echoes_access.guests ADD COLUMN IF NOT EXISTS last_used timestamptz;
 CREATE TABLE IF NOT EXISTS echoes_access.guest_archives (
-    digest text PRIMARY KEY, contents jsonb NOT NULL
+    digest text PRIMARY KEY, expires_at timestamptz NOT NULL, contents jsonb NOT NULL
 );
 
 CREATE OR REPLACE FUNCTION echoes_access.guest_room(visit text, action text)
 RETURNS smallint LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp AS $$
 DECLARE
+    -- Older deployments decode this column as a Python datetime, including on rollback.
+    retained CONSTANT timestamptz := '9999-01-01 00:00:00+00';
     room smallint;
     occupant text;
-    active boolean;
+    prior_expiry timestamptz;
+    expiry timestamptz := retained;
     ns text;
     item text;
     objects text;
@@ -35,13 +38,13 @@ BEGIN
     IF action = 'charge' THEN
         PERFORM pg_advisory_xact_lock_shared(hashtextextended(visit, 1));
         IF EXISTS(SELECT 1 FROM echoes_access.guests WHERE digest=visit AND expires_at>clock_timestamp())
-           OR EXISTS(SELECT 1 FROM echoes_access.guest_archives WHERE digest=visit) THEN
+           OR EXISTS(SELECT 1 FROM echoes_access.guest_archives WHERE digest=visit AND expires_at>clock_timestamp()) THEN
             RETURN 1;
         END IF;
         RETURN NULL;
     END IF;
     IF action = 'resume' THEN
-        UPDATE echoes_access.guests SET last_used=clock_timestamp(), expires_at='infinity'
+        UPDATE echoes_access.guests SET last_used=clock_timestamp(), expires_at=retained
             WHERE slot=(SELECT slot FROM echoes_access.guests WHERE digest=visit
                         AND expires_at>clock_timestamp() FOR UPDATE SKIP LOCKED)
             RETURNING slot INTO room;
@@ -65,10 +68,12 @@ BEGIN
             WHERE digest=visit AND expires_at>clock_timestamp() FOR SHARE;
         IF FOUND THEN RETURN room; END IF;
         IF action <> 'start' THEN
-            SELECT contents INTO snapshot FROM echoes_access.guest_archives WHERE digest=visit;
+            SELECT contents,expires_at INTO snapshot,expiry FROM echoes_access.guest_archives
+                WHERE digest=visit AND expires_at>clock_timestamp();
             IF NOT FOUND THEN RETURN NULL; END IF;
+            IF action='resume' THEN expiry := retained; END IF;
         END IF;
-        SELECT slot,digest,expires_at>clock_timestamp() INTO room,occupant,active
+        SELECT slot,digest,expires_at INTO room,occupant,prior_expiry
             FROM echoes_access.guests ORDER BY digest IS NOT NULL, expires_at>now(),last_used NULLS FIRST,slot
             LIMIT 1 FOR UPDATE SKIP LOCKED;
         IF NOT FOUND THEN RETURN -1; END IF;
@@ -79,11 +84,11 @@ BEGIN
         RAISE EXCEPTION 'Unexpected guest schema';
     END IF;
     SELECT string_agg(format('%I.%I',ns,n),',') INTO objects FROM unnest(names) n;
-    IF active THEN
+    IF prior_expiry>clock_timestamp() THEN
         SELECT string_agg(format('%L,(SELECT coalesce(jsonb_agg(t),''[]''::jsonb) FROM %I.%I t)',n,ns,n),',')
             INTO item FROM unnest(names) n;
-        EXECUTE 'INSERT INTO echoes_access.guest_archives VALUES ($1,jsonb_build_object(' || item || '))'
-            USING occupant;
+        EXECUTE 'INSERT INTO echoes_access.guest_archives VALUES ($1,$2,jsonb_build_object(' || item || '))'
+            USING occupant,prior_expiry;
     END IF;
     IF occupant IS NOT NULL OR action='leave' OR snapshot IS NOT NULL THEN
         EXECUTE 'TRUNCATE ' || objects || ' RESTART IDENTITY';
@@ -104,7 +109,7 @@ BEGIN
         END IF;
     END IF;
     UPDATE echoes_access.guests SET digest=CASE WHEN action<>'leave' THEN visit END,
-        expires_at=CASE WHEN action<>'leave' THEN 'infinity'::timestamptz END,
+        expires_at=CASE WHEN action<>'leave' THEN expiry END,
         last_used=CASE WHEN action<>'leave' THEN clock_timestamp() END WHERE slot=room;
     RETURN room;
 END $$;

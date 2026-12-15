@@ -105,7 +105,8 @@ def archives(admin, spend):
     with psycopg.connect(admin) as c:
         assert c.execute("SELECT count(*) FROM echoes_access.guest_archives").fetchone()[0] == 2
         assert c.execute("SELECT 1 FROM echoes_access.guest_archives WHERE digest=%s",(first.digest,)).fetchone()
-        assert c.execute("SELECT count(*) FROM echoes_access.guests WHERE expires_at='infinity'").fetchone()[0] == 8
+        dates = c.execute("SELECT expires_at FROM echoes_access.guests").fetchall()
+        assert len(dates) == 8 and all(row[0].year == 9999 for row in dates)
     db.room.set(visits[1])
     with db.transaction() as c:
         assert db.one(c,"SELECT taste FROM profile")["taste"] == "1"
@@ -127,6 +128,10 @@ def archives(admin, spend):
         with db.transaction() as c:
             assert db.one(c,"SELECT body FROM notes")["body"] == str(i)
             assert db.one(c,"SELECT taste FROM profile")["taste"] == str(i)
+    with psycopg.connect(admin) as c:
+        legacy = db.Guest(c.execute("""UPDATE echoes_access.guest_archives
+            SET expires_at=now()-interval '1 day' RETURNING digest""").fetchone()[0])
+    assert resume(legacy) is None and spend(legacy) == 401
     for guest in visits:
         with db.shared() as c:
             rooms.release_guest(c, guest)

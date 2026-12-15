@@ -160,7 +160,8 @@ def library():
     with db.transaction() as c:
         return {"capabilities": {"registration": db.invited(), "shared_budget": db.invited(),
                                  "scheduled": db.invited() and not guest, **({"guest": True} if app.state.guest_enabled else {})},
-          **({"is_guest": True} if guest else {}),
+          # Previously opened tabs use the timestamp to require confirmation before clearing.
+          **({"is_guest": True, "guest_expires_at": "9999-01-01T00:00:00+00:00"} if guest else {}),
           **({"can_invite": slot == 0} if db.invited() else {}),
           **({"bulletin": bulletin.front(c)} if AGENT_ENABLED and type(slot) is int else {}),
           "visits":db.shelf(c),"notes":dialogue.thoughts(c),"placements":db.rows(c,"""SELECT l.spot,l.paragraph_id,p.revision_id AS revision,p.original

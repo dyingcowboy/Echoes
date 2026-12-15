@@ -53,7 +53,7 @@ async function api(page,method,path,data,status=200) {
     assert.equal(await visitor.locator('input[name=username]').count(),0);
     const me=()=>api(visitor,'GET','library');
     const guest=await me();
-    assert(guest.is_guest && !guest.guest_expires_at && !guest.can_invite && !guest.capabilities.scheduled);
+    assert(guest.is_guest && guest.guest_expires_at && !guest.can_invite && !guest.capabilities.scheduled);
     const session=(await visitor.context().cookies()).find(c=>c.name==='echoes_reader');
     assert(session.httpOnly && session.expires>Date.now()/1000+30*86400);
     assert.equal(guest.notes.length+guest.issues.length+guest.turns.length,0);
@@ -72,6 +72,11 @@ async function api(page,method,path,data,status=200) {
     await visitor.locator('#roam-query').waitFor();
     assert((await me()).profile.onboarding_complete);
     step='guest link with an existing visit';
+    await visitor.route('**/api/library',route=>{
+      const legacy={...guest,profile:{...guest.profile,onboarding_complete:true}};
+      delete legacy.is_guest;
+      return route.fulfill({json:legacy});
+    },{times:1});
     await visitor.goto(guestUrl);
     await visitor.reload();
     await visitor.getByRole('button',{name:'继续游客体验'}).waitFor();
@@ -94,6 +99,11 @@ async function api(page,method,path,data,status=200) {
     await api(other,'GET','issues/'+draft.issues[0].id,undefined,404);
     step='guest exit';
     await visitor.getByLabel('设置',{exact:true}).click();
+    await visitor.getByText('游客书房 · 在此浏览器继续阅读').waitFor();
+    assert.equal(await visitor.getByText(/9999|到期/).count(),0);
+    visitor.once('dialog',dialog=>dialog.dismiss());
+    await visitor.getByText('退出体验并清空书房').click();
+    assert((await me()).is_guest);
     visitor.once('dialog',dialog=>dialog.accept());
     await visitor.getByText('退出体验并清空书房').click();
     await visitor.locator('#login-heading').waitFor();

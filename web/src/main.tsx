@@ -30,6 +30,7 @@ function App() {
   async function refresh() {
     const request = ++latest.current;
     const result = await api<Library>('library');
+    if (result.guest_expires_at) result.is_guest = true;
     if (request === latest.current) { hasSession.current = true; setRegistration(result.capabilities?.registration === true); setGuestEntry(result.capabilities?.guest === true); setLibrary(result); setSignedOut(false); }
   }
   const run: Run = action => {
