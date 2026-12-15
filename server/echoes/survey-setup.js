@@ -99,7 +99,7 @@ function setupFields() {
     ${detail ? `<div class="setup-buttons">
       <button type="button" data-setup="open" class="visit-primary">开启我的文艺卡 →</button>
       <button type="button" data-setup="revise">改改选择</button>
-      <button type="button" data-setup="save">只保存画像</button>
+      <button type="button" data-setup="save">${data.guest?'先去漫游':'只保存画像'}</button>
     </div>
     ${encorePanel(view.setup)}` : ''}
     <div class="setup-fields">
@@ -193,7 +193,7 @@ async function submitSetup(button) {
       data.needsSetup = false;
       delete view.setup;
       view.stage = 'saved';
-      if (action==='save') return meet();
+      if (action==='save') return data.guest ? go('home') : meet();
     }
     button.textContent = '尤利西斯正在写卡片…';
     const {first,detail} = currentPair();

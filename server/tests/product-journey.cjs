@@ -100,7 +100,7 @@ async function api(page,method,path,data,status=200) {
       }
       throw new Error('Editorial job did not finish');
     };
-    assert.deepEqual(before.capabilities,{registration:invited,shared_budget:invited,scheduled:invited});
+    assert.deepEqual(before.capabilities,{registration:invited,shared_budget:invited,scheduled:invited,...(invited?{guest:true}:{})});
     await page.goto(origin);
     await page.locator('#roam-query').waitFor();
     assert.equal(before.profile.onboarding_complete,true);

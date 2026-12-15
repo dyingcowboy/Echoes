@@ -42,6 +42,7 @@ async def lifespan(app):
 
 
 app=FastAPI(title="回响",lifespan=lifespan)
+app.state.guest_enabled = False
 app.add_middleware(TrustedHostMiddleware,allowed_hosts=os.getenv("ECHOES_HOSTS","localhost,127.0.0.1,[::1],testserver").split(","))
 
 
@@ -51,8 +52,10 @@ async def same_origin(request:Request, call_next):
     if request.method not in ("GET","HEAD","OPTIONS") and origin and urlsplit(origin).netloc!=request.headers.get("host"):
         return JSONResponse({"detail":"请求来源不匹配。"},status_code=403)
     path = request.url.path
+    if path == "/api/guest" and not app.state.guest_enabled:
+        return JSONResponse({"detail": "未开放游客体验。"}, status_code=403)
     private = path.startswith("/api/") or path == "/initial-visit.html"
-    anonymous = request.method == "POST" and (path == "/api/session" or (db.invited() and path == "/api/register"))
+    anonymous = request.method == "POST" and (path == "/api/session" or (db.invited() and path in ("/api/register", "/api/guest")))
     slot = None
     if private and not anonymous:
         cookie = request.cookies.get(auth.COOKIE)
@@ -63,9 +66,11 @@ async def same_origin(request:Request, call_next):
                 return JSONResponse({"detail":str(exc)}, status_code=exc.status, headers={"Cache-Control":"no-store"})
         elif await run_in_threadpool(auth.authenticated, cookie):
             slot = 0
-        if slot is None:
-            return JSONResponse({"detail": "请先登录私人书房。", "registration": db.invited()}, status_code=401,
+        if slot is None or (isinstance(slot, db.Guest) and not app.state.guest_enabled):
+            return JSONResponse({"detail": "请先登录私人书房。", "registration": db.invited(), "guest": app.state.guest_enabled}, status_code=401,
                                 headers={"Cache-Control": "no-store"})
+    if isinstance(slot, db.Guest) and (path.startswith("/api/bulletin/") or path == "/api/ai/usage"):
+        return JSONResponse({"detail": "游客书房未开放此功能。"}, status_code=403)
     scope = db.room.set(slot)
     try:
         response = await call_next(request)
@@ -148,11 +153,14 @@ def _require_editions():
 
 @app.get("/api/library")
 def library():
+    slot = db.room.get()
+    guest = slot if isinstance(slot, db.Guest) else None
     with db.transaction() as c:
         return {"capabilities": {"registration": db.invited(), "shared_budget": db.invited(),
-                                 "scheduled": db.invited()},
-          **({"can_invite": db.room.get() == 0} if db.invited() else {}),
-          **({"bulletin": bulletin.front(c)} if AGENT_ENABLED and db.room.get() is not None else {}),
+                                 "scheduled": db.invited() and not guest, **({"guest": True} if app.state.guest_enabled else {})},
+          **({"guest_expires_at": guest.expires_at.isoformat()} if guest else {}),
+          **({"can_invite": slot == 0} if db.invited() else {}),
+          **({"bulletin": bulletin.front(c)} if AGENT_ENABLED and type(slot) is int else {}),
           "visits":db.shelf(c),"notes":dialogue.thoughts(c),"placements":db.rows(c,"""SELECT l.spot,l.paragraph_id,p.revision_id AS revision,p.original
           FROM placements l JOIN paragraphs p ON p.id=l.paragraph_id"""),
           "media":db.rows(c,"SELECT id,title,url,medium,publisher,byline,saved_at,jsonb_array_length(cues) AS count FROM media_items ORDER BY saved_at DESC"),
@@ -206,7 +214,7 @@ def get_issue(issue:str):
           LEFT JOIN paragraphs first ON first.revision_id=r.id AND first.ordinal=0
           WHERE edition_id=%s AND checked ORDER BY s.ordinal""",(issue,))
         data["total_sources"]=db.one(c,"SELECT COUNT(*) AS total FROM edition_sources WHERE edition_id=%s",(issue,))["total"]
-        if AGENT_ENABLED and db.room.get() is not None:
+        if AGENT_ENABLED and type(db.room.get()) is int:
             data["from_subscription"] = bool(c.execute("SELECT 1 FROM bulletins WHERE issue=%s", (issue,)).fetchone())
         if db.invited():
             if data["state"]=="running":

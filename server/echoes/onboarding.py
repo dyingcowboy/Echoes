@@ -442,7 +442,7 @@ if not db.invited():
 def questionnaire():
     with db.transaction() as c:
         row = c.execute("SELECT portrait,history,onboarding_complete,initial_preferences FROM profile WHERE id=1").fetchone()
-    cards = {"portrait": row and row["portrait"], "portraitHistory18": row["history"] if row else [],
+    cards = {"guest": isinstance(db.room.get(), db.Guest), "portrait": row and row["portrait"], "portraitHistory18": row["history"] if row else [],
              "needsSetup": not (row and row["onboarding_complete"]), "initial": row and row["initial_preferences"]}
     stored = json.dumps(cards, ensure_ascii=True).replace("<", "\\u003c")
     template = (Path(__file__).with_name("initial.html").read_text() if db.invited() else survey_template()[0])

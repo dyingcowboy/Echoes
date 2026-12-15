@@ -9,7 +9,7 @@ import { Reader } from './reader';
 
 import { Study } from './study';
 import { Talk } from './talk';
-import { Login } from './login';
+import { Login, leaveGuest } from './login';
 import { Portrait } from './portrait';
 import { Masthead } from './print';
 import { isPreview, unavailable } from './preview';
@@ -21,6 +21,7 @@ function App() {
   const [error, setError] = useState('');
   const [signedOut, setSignedOut] = useState(false);
   const [registration, setRegistration] = useState(false);
+  const [guestEntry, setGuestEntry] = useState(false);
   const catalog = useRef<Issue|null>(null);
   const latest = useRef(0);
   const tab = useRef<BroadcastChannel | null>(null);
@@ -29,7 +30,7 @@ function App() {
   async function refresh() {
     const request = ++latest.current;
     const result = await api<Library>('library');
-    if (request === latest.current) { hasSession.current = true; setRegistration(result.capabilities?.registration === true); setLibrary(result); setSignedOut(false); }
+    if (request === latest.current) { hasSession.current = true; setRegistration(result.capabilities?.registration === true); setGuestEntry(result.capabilities?.guest === true); setLibrary(result); setSignedOut(false); }
   }
   const run: Run = action => {
     setError('');
@@ -48,6 +49,8 @@ function App() {
     const signOut = (event: Event) => {
       if (event instanceof CustomEvent && typeof event.detail?.registration === 'boolean')
         setRegistration(event.detail.registration);
+      if (event instanceof CustomEvent && typeof event.detail?.guest === 'boolean')
+        setGuestEntry(event.detail.guest);
       if (hasSession.current) {
         tab.current?.postMessage('logout');
         location.hash = '#/roam';
@@ -79,7 +82,7 @@ function App() {
   }, [page, id, anchor, firstVisit, signedOut]);
 
   function content() {
-    if (signedOut) return <Login registration={registration} onLogin={async () => {
+    if (signedOut) return <Login registration={registration} guest={guestEntry} onLogin={async () => {
       tab.current?.postMessage('login'); setError(''); await refresh();
     }} />;
     if (!library) return error ? <button onClick={() => run(refresh)}>重新连接</button> : <p>正在打开回响…</p>;
@@ -104,7 +107,7 @@ function App() {
   const reader = Boolean(library && !survey && page==='read');
   const navigation = Boolean(library && !firstVisit && !reader);
   return <div className={navigation ? 'journal with-tabs' : 'journal'}>
-    {!reader && <Masthead active={active} navigate={navigation} visiting={!isPreview && page==='roam'}/>}
+    {!reader && <Masthead active={active} navigate={navigation} endGuest={firstVisit && library?.guest_expires_at ? ()=>run(leaveGuest) : undefined} visiting={!isPreview && page==='roam'}/>}
     {isPreview && !reader && <p style={{textAlign:'center',fontSize:13,color:'#805332'}}>回响试读版 · 仅供浏览，未连接私人书房与 AI 服务</p>}
     <main className={survey ? 'page survey-page' : 'page'}>{error && !signedOut && <p role="alert">{error}</p>}<OpenIssue.Provider value={catalog}>{content()}</OpenIssue.Provider></main>
   </div>;

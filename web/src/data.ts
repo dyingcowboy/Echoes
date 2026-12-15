@@ -19,7 +19,7 @@ export type Medium = 'audio'|'video';
 export type MediaSummary = Credit & {id:string; title:string; medium:Medium; url:string; count:number; saved_at:string};
 export type Bulletin = {key:string;day:string;today:boolean;title:string;publisher:string;intro:string;count:number};
 export const sampleUrl='https://example.org/echoes/phase2';
-export type Library = {capabilities?:{registration:boolean;shared_budget:boolean;scheduled:boolean};can_invite?:boolean;bulletin?:{feature:Bulletin|null}|null;media?:MediaSummary[]; profile:{taste:string;onboarding_complete:boolean;room_light:RoomDecor['light'];room_print:RoomDecor['print'];print_spot:RoomDecor['spot']}|null; visits:Visit[]; notes:Note[]; issues:IssueSummary[]; turns:{id:string;question:string;has_moment:boolean}[]; placements:{spot:string;paragraph_id:string;revision:string;original:string}[]};
+export type Library = {guest_expires_at?:string;capabilities?:{registration:boolean;guest?:boolean;shared_budget:boolean;scheduled:boolean};can_invite?:boolean;bulletin?:{feature:Bulletin|null}|null;media?:MediaSummary[]; profile:{taste:string;onboarding_complete:boolean;room_light:RoomDecor['light'];room_print:RoomDecor['print'];print_spot:RoomDecor['spot']}|null; visits:Visit[]; notes:Note[]; issues:IssueSummary[]; turns:{id:string;question:string;has_moment:boolean}[]; placements:{spot:string;paragraph_id:string;revision:string;original:string}[]};
 export async function api<T>(path:string,method='GET',data?:unknown):Promise<T>{
   if(isPreview){
     if(method!=='GET') throw new Error(unavailable);
@@ -29,7 +29,7 @@ export async function api<T>(path:string,method='GET',data?:unknown):Promise<T>{
   if(!response.ok){
     const payload=await response.json().catch(()=>null);
     if(response.status===401 && path!=='session') window.dispatchEvent(new CustomEvent('echoes-sign-out',
-      {detail:{registration:payload?.registration}}));
+      {detail:{registration:payload?.registration,guest:payload?.guest}}));
     throw new Error(typeof payload?.detail==='string'?payload.detail:'服务暂不可用，请稍后重试。');
   }
   return response.json();

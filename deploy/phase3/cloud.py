@@ -9,6 +9,8 @@ from echoes.provider import Provider, current_issue, decode_stream
 # Millionths of a yuan. Use Flash peak prices, assuming all input misses the cache.
 LIMIT = 250_000
 INVITED_LIMIT = 20_000_000
+GUEST_LIMIT = 2_000_000
+GUEST_POOL_LIMIT = 10_000_000
 TOKENS = 50_000
 OUTPUT = 512
 INPUT = 8192
@@ -43,9 +45,24 @@ def reserve(kind, amount, tokens):
                 raise db.Problem("测试请求已达到频率上限，请稍后重试。", 429)
             if usage["tokens"] + tokens > TOKENS:
                 raise db.Problem("测试 Token 额度不足，未调用模型。", 429)
+        guest = db.room.get()
+        if invited and guest is None:
+            raise db.Problem("书房会话已失效。", 401)
+        if isinstance(guest, db.Guest):
+            guest.check(c)
         # db.reserve checks the ceiling in one atomic UPDATE. The shared ledger
         # cannot reference a guest's private edition via public.requests.edition_id.
         key = db.reserve(c, kind, amount, INVITED_LIMIT if invited else LIMIT)
+        if isinstance(guest, db.Guest):
+            # The shared budget row is locked by db.reserve. Roll back all three limits together.
+            used = db.one(c, """SELECT COALESCE(sum(r.accounted),0) AS pool,
+                COALESCE(sum(r.accounted) FILTER (WHERE g.visit=%s),0) AS visit
+                FROM echoes_access.guest_requests g JOIN public.requests r ON r.id=g.request_id""",
+                (guest.digest,))
+            if used["pool"] + amount > GUEST_POOL_LIMIT or used["visit"] + amount > GUEST_LIMIT:
+                raise db.Problem("游客 AI 额度不足，仍可阅读已有内容。", 409)
+            c.execute("INSERT INTO echoes_access.guest_requests(request_id,visit) VALUES(%s,%s)",
+                      (key, guest.digest))
         c.execute("UPDATE requests SET token_ceiling=%s WHERE id=%s", (tokens, key))
         return key
 

@@ -3,7 +3,7 @@ import {creditText} from './credit';
 import { api, go, sourceName, type Library, type Note, type Run, type Visit } from './data';
 import { TalkSources, type Conversation } from './talk';
 import { isPreview, physicalEditions } from './preview';
-import { Invitations } from './login';
+import { Invitations, leaveGuest } from './login';
 import { newThoughtId, talkTurnLink, ThoughtTrail, type ThoughtEditor } from './thoughtTrail';
 import './study.css';
 import {Spread, bindingStyle, notebook} from './folio';
@@ -212,7 +212,10 @@ function Settings({library,run,refresh}: Common) {
     <h2>账号与退出</h2>
     {!physicalEditions && <p>书房仅自己可见。</p>}
     {library.can_invite === true && <Invitations/>}
-    {!isPreview && <button onClick={()=>run(async()=>{
+    {library.guest_expires_at ? <>
+      <p>游客书房 · {new Date(library.guest_expires_at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})} 到期</p>
+      <button onClick={()=>run(leaveGuest)}>退出体验并清空书房</button>
+    </> : !isPreview && <button onClick={()=>run(async()=>{
       await api('session','DELETE');window.dispatchEvent(new Event('echoes-sign-out'));
     })}>退出登录</button>}
   </section>;

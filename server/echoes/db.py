@@ -1,6 +1,7 @@
 """Transactions for the single-reader service. Rows expose column names."""
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from hashlib import sha256
 from pathlib import Path
@@ -62,7 +63,29 @@ def reading_tables_enabled():
     return os.getenv("ECHOES_PHASE2") != "1" or (invited() and os.getenv("ECHOES_READING_TABLES") == "1")
 
 
+@dataclass(frozen=True)
+class Guest:
+    slot: int
+    digest: str
+    expires_at: datetime
+
+    @property
+    def schema(self):
+        return f"guest_room_{self.slot}"
+
+    def check(self, conn):
+        # A worker can outlive a visit. Pin the same occupant until this transaction ends.
+        if not conn.execute("""SELECT 1 FROM echoes_access.guests
+                WHERE slot=%s AND digest=%s AND expires_at>clock_timestamp() FOR SHARE""",
+                (self.slot, self.digest)).fetchone():
+            raise Problem("游客书房已到期，欢迎重新体验。", 401)
+
+
 def select_room(conn, slot):
+    if isinstance(slot, Guest):
+        slot.check(conn)
+        conn.execute("SELECT set_config('search_path', %s, true)", (slot.schema,))
+        return
     # Never include public as a fallback for guests, even if a table is missing.
     if type(slot) is not int or not 0 <= slot <= 999:
         raise Problem("书房会话已失效。", 401)

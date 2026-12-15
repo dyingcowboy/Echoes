@@ -19,6 +19,7 @@ def reply(text, finish="stop"):
 
 class InvitedMeterTests(unittest.TestCase):
     def setUp(self):
+        self.addCleanup(db.room.reset, db.room.set(1))
         self.enterContext(patch.object(db, "invited", return_value=True))
         self.c = Mock()
         self.enterContext(patch.object(db, "shared", return_value=nullcontext(self.c)))
@@ -28,6 +29,14 @@ class InvitedMeterTests(unittest.TestCase):
         self.ai = cloud.PreviewAI()
         self.ai.config = {"DEEPSEEK_API_KEY": uuid4().hex}
         self.send = self.enterContext(patch.object(self.ai, "open_api"))
+
+    def test_missing_room_cannot_bypass_guest_ledger(self):
+        db.room.set(None)
+        with self.assertRaises(db.Problem) as denied:
+            self.ai.search("book")
+        self.assertEqual(denied.exception.status, 401)
+        self.reserve.assert_not_called()
+        self.send.assert_not_called()
 
     def test_invited_search_uses_shared_spend_limit_only(self):
         self.addCleanup(current_issue.reset, current_issue.set("guest-issue"))

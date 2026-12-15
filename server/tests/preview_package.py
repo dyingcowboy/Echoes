@@ -88,7 +88,7 @@ def check_contract(app):
         "import sys,json; sys.path.insert(0,'server'); from echoes.api import app; print(json.dumps(app.openapi()))"],
         env={k: v for k, v in os.environ.items() if not k.startswith(("ECHOES_", "VERCEL"))})
     source, package = json.loads(local), app.openapi()
-    invitation = {"/api/ai/usage", "/api/register", "/api/invitations"}
+    invitation = {"/api/ai/usage", "/api/guest", "/api/register", "/api/invitations"}
     assert "/initial-art/{key}" in source["paths"]
     assert set(package["paths"]) == (set(source["paths"]) - {"/initial-art/{key}"}) | invitation
     values = dict(spot="desk", issue="a"*32, operation="advance", key="a"*36, token="a"*32,
@@ -154,10 +154,14 @@ async def check(root, production, wrong_ref):
         return
     hosts = [deployment, branch]
     if production:
+        assert not app.state.guest_enabled
+        assert await status(deployment, "/api/guest", "POST") == 403
         hosts = [deployment, "echoesroom.vercel.app", "echoes-three-xi.vercel.app"]
         assert await status(branch, "/health") == 400
         assert api.health()["mode"] == "production"
     else:
+        assert app.state.guest_enabled
+        assert await status(deployment, "/api/guest", "POST", "https://other.invalid") == 403
         assert await status("echoesroom.vercel.app", "/health") == 400
     assert await status(deployment, "/") == 200
     assert await status(deployment, "/" + entry[1]) == 200

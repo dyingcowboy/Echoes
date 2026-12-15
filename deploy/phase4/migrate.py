@@ -11,12 +11,55 @@ from echoes import bulletin, db, dialogue, preread
 
 BRANCH = "br-floral-grass-aw2dwuaq"
 SLOTS = 6
+GUEST_SLOTS = 8
 
 
 def grants(c):
     c.execute("""GRANT INSERT(id,taste,portrait,onboarding_complete),
         UPDATE(taste,portrait,history,onboarding_complete,self_reported_mbti)
         ON profile TO echoes_preview""")
+
+
+def base_grants(c):
+    c.execute("""GRANT SELECT ON articles,revisions,paragraphs,source_previews,edition_sources,
+        editions,profile,placements,jobs,connections,saved_turns,kept_connections TO echoes_preview""")
+    c.execute("""GRANT SELECT,INSERT ON questions,dialogue_quotes,turn_paragraphs,conversations TO echoes_preview""")
+    c.execute("GRANT UPDATE(translation) ON paragraphs TO echoes_preview")
+    c.execute("GRANT SELECT,INSERT,DELETE ON marks TO echoes_preview")
+    c.execute("GRANT SELECT,INSERT,UPDATE ON visits,thought_details TO echoes_preview")
+    c.execute("GRANT SELECT,INSERT,UPDATE,DELETE ON notes,media_items TO echoes_preview")
+    grants(c)
+
+
+def reading_grants(c):
+    c.execute("GRANT INSERT(initial_preferences), UPDATE(initial_preferences) ON profile TO echoes_preview")
+    c.execute("GRANT INSERT ON editions,jobs,edition_sources,revisions,paragraphs TO echoes_preview")
+    c.execute("GRANT INSERT,UPDATE(publisher,byline) ON articles TO echoes_preview")
+    c.execute("GRANT SELECT,INSERT,DELETE ON saved_editions TO echoes_preview")
+    c.execute("GRANT SELECT,INSERT,UPDATE(paragraph_id) ON edition_progress TO echoes_preview")
+    c.execute("GRANT SELECT,INSERT ON thought_entries TO echoes_preview")
+
+
+def editorial_grants(c):
+    c.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS lease_until timestamptz")
+    c.execute("""GRANT UPDATE(state,run,error,first_ready,search_query,candidates,research_plan,
+                 search_step,gaps,lease_until) ON jobs TO echoes_preview""")
+    c.execute("GRANT UPDATE(title,introduction) ON editions TO echoes_preview")
+    c.execute("GRANT INSERT(revision_id,notice),UPDATE(notice) ON source_previews TO echoes_preview")
+    c.execute("""GRANT UPDATE(paragraph_id,quote,title,reason,byline,publisher,kind)
+                 ON edition_sources TO echoes_preview""")
+
+
+def product_grants(c):
+    c.execute("GRANT SELECT(picks,day) ON daily_selections TO echoes_preview")
+    c.execute("GRANT INSERT(synopsis), UPDATE(synopsis) ON source_previews TO echoes_preview")
+    c.execute("GRANT INSERT, UPDATE(reader_rating,rated_at) ON connections TO echoes_preview")
+    c.execute("GRANT INSERT ON kept_connections, saved_turns TO echoes_preview")
+    c.execute("GRANT SELECT, INSERT ON wiki_changes TO echoes_preview")
+    c.execute("GRANT DELETE ON visits, questions TO echoes_preview")
+    c.execute("GRANT INSERT, DELETE ON placements TO echoes_preview")
+    c.execute("""GRANT INSERT(room_light,room_print,print_spot), UPDATE(room_light,room_print,print_spot)
+                 ON profile TO echoes_preview""")
 
 
 def create_room(c, slot):
@@ -36,14 +79,7 @@ def create_room(c, slot):
     c.execute("""INSERT INTO paragraphs(id,revision_id,ordinal,original) VALUES(%s,%s,2,%s)""",
               (db.stable_id(rev,2), rev, "The last train left a thin silver line of rain on the empty platform."))
     c.execute("INSERT INTO visits VALUES(%s,%s)", (db.stable_id(rev,0),db.now()))
-    c.execute("""GRANT SELECT ON articles,revisions,paragraphs,source_previews,edition_sources,
-        editions,profile,placements,jobs,connections,saved_turns,kept_connections TO echoes_preview""")
-    c.execute("""GRANT SELECT,INSERT ON questions,dialogue_quotes,turn_paragraphs,conversations TO echoes_preview""")
-    c.execute("GRANT UPDATE(translation) ON paragraphs TO echoes_preview")
-    c.execute("GRANT SELECT,INSERT,DELETE ON marks TO echoes_preview")
-    c.execute("GRANT SELECT,INSERT,UPDATE ON visits,thought_details TO echoes_preview")
-    c.execute("GRANT SELECT,INSERT,UPDATE,DELETE ON notes,media_items TO echoes_preview")
-    grants(c)
+    base_grants(c)
     db.select_room(c, 0)
 
 
@@ -82,12 +118,7 @@ def reading_tables(c):
             db.select_room(c, slot)
             db.migrate(c)
             dialogue.migrate(c)
-            c.execute("GRANT INSERT(initial_preferences), UPDATE(initial_preferences) ON profile TO echoes_preview")
-            c.execute("GRANT INSERT ON editions,jobs,edition_sources,revisions,paragraphs TO echoes_preview")
-            c.execute("GRANT INSERT,UPDATE(publisher,byline) ON articles TO echoes_preview")
-            c.execute("GRANT SELECT,INSERT,DELETE ON saved_editions TO echoes_preview")
-            c.execute("GRANT SELECT,INSERT,UPDATE(paragraph_id) ON edition_progress TO echoes_preview")
-            c.execute("GRANT SELECT,INSERT ON thought_entries TO echoes_preview")
+            reading_grants(c)
         db.select_room(c, 0)
 
 
@@ -95,13 +126,7 @@ def editorial_access(c):
     # Keep old deployments readable. A null lease means no cloud worker owns the job.
     for slot in range(SLOTS + 1):
         db.select_room(c, slot)
-        c.execute("ALTER TABLE jobs ADD COLUMN IF NOT EXISTS lease_until timestamptz")
-        c.execute("""GRANT UPDATE(state,run,error,first_ready,search_query,candidates,research_plan,
-                     search_step,gaps,lease_until) ON jobs TO echoes_preview""")
-        c.execute("GRANT UPDATE(title,introduction) ON editions TO echoes_preview")
-        c.execute("GRANT INSERT(revision_id,notice),UPDATE(notice) ON source_previews TO echoes_preview")
-        c.execute("""GRANT UPDATE(paragraph_id,quote,title,reason,byline,publisher,kind)
-                     ON edition_sources TO echoes_preview""")
+        editorial_grants(c)
     db.select_room(c, 0)
 
 
@@ -147,19 +172,45 @@ def product_access(c):
     with c.pipeline():
         for slot in range(SLOTS + 1):
             db.select_room(c, slot)
-            c.execute("GRANT SELECT(picks,day) ON daily_selections TO echoes_preview")
-            c.execute("GRANT INSERT(synopsis), UPDATE(synopsis) ON source_previews TO echoes_preview")
-            c.execute("GRANT INSERT, UPDATE(reader_rating,rated_at) ON connections TO echoes_preview")
-            c.execute("GRANT INSERT ON kept_connections, saved_turns TO echoes_preview")
-            c.execute("GRANT SELECT, INSERT ON wiki_changes TO echoes_preview")
-            c.execute("GRANT DELETE ON visits, questions TO echoes_preview")
-            c.execute("GRANT INSERT, DELETE ON placements TO echoes_preview")
-            c.execute("""GRANT INSERT(room_light,room_print,print_spot), UPDATE(room_light,room_print,print_spot)
-                         ON profile TO echoes_preview""")
+            product_grants(c)
         db.select_room(c, 0)
 
 
-def migrate(*, editorial_only=False, agent_only=False, product_only=False):
+def guest_rooms(c):
+    c.execute("SELECT pg_advisory_xact_lock(hashtext('echoes.prepare-guests'))")
+    c.execute("""CREATE TABLE IF NOT EXISTS echoes_access.guests(
+        slot smallint PRIMARY KEY CHECK(slot BETWEEN 1 AND 999),
+        digest text UNIQUE, expires_at timestamptz,
+        CHECK ((digest IS NULL) = (expires_at IS NULL)))""")
+    c.execute("""CREATE TABLE IF NOT EXISTS echoes_access.guest_requests(
+        request_id text PRIMARY KEY REFERENCES public.requests(id), visit text NOT NULL)""")
+    c.execute("GRANT SELECT, UPDATE(digest,expires_at) ON echoes_access.guests TO echoes_preview")
+    c.execute("GRANT SELECT, INSERT ON echoes_access.guest_requests TO echoes_preview")
+    for slot in range(1, GUEST_SLOTS+1):
+        added = c.execute("""INSERT INTO echoes_access.guests(slot) VALUES(%s)
+                             ON CONFLICT DO NOTHING RETURNING slot""", (slot,)).fetchone()
+        if not added:
+            continue
+        schema = f"guest_room_{slot}"
+        with c.pipeline():
+            c.execute(f"CREATE SCHEMA {schema}")
+            c.execute(f"GRANT USAGE ON SCHEMA {schema} TO echoes_preview")
+            c.execute(f"SET LOCAL search_path TO {schema}")
+            db.migrate(c)
+            dialogue.migrate(c)
+            preread.migrate(c)
+            c.execute("INSERT INTO profile(id,taste,onboarding_complete) VALUES(1,'',false)")
+            base_grants(c)
+            reading_grants(c)
+            editorial_grants(c)
+            product_grants(c)
+            c.execute("GRANT SELECT, INSERT, UPDATE ON preread_requests, preread_preference TO echoes_preview")
+            c.execute("GRANT SELECT, INSERT, DELETE ON preread_examples TO echoes_preview")
+            c.execute(f"GRANT TRUNCATE ON ALL TABLES IN SCHEMA {schema} TO echoes_preview")
+            db.select_room(c, 0)
+
+
+def migrate(*, editorial_only=False, agent_only=False, product_only=False, guests_only=False):
     dsn = os.environ["ECHOES_MIGRATION_DSN"]
     url = urlsplit(dsn)
     local = url.hostname == "127.0.0.1" and url.path == "/echoes_phase2"
@@ -177,6 +228,9 @@ def migrate(*, editorial_only=False, agent_only=False, product_only=False):
             raise SystemExit("Expected seeded Preview.")
         c.execute("SELECT token_ceiling FROM public.requests LIMIT 0")
         c.execute("SET LOCAL lock_timeout='3s'")
+        if guests_only:
+            guest_rooms(c)
+            return
         if not (editorial_only or agent_only or product_only):
             prepare(c)
             reading_tables(c)
@@ -186,6 +240,8 @@ def migrate(*, editorial_only=False, agent_only=False, product_only=False):
             agent_access(c, local=local)
         if not (editorial_only or agent_only):
             product_access(c)
+        if not (editorial_only or agent_only or product_only):
+            guest_rooms(c)
     print("Invitation schemas ready.", SLOTS)
 
 
@@ -196,8 +252,9 @@ if __name__ == "__main__":
     mode.add_argument("--editorial-only",action="store_true")
     mode.add_argument("--agent-only",action="store_true")
     mode.add_argument("--product-only",action="store_true")
+    mode.add_argument("--guests-only",action="store_true")
     args=parser.parse_args()
     try:
-        migrate(editorial_only=args.editorial_only, agent_only=args.agent_only,product_only=args.product_only)
+        migrate(editorial_only=args.editorial_only, agent_only=args.agent_only,product_only=args.product_only,guests_only=args.guests_only)
     except psycopg.Error as exc:
         raise SystemExit(f"Migration failed ({type(exc).__name__}, {exc.sqlstate}).") from None

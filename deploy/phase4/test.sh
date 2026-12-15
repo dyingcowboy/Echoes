@@ -47,6 +47,7 @@ export ECHOES_MIGRATION_DSN="postgresql://postgres@$addr/echoes_phase2"
 "$python_bin" -m deploy.phase4.migrate
 "$python_bin" -m deploy.phase4.migrate
 DATABASE_URL="postgresql://echoes_preview@$addr/echoes_phase2" "$python_bin" server/tests/invited_access.py
+"$python_bin" server/tests/guest_access.py "$addr"
 unset ECHOES_MIGRATION_DSN
 docker exec "$pg" createdb -U postgres echoes_parity
 unset VERCEL_ENV ECHOES_PHASE2 ECHOES_INVITED_PREVIEW ECHOES_READING_TABLES ECHOES_TEST_READER

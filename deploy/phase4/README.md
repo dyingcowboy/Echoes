@@ -9,6 +9,14 @@
 3. 选两张卡后点「开启我的文艺卡」，翻面读信或开始漫游。可以带来一条豆瓣公开标记或加映一道题。点「只保存画像」可稍后再领卡。旧书房保留已完成标记，在[书房 → 文艺人格](https://echoesroom.vercel.app/#/portrait)可翻看文艺卡。
 4. 仅填写合成测试资料。AI 选题、生成卡片、追问和其他 AI 功能会将必要内容发送给 DeepSeek。邀请版所有读者共用 ¥20 累计上限，包含原账本中已发生的费用。可保存带证据的尤里卡。未开放豆瓣整库导入和自助找回密码。
 
+## 游客尝鲜
+
+受保护的 Preview 通过 Vercel 验证后可点「游客尝鲜」。选两张卡后可直接「先去漫游」，也可开卡、读信再进入。初访页的「退出体验」和「设置 → 退出体验并清空书房」均需确认。关闭网页后可在有效期内用同一浏览器接着读。
+
+- 预留 8 间独立临时书房，和邀请码名额分开。会话 24 小时后失效，过期书房在下次分配前清空，主动退出立即清空。仍在运行的任务每个事务都核对本次会话。游客无法邀请、订阅每日选读或查看全站用量。
+- 每次体验 ¥2，游客合计 ¥10，含验收，均计入原有 ¥20 上限。游客账本只关联请求编号与会话摘要，退出后仍累计。额度不足可继续阅读。
+- 迁移前先在一次性 PG17 演练并独立审查。核对目标分支并建立恢复点后，用直连执行 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate --guests-only`，仅增加游客表和专用 schema。复核原书房记录和共享账本，再用受限角色执行 `PYTHONPATH=server:. .venv/bin/python server/tests/invited_access.py`。不向部署包提供迁移身份。
+
 ## 数据边界
 
 - 邀请版编选按书房运行。已完成的步骤、候选网址和检索条件写入数据库，未入选正文不保存。任务每轮约 100 秒后在步骤间交接，异常退出后最长 240 秒可重新领取。关闭页面后若任务尚未完成，重开本期可继续。经授权并建立恢复点后，旧库用 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate --editorial-only` 补齐任务占用时间和编选所需的列权限，再核对各书房的权限与记录数。
@@ -42,7 +50,7 @@
 
 CI 仅迁移一次性数据库。线上结构或权限变更先确认目标、兼容性和恢复点，另行授权执行并核对数据和角色权限。用 `python3 deploy/phase4/package.py --schema-digest` 取得结构摘要。确认演练和目标环境验证通过后才更新 `schema.sha256`，不得只为消除报错重写摘要。
 
-**权限迁移。** 已有完整邀请库缺少业务授权时，先核对目标分支并在 Neon 建立恢复点。经授权使用环境变量传入直连，执行 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate --product-only`。仅向邀请应用角色补充所需权限。用受限角色运行 `PYTHONPATH=server:. .venv/bin/python server/tests/invited_access.py` 复核七间书房和调度限制。生产、私人库和发布工作流均不持有该迁移身份。
+**权限迁移。** 已有完整邀请库缺少业务授权时，先核对目标分支并在 Neon 建立恢复点。经授权使用环境变量传入直连，执行 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate --product-only`。仅向邀请应用角色补充所需权限。用受限角色运行 `PYTHONPATH=server:. .venv/bin/python server/tests/invited_access.py` 复核各书房和调度限制。生产、私人库和发布工作流均不持有该迁移身份。
 
 ## 复测
 
