@@ -60,6 +60,15 @@ function openingDeck() {
   return pairs;
 }
 
+function dealOpening(draft) {
+  // A reshuffle (or the odd last card) must not bring back a pair on this path.
+  const used = new Set([...draft.openings.flatMap(o=>o.group),...(draft.group || [])].map(c=>c.name));
+  do {
+    if (!draft.deck.length) draft.deck = data.needsSetup ? openingDeck() : shuffled(pairGroups);
+    draft.group = draft.deck.shift();
+  } while (draft.group.some(c=>used.has(c.name)));
+}
+
 const trailPrompts = {
   people:'再走近一个人，你想听谁说话？', echo:'余音还在，你想跟去哪儿？',
   story:'顺着这条线，还想往哪儿走？', form:'再拆开一幕，你想看哪处巧思？',
@@ -68,18 +77,28 @@ const trailPrompts = {
   ethics:'换个位置，你想听听哪一边？'
 };
 
+function leadingAngles(votes) {
+  return [...new Set([...votes].reverse())].sort((a,b)=>
+    votes.filter(v=>v===b).length-votes.filter(v=>v===a).length);
+}
+
+function leadingOpening(openings) {
+  const lead = leadingAngles(openings.map(o=>o.detail.trait))[0];
+  return [...openings].reverse().find(o=>o.detail.trait===lead);
+}
+
 function nextPair(draft, replacing=[]) {
   const n = draft.trail.length;
-  const votes = [draft.detail,...draft.trail].map(c=>c.trait);
-  const previous = draft.trail.at(-1);
+  const openings = [...draft.openings,draft];
+  const votes = [...openings.map(o=>o.detail),...draft.trail].map(c=>c.trait);
+  const leaders = leadingAngles(votes);
+  const previous = draft.trail.at(-1) || leadingOpening(openings).first;
   const last = votes.at(-1);
-  const routes = routes18[previous?.work || draft.first.work || draft.first.id] || [];
+  const routes = routes18[previous.work || previous.id] || [];
   const past = draft.rounds.slice(0,n).flat();
-  const used = new Set([...draft.deck[draft.group],...past,...replacing].map(c=>c.name));
-  const seen = new Set([draft.detail.trait,...past.map(c=>c.trait)]);
+  const used = new Set([...openings.flatMap(o=>o.group),...past,...replacing].map(c=>c.name));
+  const seen = new Set([...votes,...past.map(c=>c.trait)]);
   const fresh = shuffled(characterOrder.filter(key=>!seen.has(key)));
-  const leaders = [...new Set([...votes].reverse())].sort((a,b)=>
-    votes.filter(v=>v===b).length-votes.filter(v=>v===a).length);
   // Revisit a choice in another medium, then offer two untried angles.
   // In the closing rounds compare the two strongest interests in new works.
   let angles;
@@ -88,10 +107,10 @@ function nextPair(draft, replacing=[]) {
   else {
     const linked = fresh.find(key=>routes.some(([,angle])=>angle===key));
     if (linked) fresh.unshift(...fresh.splice(fresh.indexOf(linked),1));
-    angles = n%2 ? fresh.slice(0,2) : [last,fresh[0]];
+    angles = n%2 ? fresh.slice(0,2) : [n===0 ? leaders[0] : last,fresh[0]];
   }
-  const recent = new Set(draft.trail.map(c=>c.medium));
-  const previousMedium = previous?.medium || draft.first.medium;
+  const recent = new Set([...openings.map(o=>o.first),...draft.trail].map(c=>c.medium));
+  const previousMedium = previous.medium;
   const pair = [];
   const inks = trailInks();
   for (const trait of shuffled(angles)) {
@@ -111,9 +130,10 @@ function nextPair(draft, replacing=[]) {
   return pair;
 }
 
-function pairQuestion(group, first) {
+function pairQuestion(group, first, round=0) {
+  if (first?.work) return [first.question,'这一次，什么让你停下来？','你想把哪一点带走？'][round];
   if (first) return first.question;
-  if (data.needsSetup) return '哪张卡让你多看了一眼？';
+  if (data.needsSetup) return ['哪张卡让你多看了一眼？','再选一张，想去哪里？','还有哪张卡让你好奇？'][round];
   return group[0].opening || '今晚，想看哪一部？';
 }
 
@@ -159,29 +179,34 @@ function trailCard(item,index) {
   </button>`;
 }
 
+function cardNumber(n) {
+  return String(n).padStart(2,'0');
+}
+
 function pairScreen(draft) {
-  const group = draft.deck[draft.group], {first,detail,trail,rounds} = draft;
-  const step = detail ? 3 + trail.length : first ? 2 : 1;
-  const total = data.needsSetup ? 8 : 2;
-  const last = trail.at(-1) || detail || first;
+  const {group,first,detail,openings,trail,rounds} = draft;
+  const step = openings.length*2 + (detail ? 3 + trail.length : first ? 2 : 1);
+  const total = data.needsSetup ? 12 : 2;
+  const last = trail.at(-1) || (detail && leadingOpening([...openings,draft]).detail)
+    || first || openings.at(-1)?.detail;
   const crumb = last ? `<span class="pair-crumb">${last.image ?
     `<span class="pair-art"><img src="${esc(last.image)}" alt=""></span>` : pairArt(last.id)}
     <span>${esc(pairTitle(last))}</span></span>` : '<span class="pair-edition">文艺人格卡</span>';
   const prompts = detail && [trailPrompts[last.trait],'换个方向，哪一张留住了你？',
     trailPrompts[last.trait],'要是今晚多一小时呢？','想从哪一幕接着走？','最后一张，想把什么带走？'];
-  const question = detail ? prompts[trail.length] : pairQuestion(group,first);
+  const question = detail ? prompts[trail.length] : pairQuestion(group,first,openings.length);
   const choices = detail ? (rounds[trail.length] ??= nextPair(draft)) : first ? first.options : group;
   const showWorks = detail || (!first && data.needsSetup);
   return `<section class="pair-visit pair-screen${showWorks || first?.work?' trail-screen':''}" data-step="${step}">
     <div class="pair-intro">
-      <div class="pair-progress">${crumb}<span>0${step} / 0${total}</span></div>
+      <div class="pair-progress">${crumb}<span>${cardNumber(step)} / ${cardNumber(total)}</span></div>
       <div class="trail-ruler" aria-hidden="true">${Array.from({length:total},(_,i)=>
         `<i class="${i<step?'printed':''}"></i>`).join('')}</div>
       <h1 tabindex="-1">${esc(question)}</h1>
     </div>
     <div class="pair-choices${!showWorks && choices[0].film ? ' pair-films' : ''}">${choices.map(showWorks?trailCard:pairCard).join('')}</div>
     <div class="pair-actions">
-      ${first?'<button type="button" data-setup="back">← 上一题</button>':'<span></span>'}
+      ${step>1?'<button type="button" data-setup="back">← 上一题</button>':'<span></span>'}
       ${!first || detail?'<button type="button" data-setup="swap">↻ 换一组</button>':''}
     </div>
   </section>`;

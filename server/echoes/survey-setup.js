@@ -1,10 +1,10 @@
 // The server resolves the chosen IDs and writes the card in one transaction.
 function setupScreen() {
-  const draft = view.setup ??= {deck:data.needsSetup ? openingDeck() : shuffled(pairGroups),
-    group:0, first:null, detail:null, trail:[], rounds:[]};
+  const draft = view.setup ??= {deck:[], openings:[], first:null, detail:null, trail:[], rounds:[]};
+  if (!draft.group) dealOpening(draft);
   shell(pairScreen(draft), 'narrow');
   // Fetch the shared print while the reader chooses, without delaying the first pair.
-  if (draft.detail && !document.querySelector('link[href="/culture-characters.webp"]')) {
+  if (draft.openings.length && !document.querySelector('link[href="/culture-characters.webp"]')) {
     const print = document.createElement('link');
     print.rel='preload'; print.as='image'; print.fetchPriority='low';
     print.href='/culture-characters.webp';
@@ -68,8 +68,10 @@ async function sealTrail() {
   const controller = new AbortController();
   const timer = setTimeout(()=>controller.abort(),10000);
   try {
+    const [first,...additional] = [...draft.openings,draft].map(({first,detail})=>
+      ({subject:first.id,detail:detail.id}));
     const result = await postVisit('setup',{
-      subject:draft.first.id, detail:draft.detail.id,
+      ...first, additional,
       trail:draft.trail.map(({work,trait})=>({work,trait}))
     },controller.signal);
     if (!result.card) throw new Error('没有收到卡片，请再试一次。');
@@ -118,10 +120,16 @@ async function claimPair(button) {
 }
 
 function chooseCard(draft, i) {
-  if (!draft.first) draft.first = draft.deck[draft.group][i];
+  if (!draft.first) draft.first = draft.group[i];
   else if (!draft.detail) {
     draft.detail = draft.first.options[i];
     if (!data.needsSetup) return savedSetup();
+    if (draft.openings.length<2) {
+      const {group,first,detail} = draft;
+      draft.openings.push({group,first,detail});
+      draft.first = draft.detail = null;
+      dealOpening(draft);
+    }
   } else {
     const n = draft.trail.length;
     draft.trail.push(draft.rounds[n][i]);
@@ -148,17 +156,20 @@ document.addEventListener('click',event=>{
     case 'swap': {
       const n = draft.trail.length;
       if (draft.detail) draft.rounds[n] = nextPair(draft,draft.rounds[n]);
-      else if (++draft.group===draft.deck.length) {
-        draft.group=0;
-        if (data.needsSetup) draft.deck=openingDeck();
-      }
+      else dealOpening(draft);
       setupScreen(); break;
     }
     case 'back':
     case 'revise':
       if (draft.trail.length) draft.trail.pop();
       else if (draft.detail) draft.detail = null;
-      else draft.first = null;
+      else if (draft.first) draft.first = null;
+      else if (draft.openings.length) {
+        draft.deck.unshift(draft.group);
+        const previous = draft.openings.pop();
+        draft.group = previous.group;
+        draft.first = previous.first;
+      }
       // Keep the exact pair the reader is returning to. Discard only later branches.
       draft.rounds.length = draft.detail ? draft.trail.length+1 : 0;
       setupScreen(); break;

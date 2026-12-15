@@ -11,6 +11,40 @@ from echoes import db, onboarding
 
 
 class SetupRules(unittest.TestCase):
+    def test_three_openings_count_interests_and_keep_actual_step_numbers(self):
+        additional = [dict(subject="chungking", detail="tape"), dict(subject="work:llewyn", detail="people")]
+        picks = [dict(work=k, trait=t) for k, t in [
+            ("bach", "echo"), ("tea", "form"), ("hamlet", "form"),
+            ("flatland", "world"), ("walden", "echo"), ("miles", "form")]]
+
+        def setup(extra, trail=picks):
+            return onboarding.FirstSetup(subject="work:blue", detail="echo", additional=extra, trail=trail)
+
+        result = setup(additional).preferences()
+        self.assertEqual(result["portrait"]["matches"], [2, 4, 7, 11])
+        self.assertEqual(result["portrait"]["trait"], "echo")
+        self.assertIn("醉乡民谣", onboarding.initial_taste(result))
+        self.assertIn("重庆森林", onboarding.initial_taste(result))
+        self.assertIn("从「Blue」到「瓦尔登湖」", onboarding.trail_card(result)["greeting"])
+        changed = setup([dict(subject="work:paterson", detail="form"), additional[1]],
+                        [dict(work="bach", trait="world"), dict(work="tea", trait="era"),
+                         dict(work="hamlet", trait="roots"), dict(work="woolf", trait="ethics"),
+                         dict(work="doll", trait="ethics"), dict(work="franken", trait="roots")]).preferences()
+        self.assertEqual(changed["portrait"]["matches"], [9, 12])
+        self.assertNotIn("重庆森林", onboarding.initial_taste(changed))
+        with patch.object(db, "transaction") as transaction:
+            for extra in (additional[:1], additional*2, additional[:1]*2,
+                          [additional[0], dict(subject="work:blue", detail="form")],
+                          [additional[0], dict(subject="work:bach", detail="echo")],
+                          [additional[0], dict(subject="work:llewyn", detail="world")]):
+                with self.assertRaises((ValidationError, db.Problem)):
+                    onboarding.save_setup(setup(extra))
+            with self.assertRaises(db.Problem):
+                onboarding.save_setup(setup(additional, [dict(work="tea", trait="people"), *picks[1:]]))
+            with self.assertRaises(db.Problem):
+                onboarding.save_setup(setup(additional, None))
+            transaction.assert_not_called()
+
     def test_catalogue_opening_uses_only_the_selected_work_and_its_angle(self):
         picks = [dict(work=k, trait=t) for k, t in [
             ("bach", "echo"), ("tea", "form"), ("hamlet", "form"),

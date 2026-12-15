@@ -164,7 +164,7 @@ main.wrap.narrow:has(.setup-page) {width:min(91%,515px);max-width:none;margin:0 
   .setup-buttons {margin-top:12px}
 }
 
-/* A strip of eight impressions keeps the place when cards are swapped. */
+/* Keep the reader's place when cards are swapped. */
 .trail-ruler {display:flex;gap:5px;margin:12px 0 8px}
 .trail-ruler i {height:3px;background:#ded4bc;flex:1}
 .trail-ruler .printed {background:#a83f23}

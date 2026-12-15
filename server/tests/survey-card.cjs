@@ -97,7 +97,7 @@ async function checkSetup(browser,template) {
     await snap('choice-'+width);
     if (width===320) assert.equal(printRequests,0);
     await phone.locator('.pick').first().tap();
-    for (let step=3;step<=8;step++) {
+    for (let step=3;step<=12;step++) {
       await phone.locator('.pair-screen[data-step="'+step+'"]').waitFor();
       await checkLayout();
       if (width===320 && step===3) assert.equal(printRequests,1);
@@ -117,6 +117,7 @@ async function checkSetup(browser,template) {
       await snap('ready-print');
     }
     assert.equal(requests.at(-1).trail.length,6);
+    assert.equal(requests.at(-1).additional.length,2);
     assert.equal(requests.at(-1).subject,subject);
     assert.equal(requests.at(-1).detail,detail);
   }
@@ -136,10 +137,10 @@ async function checkSetup(browser,template) {
   assert.equal(await opening.getAttribute('data-work-id'),subject);
   await opening.click();
   await desktop.locator('.pair-screen[data-step="2"] .pick').first().click();
-  for (let i=3;i<=8;i++) await desktop.locator('.pair-screen[data-step="'+i+'"] .pick').first().click();
+  for (let i=3;i<=12;i++) await desktop.locator('.pair-screen[data-step="'+i+'"] .pick').first().click();
   await desktop.locator('.culture-flip[data-face=sealed]').waitFor();
   assert.equal(requests.length,4);
-  assert(requests.every(r=>r.trail.length===6 && !r.mark && !r.encore));
+  assert(requests.every(r=>r.additional.length===2 && r.trail.length===6 && !r.mark && !r.encore));
   assert.deepEqual(errors,[]);
   await desktop.close();
 }

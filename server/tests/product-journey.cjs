@@ -87,7 +87,7 @@ async function api(page,method,path,data,status=200) {
     await detail.tap();
     const names=[];
     const saving=page.waitForResponse(r=>r.url().endsWith('/api/onboarding/setup'));
-    for(let step=3;step<=8;step++){
+    for(let step=3;step<=12;step++){
       const table=frame.locator('.pair-screen[data-step="'+step+'"]');
       await table.waitFor();
       assert.equal(await table.locator('.pick').count(),2);
@@ -95,14 +95,18 @@ async function api(page,method,path,data,status=200) {
       const options=table.locator('.pick');
       const pick=options.nth(step%2);
       names.push(await pick.locator('strong').textContent());
-      if(step===3||step===8)await shot('draw-'+step);
+      if(step===3||step===7||step===12)await shot('draw-'+step);
       await pick.tap();
     }
     const response=await saving;
     assert.equal(response.status(),200);
     const {initial,card:issued}=await response.json();
     assert.deepEqual([initial.name,initial.focus,initial.interest],[start,focus,interest]);
-    assert.deepEqual(initial.trail.map(item=>item.name),names);
+    const openings=[initial,...initial.additional];
+    assert.equal(openings.length,3);
+    assert.deepEqual(initial.additional.flatMap(item=>[item.name,item.focus]),names.slice(0,4));
+    assert.deepEqual(initial.trail.map(item=>item.name),names.slice(4));
+    assert.equal(new Set([...openings,...initial.trail].map(c=>c.name)).size,9);
     const card=frame.locator('.culture-flip');
     await card.waitFor();
     assert.equal(await card.getAttribute('data-face'),'sealed');
@@ -116,10 +120,12 @@ async function api(page,method,path,data,status=200) {
     const record=await frame.locator('.visit-record').textContent();
     assert(record.includes(start) && record.includes(focus) && record.includes(interest));
     assert.match(record,/图像来源/);
-    assert.equal(await frame.locator('.visit-record dt').count(),8);
+    assert.equal(await frame.locator('.visit-record dt').count(),12);
     for(const name of names)assert(record.includes(name));
     assert.equal(await frame.locator('.trail-record li a[href^="https://"]').count(),
-      initial.subject.startsWith('work:') ? 7 : 6);
+      6 + openings.filter(item=>item.subject.startsWith('work:')).length);
+    assert(record.includes('12　') && !record.includes('010　'));
+    assert(initial.portrait.matches.every(n=>![1,3,5].includes(n)));
     await frame.locator('.trail-record dt').nth(3).scrollIntoViewIfNeeded();
     await shot('evidence');
     await frame.locator('.visit-record > summary').click();

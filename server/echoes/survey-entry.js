@@ -324,18 +324,20 @@ function artCredits() {
 function reviewVisit(card) {
   const conversation = card.conversation;
   if (conversation?.initial?.trail && conversation.route==='cards') {
-    const {subject,name,scene,focus,interest,trail,portrait} = conversation.initial;
-    const picks = [{name,interest:scene},{name:focus,interest},...trail];
-    const record = picks.map((pick,i)=>`<dt>0${i+1}　${esc(pick.name)}
+    const {additional=[],trail,portrait} = conversation.initial;
+    const openings = [conversation.initial,...additional];
+    const picks = openings.flatMap(({name,scene,focus,interest})=>
+      [{name,interest:scene},{name:focus,interest}]).concat(trail);
+    const record = picks.map((pick,i)=>`<dt>${cardNumber(i+1)}　${esc(pick.name)}
       ${portrait.matches.includes(i+1)?'<small>✦ '+esc(portrait.title)+'</small>':''}</dt>
       <dd>${esc(pick.interest)}</dd>`).join('');
-    const works = trail.map(({work})=>starterWorks[work]);
-    if (subject?.startsWith('work:')) works.unshift(starterWorks[subject.slice(5)]);
+    const works = openings.filter(o=>o.subject?.startsWith('work:')).map(o=>starterWorks[o.subject.slice(5)])
+      .concat(trail.map(({work})=>starterWorks[work]));
     const sources = works.filter(item=>item?.source && item.credit)
       .map(item=>`<li><a href="${esc(item.source)}" target="_blank" rel="noopener noreferrer">${esc(item.title)} · ${esc(item.credit)}</a></li>`).join('');
     return `<details class="visit-record trail-record"><summary>回看我的选择</summary>
       <p>${esc(traits18[portrait.trait][1])}</p>
-      <p>第一张定下起点。后七张里，有 ${portrait.matches.length} 张指向「${esc(portrait.title)}」。${portrait.tied?'有几种兴趣一样多，我听了你最近一次的选择。':''}</p>
+      <p>你挑了 ${openings.length} 个起点。接下来的 ${openings.length+trail.length} 次追问里，有 ${portrait.matches.length} 次指向「${esc(portrait.title)}」。${portrait.tied?'有几种兴趣一样多，我听了你最近一次的选择。':''}</p>
       <dl>${record}</dl>
       <details><summary>卡面出处</summary>${artCredits()}<ul>${sources}</ul></details></details>`;
   }
