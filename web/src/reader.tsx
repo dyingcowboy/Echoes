@@ -36,7 +36,9 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   const [article,setArticle] = useState<ReadableArticle|null>(null);
   const settings=useRef<HTMLDialogElement>(null);
   const [fontSize,setFontSize]=useState(preferredSize);
-  const [mode,setMode] = useState<Mode>(preferredMode);
+  const [preference,setMode] = useState<Mode>(preferredMode);
+  const editorial=article?.coverage==='editorial';
+  const mode=editorial?'原文':preference;
   const [error,setError] = useState(''), [load,setLoad] = useState(0);
   const [translationErrors,setTranslationErrors] = useState<Record<string,string>>({}), [retry,setRetry] = useState(0);
   const [writing,setWriting] = useState(false), [body,setBody] = useState('');
@@ -56,9 +58,11 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   const from = query.get('from') || '';
   const via = query.get('via');
   const summary = physicalEditions && issue ? archive.issues.find(item=>item.id===issue) : undefined;
-  const edition = via==='study' || (via==='shelf' && summary?.saved) ? summary : undefined;
+  const edition = via==='study' || (via==='shelf' && summary?.saved) || (!via && (editorial || article?.coverage==='full')) ? summary : undefined;
   const visitBody = issue && physicalEditions ? {question,issue} : {question};
-  const returnTo = issue ? 'issue/'+encodeURIComponent(issue)+(via==='study'||via==='shelf'?'?from='+via:'') : /^(?:study|talk|roam)(?:$|[/?])/.test(from) ? from : 'roam';
+  const directory = new URLSearchParams({selected:revision});
+  if(via==='study'||via==='shelf')directory.set('from',via);
+  const returnTo = issue ? 'issue/'+encodeURIComponent(issue)+'?'+directory : /^(?:study|talk|roam)(?:$|[/?])/.test(from) ? from : 'roam';
   const returnLabel = issue ? '返回专题' : returnTo.startsWith('study') ? '返回书房' : returnTo.startsWith('talk') ? '返回对谈' : '返回漫游';
   const paragraph = article?.paragraphs.find(p=>p.id===activeId);
 
@@ -262,17 +266,17 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   const back = <a className="reader-back" aria-label={returnLabel} href={'#/'+returnTo} onClick={event=>{
     if(saving || submitting || (writing && body.trim() && !confirm('放弃尚未保存的手记？')))event.preventDefault();
   }}><Glyph name="back"/>{edition?'目录':returnLabel.slice(2)}</a>;
-  const sourceLink = <a href={article.url} target="_blank" rel="noreferrer">{isPreview?'相关访谈':'打开原刊'} ↗</a>;
-  const notice=article.notice?.trim()==='正文已对照公开原刊。' ? '' : article.notice;
+  const sourceLink = <a href={article.url} target="_blank" rel="noreferrer">{editorial?article.notice||'参考原刊':isPreview?'相关访谈':'打开原刊'} ↗</a>;
+  const notice=editorial || article.notice?.trim()==='正文已对照公开原刊。' ? '' : article.notice;
   const lead = <div className="reader-lead">
     {edition && <small className="reader-number">回响　／　№ {periodical(edition).number}</small>}
-    <p className="eyeline">{isPreview?'回响　／　原创双语样文 · 只读':<>
+    <p className="eyeline">{editorial?'回响　／　编者影评 · 尤利西斯':isPreview?'回响　／　原创双语样文 · 只读':<>
       <Byline item={article}/>　／　{article.feed_excerpt?'订阅摘要':article.coverage==='search'?'检索节选 · 以原刊为准':article.coverage==='link'?'来源预览':article.coverage==='preview'?'原刊短摘':'原刊阅读'}
     </>}</p>
     <h1>{title}</h1>
     {question && <p className="reader-origin">从「{question}」读到这里</p>}
     {sourceLink}
-    <PressArt url={article.url} imageUrl={article.image_url} caption={article.image_caption}/>
+    {!editorial && <PressArt url={article.url} imageUrl={article.image_url} caption={article.image_caption}/>}
     {edition && <span className="folio-print" style={bindingStyle(periodical(edition))} role="img" aria-label="本期主题版画"/>}
   </div>;
   if (!paragraph) return <article className="reader-page">{back}{lead}<div className="reader-empty"><h2>暂未取得原文</h2>
@@ -333,10 +337,10 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
           if(!(event.target as Element).closest('a,button,textarea,input,form')&&!window.getSelection()?.toString())selectLine(p);
         }}>
         <div className="reader-folio"><button type="button" aria-pressed={active} onClick={()=>selectLine(p)}
-          aria-label={'选中第 '+n+' 段'}>{p.marked && <Glyph name="mark"/>} 第 {n} / {list.length} 段</button><span>{isPreview?'试读样文':article.feed_excerpt?'订阅摘要':article.coverage==='search'?'检索节选':article.coverage==='supplied'?'读者提供原文':'原刊文字'}</span></div>
-        <div id={active?'reading-copy':undefined} className={'reader-columns'+(mode==='双语对照'?' pair':'')}>
-          {(mode!=='译文' || !p.translation) && <div role="group" aria-label="原文"><p className={active?'original':'reader-original'}>{p.original}</p></div>}
-          {mode!=='原文' && <div role="group" aria-label={isPreview?'样文译文':'由 AI 翻译'}>{p.translation ? <p className={active?'translated':'reader-translation'}>{p.translation}</p> :
+          aria-label={'选中第 '+n+' 段'}>{p.marked && <Glyph name="mark"/>} 第 {n} / {list.length} 段</button><span>{editorial?'编者影评':isPreview?'试读样文':article.feed_excerpt?'订阅摘要':article.coverage==='search'?'检索节选':article.coverage==='supplied'?'读者提供原文':'原刊文字'}</span></div>
+        <div id={active?'reading-copy':undefined} className={'reader-columns'+(mode==='双语对照' && p.translation!==p.original?' pair':'')}>
+          {(mode!=='译文' || !p.translation || p.translation===p.original) && <div role="group" aria-label="原文"><p className={active?'original':'reader-original'}>{p.original}</p></div>}
+          {mode!=='原文' && p.translation!==p.original && <div role="group" aria-label={isPreview?'样文译文':'由 AI 翻译'}>{p.translation ? <p className={active?'translated':'reader-translation'}>{p.translation}</p> :
             active && translationError ? <div role="status"><p>本段译文暂不可用。{translationError}</p><button onClick={()=>{setTranslationTarget(p.id);setRetry(count=>count+1);}}>重试译文</button></div> :
             active && translationTarget===p.id ? <p role="status" className="reader-muted">正在翻译这一段…</p> :
             <button className="reader-translate" onClick={()=>{if(focusLine(p,{translate:true}))run(()=>visit(p));}}>翻译第 {n} 段</button>}</div>}
@@ -362,7 +366,7 @@ export function Reader({revision,anchor,question,issue,archive,run,refresh}:Read
   return <article className="reader-page" ref={page} style={{'--reader-size':fontSize+'px'} as React.CSSProperties}>
     <div className="reader-toolbar" ref={toolbar}>
       {back}
-      <div className="reader-switch" role="group" aria-label="阅读模式">{modes.map(m=><button key={m} aria-label={m} aria-pressed={mode===m} onClick={()=>switchMode(m)}>{m==='双语对照'?'双语':m}</button>)}</div>
+      {!editorial && <div className="reader-switch" role="group" aria-label="阅读模式">{modes.map(m=><button key={m} aria-label={m} aria-pressed={mode===m} onClick={()=>switchMode(m)}>{m==='双语对照'?'双语':m}</button>)}</div>}
       <button className="reader-type" aria-label="字号与段落" aria-haspopup="dialog" onClick={()=>settings.current?.showModal()}>Aa</button>
       <dialog ref={settings} className="print-sheet" aria-label="阅读设置" onClick={e=>{if(e.target===settings.current)settings.current.close()}}>
         <div><header><h2>阅读设置</h2><button aria-label="关闭设置" onClick={()=>settings.current?.close()}><Glyph name="close"/></button></header>

@@ -172,6 +172,9 @@ def read_article(conn, revision):
         FROM paragraphs p LEFT JOIN marks m ON m.paragraph_id=p.id WHERE p.revision_id=%s ORDER BY ordinal""",(revision,))
     article["notes"] = rows(conn, """SELECT n.id,n.body,n.paragraph_id FROM notes n
         JOIN paragraphs p ON p.id=n.paragraph_id WHERE p.revision_id=%s ORDER BY n.saved_at DESC""",(revision,))
+    if article["coverage"]=="editorial":
+        article.update(publisher="回响",byline="尤利西斯")
+        return article
     illustration = conn.execute("""SELECT s.image_url,s.image_caption FROM edition_sources s
         JOIN editions e ON e.id=s.edition_id WHERE s.url=%s AND s.image_url<>''
         ORDER BY e.created_at DESC LIMIT 1""",(article["url"],)).fetchone()
@@ -198,7 +201,9 @@ def mark(conn, paragraph, enabled):
 
 def shelf(conn):
     hits=rows(conn,"""SELECT v.visited_at,p.id,p.ordinal,p.original,p.translation,r.id AS revision,
-        a.id AS article_id,r.title,a.url,a.publisher,a.byline,(m.paragraph_id IS NOT NULL) AS marked
+        a.id AS article_id,r.title,a.url,
+        CASE WHEN r.coverage='editorial' THEN '回响' ELSE a.publisher END AS publisher,
+        CASE WHEN r.coverage='editorial' THEN '尤利西斯' ELSE a.byline END AS byline,(m.paragraph_id IS NOT NULL) AS marked
         FROM visits v JOIN paragraphs p ON p.id=v.paragraph_id JOIN revisions r ON r.id=p.revision_id
         JOIN articles a ON a.id=r.article_id LEFT JOIN marks m ON m.paragraph_id=p.id ORDER BY v.visited_at DESC""")
     by_id={hit["id"]:hit for hit in hits}

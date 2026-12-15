@@ -15,9 +15,14 @@ function readUrl(issue: IssueSummary, revision: string, paragraph: string, from:
   return '#/read/' + revision + '/' + paragraph + '?' + params;
 }
 
+export function inIssueContents(source: Link) {
+  return (source.coverage==='full' || source.coverage==='editorial') &&
+    !!source.revision && !!source.first_paragraph && !!source.paragraph_id;
+}
+
 export function sourceUrl(issue: Issue, source: Link, from: string, start:'opening'|'quote'='opening') {
   if (source.revision && source.paragraph_id)
-    return readUrl(issue,source.revision,start==='opening' && source.coverage==='full'
+    return readUrl(issue,source.revision,start==='opening' && inIssueContents(source)
       ? source.first_paragraph || source.paragraph_id : source.paragraph_id,from);
   if (!issue.from_subscription && (source.kind === '视频' || source.kind === '音频')) {
     const link=mediaLink(source.url, source.kind==='视频'?'video':'audio', source.title, issue.id, source.publisher, source.byline);
@@ -26,7 +31,7 @@ export function sourceUrl(issue: Issue, source: Link, from: string, start:'openi
   return '';
 }
 
-export function resumeUrl(issue: Issue, from: string) {
+export function resumeUrl(issue: IssueSummary, from: string) {
   if (issue.resume_revision && issue.resume_paragraph) {
     try {
       const local = JSON.parse(localStorage.getItem('echoes.issue.position.'+issue.id) || 'null');
@@ -44,6 +49,7 @@ export function SaveIssue({issue,refresh,remove=false}:{issue:IssueSummary;refre
   const [pending,setPending]=useState(false);
   const [error,setError]=useState('');
   const [confirmed,setConfirmed]=useState<boolean|null>(null);
+  if (!issue.shelf_readable && !remove) return null;
   async function change() {
     if (pending) return;
     setPending(true); setError('');
@@ -82,7 +88,7 @@ export function EditionNav({issue,revision,url,via,refresh,locked=false}:{issue:
     }).catch(()=>{ /* The article and its directory link still work independently. */ });
     return ()=>{live=false;};
   },[issue.id,issue.number,catalog]);
-  const available=contents?.sources.filter(s=>sourceUrl(contents,s,via))||[];
+  const available=contents?.sources.filter(s=>via ? sourceUrl(contents,s,via) : inIssueContents(s))||[];
   const index=available.findIndex(s=>(revision && s.revision===revision) || s.url===url || Boolean(youtubeId(url) && youtubeId(url)===youtubeId(s.url)));
   const prev=index>0 && contents?sourceUrl(contents,available[index-1],via):'';
   const next=index>=0 && index+1<available.length && contents?sourceUrl(contents,available[index+1],via):'';
@@ -141,23 +147,32 @@ export function IssueGuide({issue,onShelf=false}:{issue:Issue;onShelf?:boolean})
 }
 
 export function IssueOpening({issue,from,refresh,children}:{issue:Issue;from:string;refresh:Refresh;children?:React.ReactNode}) {
-  const href=resumeUrl(issue,from);
   const book=periodical(issue);
+  const blurb=React.useRef<HTMLDivElement>(null);
+  function showContents(){
+    const contents=blurb.current?.querySelector('nav');
+    contents?.focus({preventScroll:true});
+    contents?.scrollIntoView?.({block:'start'});
+  }
+  const cover=<div className="issue-binding"><Volume book={book} href="" choose={showContents} solo/></div>;
+  const title=<><small>回响文化杂志　／　№ {book.number}</small>
+    <h1>{book.title}</h1>
+    {issue.title && issue.title!==issue.question && <p className="issue-question">{issue.question}</p>}
+    <IssueGuide issue={issue} onShelf/></>;
+  if(children)return <section className="issue-opening directory-spread">
+    <div className="issue-blurb">{cover}{title}</div>
+    <div ref={blurb}>{children}</div>
+  </section>;
   return <section className="issue-opening">
-    <div className="issue-binding"><Volume book={book} href="" solo/></div>
-    <div className="issue-blurb">
-      <small>回响文化杂志　／　№ {book.number}</small>
-      <h1>{book.title}</h1>
-      {issue.title && issue.title!==issue.question && <p className="issue-question">{issue.question}</p>}
-      {children}
-      {!children && <IssueGuide issue={issue} onShelf/>}
-      {(!children || href) && <div className="issue-tools">
-        {href && <a className="read-issue" href={href}>接着读 →</a>}
-        {!children && !issue.sources.some(s=>sourceUrl(issue,s,from)) &&
+    {cover}
+    <div className="issue-blurb" ref={blurb}>
+      {title}
+      <div className="issue-tools">
+        {!issue.sources.some(s=>sourceUrl(issue,s,from)) &&
           <small>本期仅有来源预览或链接，请从下方访问原刊。</small>}
-        {!children && <SaveIssue issue={issue} refresh={refresh}/>}
-      </div>}
-      {!children && <nav className="issue-contents" aria-label="本期来源">
+        <SaveIssue issue={issue} refresh={refresh}/>
+      </div>
+      <nav className="issue-contents" tabIndex={-1} aria-label="本期来源">
         {issue.sources.map((source,i)=>{
           const url=sourceUrl(issue,source,from);
           return <a key={source.url} href={url||source.url} target={url?undefined:'_blank'} rel="noreferrer">
@@ -166,7 +181,7 @@ export function IssueOpening({issue,from,refresh,children}:{issue:Issue;from:str
             <small>{url?(source.paragraph_id?'读':source.kind):'原刊 ↗'}</small>
           </a>;
         })}
-      </nav>}
+      </nav>
     </div>
   </section>;
 }

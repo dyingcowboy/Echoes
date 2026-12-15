@@ -171,11 +171,31 @@ main.page:has(.issue-front) {margin-top:0}
 .magazine-contents a:is(:hover,:focus-visible) strong {color:var(--rust)}
 .issue-sources summary {font:16px/2.8 var(--serif);letter-spacing:.08em;cursor:pointer}
 .issue-sources .issue-letter {font-family:var(--serif)}
-.issue-opening:has(.magazine-contents) {align-items:start;padding-block:3svh}
+.issue-opening.directory-spread {
+  grid-template-columns:minmax(0,2fr) minmax(0,3fr);align-items:stretch;gap:0;margin:20px 0 24px;padding:0;
+  border:1px solid #ccbda2;border-radius:4px;background:#fffaf0;
+  box-shadow:0 3px #f5ebd7,0 4px #caba9f,0 6px #fff8e8,0 9px var(--ink),0 18px 28px #3927091a
+}
+.directory-spread>div {min-width:0;padding:clamp(22px,3vw,42px);background:linear-gradient(90deg,#846a431c,transparent 9%)}
+.directory-spread .issue-blurb {
+  width:100%;text-align:center;overflow-wrap:anywhere;max-width:none;
+  border-right:1px solid #d7cbb8;background:linear-gradient(-90deg,#846a431c,transparent 9%)
+}
+.directory-spread .issue-blurb>small {color:var(--rust);letter-spacing:.15em}
+.directory-spread .issue-binding {--h:min(30svh,28vw,278px);margin:16px auto 32px}
+.directory-spread .issue-letter {text-align:left;margin:24px 0 0}
+.directory-spread .magazine-contents {margin:0;scroll-margin-top:20px}
+.directory-spread .magazine-contents a:focus strong {color:var(--rust)}
 @media(max-width:760px){
-  .issue-opening:has(.magazine-contents) {gap:0}
-  .issue-opening:has(.magazine-contents) .issue-binding {display:none}
-  .issue-blurb .magazine-contents {margin-bottom:0}
+  .issue-opening.directory-spread {grid-template-columns:minmax(0,1fr)}
+  .directory-spread>div,.directory-spread .issue-blurb {background:none;border:0;padding:20px clamp(14px,4vw,28px)}
+  .directory-spread .issue-blurb {display:grid;grid-template-columns:auto minmax(0,1fr);column-gap:18px;align-items:center;padding-bottom:0;text-align:left}
+  .directory-spread .issue-blurb>small {font-size:12px;letter-spacing:.06em;align-self:end}
+  .directory-spread .issue-binding {--h:min(32vw,155px);margin:4px;grid-row:1/4}
+  .directory-spread .issue-question {margin:0;align-self:start;font-size:15px}
+  .directory-spread .issue-letter {grid-column:1/-1;margin-top:16px;font-size:16px}
+  .directory-spread .magazine-contents a {scroll-margin-block:36px 88px;gap:10px;padding:16px 0}
+  .directory-spread .magazine-contents .selection {font-size:16px}
 }
 .issue-front~.issue-progress {margin:10px 0;gap:6px;font:14px var(--serif)}
 .issue-front~.issue-progress .shelf-control button {min-height:44px;font:15px var(--serif)}

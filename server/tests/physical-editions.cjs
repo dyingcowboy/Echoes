@@ -6,7 +6,7 @@ const {chromium}=require('playwright');
 const root=path.resolve(process.argv[2]||'web/dist');
 const origin='http://echoes.test';
 const library={profile:{onboarding_complete:true},visits:[],notes:[],placements:[],issues:[],turns:[]};
-const volume=n=>({id:'v'+n,number:n,title:'城市与河流 · '+n,question:'每天走过的路如何成为诗？',saved:true,state:'ready'});
+const volume=n=>({id:'v'+n,number:n,title:'城市与河流 · '+n,question:'每天走过的路如何成为诗？',saved:true,state:'ready',shelf_readable:true});
 const sources=['a','b'].map(revision=>({url:'https://example.org/'+revision,kind:'文章',title:'河流 '+revision,
   revision,coverage:'full',first_paragraph:revision+0,paragraph_id:revision+3,publisher:'Echoes',quote:'选段'}));
 const paragraphs=revision=>Array.from({length:50},(_,ordinal)=>({ordinal,id:revision+ordinal,
@@ -99,12 +99,28 @@ async function swipe(page,x,y,delta) {
       assert.deepEqual(visits,[]);
       assert.equal(await el('.issue-sources[open],.reader-copy').count(),0);
       await fit();
+      const coverLink=el('.issue-binding button');
+      if(mobile)await coverLink.tap();else await coverLink.click();
+      assert(await el('.magazine-contents').evaluate(node=>node===document.activeElement));
+      assert.deepEqual(visits,[]);
       await el('.magazine-contents a').first().click();
       await el('#line-a0').waitFor();
       await el('.folio-flight').waitFor({state:'detached'});
       await fit();
       assert.deepEqual(visits,['a0']);
       assert.equal(await el('.reader-copy').count(),50);
+      const left=el('button[aria-label="上一页"]'),right=el('button[aria-label="下一页"]');
+      await right.waitFor();
+      assert(await left.isDisabled());
+      if(!mobile){
+        for(const width of [539,900,1440]){
+          await p.setViewportSize({width,height:900});
+          const sheet=await el('.folio-spread').boundingBox(),a=await left.boundingBox(),b=await right.boundingBox();
+          assert(a.x>=0 && a.x+a.width<=sheet.x && b.x>=sheet.x+sheet.width && b.x+b.width<=width);
+          assert(Math.abs(b.y+b.height/2-450)<3);
+          await fit();
+        }
+      }
       await el('.reader-type').click();
       await el('.reader-jump select').selectOption('a32');
       await el('#line-a32[aria-current]').waitFor();
@@ -116,15 +132,21 @@ async function swipe(page,x,y,delta) {
       });
       await el('.reader-actions button:has-text("写想法")').click();
       await el('#source-note').fill('保留草稿');
+      assert(await right.isDisabled());
       await p.keyboard.press('ArrowRight');
       await p.keyboard.press('Escape');
       assert.equal(await el('#source-note').inputValue(),'保留草稿');
       await el('.reader-writing button:has-text("取消")').click();
       if(mobile)await swipe(p,260,300,-130);
-      else await el('button[aria-label="下一页"]').click();
+      else await right.click();
       await el('#line-b0').waitFor();
       await el('.folio-turn').waitFor({state:'attached'});
       await el('.folio-turn').waitFor({state:'detached'});
+      assert(await right.isDisabled());
+      await left.click();
+      await el('#line-a0').waitFor();
+      await el('.folio-turn').waitFor({state:'detached'});
+      assert(await left.isDisabled());
       await p.keyboard.press('Escape');
       await active('v2');
       await el('.folio-flight').waitFor({state:'detached'});
