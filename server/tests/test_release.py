@@ -32,15 +32,26 @@ class ReleaseTests(unittest.TestCase):
         with self.assertRaises(verify.Regression):
             verify.candidate()
         self.assertEqual(self.output.read_text().splitlines(), ["regression=true"])
-        self.assertEqual(self.send.call_count, 4)
+        self.assertEqual(self.send.call_count, 2)
 
     def test_different_symptoms_or_new_deployment_do_not_restore(self):
         for reason, deployment in (("bad source", "one"), ("bad note", "two")):
-            self.send.side_effect = [self.health]*2 + [dict(self.health, deployment=deployment)]*2
+            self.send.side_effect = [self.health, dict(self.health, deployment=deployment)]
             self.reader.side_effect = [verify.Regression("bad note"), verify.Regression(reason)]
             with self.assertRaises(verify.Regression):
                 verify.candidate()
             self.assertFalse(self.output.exists())
+
+    def test_production_is_separate_and_does_not_use_preview_identity_or_rollback(self):
+        verify.candidate()
+        verify.client.assert_called_once_with(verify.PREVIEW, "synthetic")
+        self.send.return_value = dict(self.health, mode="production", package="a"*40)
+        self.reader.side_effect = verify.Regression("bad note")
+        with self.assertRaises(verify.Regression):
+            verify.verify(production=True)
+        verify.client.assert_called_with(verify.PRODUCTION, None)
+        verify.identity.assert_called_once_with()
+        self.assertFalse(self.output.exists())
 
     def test_transient_failure_recovers(self):
         self.reader.side_effect = [verify.Regression("bad note"), None]
@@ -53,7 +64,7 @@ class ReleaseTests(unittest.TestCase):
             with self.assertRaises(type(problem)):
                 verify.candidate()
             self.assertFalse(self.output.exists())
-        self.send.side_effect = [self.health, dict(self.health, package="c"*40)]
+        self.send.side_effect = [dict(self.health, package="c"*40)]
         with self.assertRaisesRegex(SystemExit, "Unexpected live version"):
             verify.candidate()
         self.assertFalse(self.output.exists())
@@ -63,7 +74,7 @@ class ReleaseTests(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, ECHOES_QA_READER="{}"))
         library = dict(can_invite=False, capabilities={"shared_budget": True},
                        issues=[], visits=[], notes=[], turns=[])
-        start = [self.health, self.health, {"registration": True}, {"signed_in": True}, library]
+        start = [self.health, {"registration": True}, {"signed_in": True}, library]
         self.send.side_effect = start + [{}, {}] + start + [{"has_examples": False}, {}, {}]
         with self.assertRaisesRegex(verify.Regression, "bulletin/settings"):
             verify.candidate()
@@ -77,7 +88,7 @@ class ReleaseTests(unittest.TestCase):
     def test_anonymous_access_and_failed_logout_are_distinct(self):
         with patch.object(verify, "build_opener") as build:
             build.return_value.open.return_value.status = 200
-            send = self.client(verify.ORIGINS[0], "synthetic")
+            send = self.client(verify.PREVIEW, "synthetic")
             phases = iter(["anonymous", "signed out"])
             self.reader.side_effect = lambda _: send("/api/library", expected=401, phase=next(phases))
             with self.assertRaisesRegex(verify.Regression, "signed out"):
@@ -87,7 +98,7 @@ class ReleaseTests(unittest.TestCase):
     def test_transport_errors_are_not_product_failures(self):
         with patch.object(verify, "build_opener") as build:
             response = build.return_value.open.return_value
-            send = self.client(verify.ORIGINS[0], "synthetic")
+            send = self.client(verify.PREVIEW, "synthetic")
             for status in (302, 401, 403, 429, 500, 502, 504):
                 response.status = status
                 with self.assertRaises(SystemExit):

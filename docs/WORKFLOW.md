@@ -79,7 +79,7 @@
 
 构建和核对邀请包后运行 `bash scripts/check-integration.sh "$stage"`，其中 `stage` 是本次验过的完整包目录。发布前可查看预期差异。发布后再次获取远端记录，命令应以 0 退出。部署包内的 `echoes/source.sha` 绑定本次源码提交。同一次提交重跑可以复用相同的包。
 
-推送 `main` 后，两项检查通过就按[邀请版发布说明](../deploy/phase4/README.md#github-actions-发布)自动发布同一次检查的包。调整 CI 名称时同步更新发布触发器。只同步源码时先将仓库变量 `ECHOES_AUTO_PREVIEW` 设为 `false`。
+推送 `main` 默认直接触发 Vercel Production。主线两项检查通过就按[邀请版发布说明](../deploy/phase4/README.md#github-actions-发布)自动发布同一次检查的包。调整 CI 名称时同步更新发布触发器。仓库变量 `ECHOES_AUTO_PREVIEW=false` 仅暂停预览包发布。未授权正式发布时不要推送主线，除非用户明确授权[仅更新受保护的邀请预览](RELEASE_SAFETY.md#仅更新受保护的邀请预览)并推送主线。
 
 **暂停自动发布后的手动流程**
 
@@ -88,9 +88,9 @@
 
 **同步源码到 GitHub**
 
-1. 先核对授权、仓库可见性和远端分支。运行 `git ls-remote --symref origin HEAD refs/heads/main refs/heads/codex/echoes-preview`，确认远端默认分支和两端提交。记录当前预览和生产部署，核对目标提交中的[源码配置](../vercel.json)仍关闭 Git 自动部署。
+1. 先核对授权、仓库可见性和远端分支。运行 `git ls-remote --symref origin HEAD refs/heads/main refs/heads/codex/echoes-preview`，确认远端默认分支和两端提交。记录当前预览和生产部署，核对目标提交中的[源码配置](../vercel.json)只允许 `main` 发布正式版，`codex/*` 发布预览。
 2. 获取最新远端记录后，用 `git log --oneline origin/main..HEAD` 检查将公开的历史，用 `git diff --stat origin/main..HEAD` 核对最终文件。包含合并提交时也要检查中间版本是否夹带凭据、私人资料或临时文件。只交付通过干净构建和回归的提交，保留其他会话的工作现场。
-3. 获准且两项检查通过后快进 `main`。若远端已前进，先集成并复测，禁止强推覆盖。再查远端，验证 `HEAD` 指向 `main` 且提交与验收版本一致。从 GitHub 默认页打开 README 和一处业务源码，核对邀请预览是否按预期更新，确认生产部署未变化。分开报告本地通过、远端同步和实际发布情况。
+3. 获准且两项检查通过后快进 `main`。若远端已前进，先集成并复测，禁止强推覆盖。再查远端，验证 `HEAD` 指向 `main` 且提交与验收版本一致。从 GitHub 默认页打开 README 和一处业务源码，核对邀请预览是否按预期更新，确认正式部署的源码提交与主线一致。仅预览发布则核对正式部署未变。分开报告本地通过、远端同步和实际发布情况。
 
 **变更默认分支或语言统计规则时**，另外按[源码与仓库展示](AI_NATIVE_ENGINEERING.md#10-源码与仓库展示)做两次核对。切换前记录原有语言字节数。切换后确认远端默认分支、业务文件和属性规则，再从 GitHub 读取统计结果。分别记录源码是否到位和统计是否刷新。
 

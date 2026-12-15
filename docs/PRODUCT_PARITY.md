@@ -1,6 +1,6 @@
 # 回响的本地与邀请环境
 
-审查基线为 `4767dfe`。两端指本地私人书房和受保护的邀请 Preview。数据、登录身份和实际选材各自独立。
+审查基线为 `4767dfe`。两端指本地私人书房和邀请书房（Production 和受保护 Preview）。数据、登录身份和实际选材各自独立。
 
 | 范围 | 原差异 | 归类 | 统一方案或保留理由 |
 | --- | --- | --- | --- |
@@ -20,4 +20,4 @@
 - 运行 `bash deploy/phase4/test.sh`。两次构建的正式 Web 文件必须逐字节相同。初访插画分别走本地资源接口和预生成静态资源，浏览器检查实际解码。共同旅程连接两个独立临时数据库，覆盖初访、编刊、原刊、上架续读、流式对谈、手记、回查、预读反馈、每日选读与重新登录。邀请环境另验注册竞争、隔离与函数中断续跑。
 - 单处改动实验曾只改 `server/echoes/editorial.py` 中《夜航三帖》的问题，两次实际回读都得到新问题。实验文本已还原。[发布演练](../server/tests/preview_delivery.py)还会在一次性仓库加入新业务模块，确认漏打包时发布失败。
 - [本地开发](WORKFLOW.md#本地开发和版本管理)使用框架自己的开发服务。[Vercel 开发说明](https://vercel.com/docs/cli/dev)和[环境划分](https://vercel.com/docs/deployments/environments)说明了本地开发与 Preview 的边界。个人配置不传到 Vercel，开发模式只用临时数据。
-- [Git 集成](https://vercel.com/docs/git/vercel-for-github)只为部署包分支构建受保护 Preview。源码 SHA 写入包，部署包提交和部署地址来自 [Vercel 系统变量](https://vercel.com/docs/environment-variables/system-environment-variables)。主线发布使用 [Trusted Sources](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources) 和[分支受限环境](https://docs.github.com/en/rest/deployments/environments)。实际流程见[发布与回退](../deploy/phase4/README.md#github-actions-发布)。
+- [Git 集成](https://vercel.com/docs/git/vercel-for-github)为主线构建 Production，为 `codex/*` 构建受保护 Preview。源码 SHA 写入包，部署包提交和部署地址来自 [Vercel 系统变量](https://vercel.com/docs/environment-variables/system-environment-variables)。主线发布使用 [Trusted Sources](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources) 和[分支受限环境](https://docs.github.com/en/rest/deployments/environments)。实际流程见[发布与回退](../deploy/phase4/README.md#github-actions-发布)。

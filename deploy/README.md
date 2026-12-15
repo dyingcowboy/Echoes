@@ -2,14 +2,16 @@
 
 ## Git 分支预览
 
-**日常入口**　[自动检查](https://github.com/dyingcowboy/Echoes/actions/workflows/ci.yml) → [发布邀请版](https://github.com/dyingcowboy/Echoes/actions/workflows/preview.yml) → [固定入口](https://echoesroom.vercel.app/)。使用 [GitHub Actions 发布流程](phase4/README.md#github-actions-发布)。下方历史单人版脚本仅供复查。
+**正式发布**　开发分支先验收，获准推送 `main` 即触发 Vercel Production。[正式入口](https://echoesroom.vercel.app/)公开登录页，书房需要登录，注册需要邀请码。
 
-[书房直达](https://echoesroom.vercel.app/#/study) · [初访问卷](https://echoesroom.vercel.app/#/welcome) · [原分支网址](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/)。三个链接都指向同一邀请版，切换域名需重新登录。域名变更时同步核对[后端白名单](phase4/app.py)、[验包测试](../server/tests/preview_package.py)和[发布检查](../.github/workflows/preview.yml)。
+**同步验收**　[自动检查](https://github.com/dyingcowboy/Echoes/actions/workflows/ci.yml) → [发布邀请版](https://github.com/dyingcowboy/Echoes/actions/workflows/preview.yml) → [固定入口](https://echoesroom.vercel.app/)。使用 [GitHub Actions 发布流程](phase4/README.md#github-actions-发布)。下方历史单人版脚本仅供复查。
+
+[书房直达](https://echoesroom.vercel.app/#/study) · [初访问卷](https://echoesroom.vercel.app/#/welcome) · [原分支网址](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/)。前两个链接进入 Production，原分支网址进入受保护的 Preview，切换域名需重新登录。域名变更时同步核对[后端白名单](phase4/app.py)、[验包测试](../server/tests/preview_package.py)和[发布检查](../.github/workflows/preview.yml)。
 
 | 交付目标 | 生效的配置 | 验收依据 |
 | --- | --- | --- |
-| GitHub 默认源码 `main` | [根目录 vercel.json](../vercel.json) 关闭 Vercel 直接部署。推送后 CI 通过会[自动更新邀请预览](phase4/README.md#github-actions-发布) | 核对源码提交和 Actions 发布结果，Production 保持原版本 |
-| 邀请版 `codex/echoes-preview` | [打包脚本](phase4/build.sh) 单独复制[预览配置](phase2/vercel.json)，只允许该分支自动部署 | 核对部署包提交、Vercel 目标为 Preview 和固定入口实测结果 |
+| GitHub 默认源码 `main` | [根目录 vercel.json](../vercel.json) 从 `main` 自动构建 Production，`codex/*` 源码分支构建 Preview。推送后 CI 通过会[自动更新邀请预览](phase4/README.md#github-actions-发布) | 核对源码提交和 Actions 发布结果，正式域名的 `/health` 必须返回 production 和主线提交 |
+| 邀请版 `codex/echoes-preview` | [打包脚本](phase4/build.sh) 单独复制[预览配置](phase2/vercel.json)，只允许该分支自动部署 | 核对部署包提交、Vercel 目标为 Preview 和预览域名实测结果 |
 
 Vercel 项目仍将 `main` 识别为生产分支。每次同步前，检查**待推送提交自身**的 [Git 部署规则](https://vercel.com/docs/project-configuration/git-configuration#gitdeploymentenabled)和项目设置。旧分支可能沿用不同配置。源码推送的授权不包含手动部署、提升到 Production 或变更访问保护。操作步骤见[开发工作流](../docs/WORKFLOW.md#并行开发与集成)。
 

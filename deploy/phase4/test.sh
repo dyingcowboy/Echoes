@@ -26,6 +26,12 @@ bash deploy/phase4/build.sh "$pkg"
 pnpm --dir web run build --outDir "$tmp/local"
 diff -qr -x initial-art "$tmp/local" "$pkg/public"
 "$python_bin" -IB server/tests/preview_package.py "$pkg" --phase4
+mkdir -p "$tmp/git/deploy/phase4"
+cp app.py "$tmp/git/"
+cp deploy/phase4/app.py "$tmp/git/deploy/phase4/"
+ln -s "$(cd "$pkg" && pwd)/public" "$tmp/git/reader_web"
+"$python_bin" -IB server/tests/preview_package.py "$pkg" --phase4 --production --git-root "$tmp/git"
+"$python_bin" -IB server/tests/preview_package.py "$pkg" --phase4 --wrong-ref
 for suite in intro-transfer reader talk thought-flow issue-shelf; do
   NODE_PATH="$PWD/web/node_modules" node "server/tests/$suite.cjs" "$pkg/public"
 done

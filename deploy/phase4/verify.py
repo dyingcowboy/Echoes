@@ -1,4 +1,4 @@
-"""Check only the two protected Preview aliases. Never follow redirects with credentials."""
+"""Verify Production and the protected Preview. Never follow redirects with credentials."""
 import argparse
 from contextlib import contextmanager
 import json
@@ -11,7 +11,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, HTTPRedirectHandler, HTTPCookieProcessor, build_opener, ProxyHandler
 from uuid import uuid4
 
-ORIGINS = ("https://echoesroom.vercel.app", "https://echoes-git-codex-echoes-preview-echoes23.vercel.app")
+PRODUCTION, PREVIEW = ("https://echoesroom.vercel.app", "https://echoes-git-codex-echoes-preview-echoes23.vercel.app")
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -47,11 +47,13 @@ def identity():
 
 
 def client(origin, token):
-    require(origin in ORIGINS, "Unexpected target")
+    require(origin in (PRODUCTION, PREVIEW), "Unexpected target")
     opener = build_opener(NoRedirect, HTTPCookieProcessor(CookieJar()))
 
     def send(path, method="GET", body=None, expected=200, raw=False, phase=""):
-        headers = {"x-vercel-trusted-oidc-idp-token": token, "Origin": origin}
+        headers = {"Origin": origin}
+        if origin == PREVIEW:
+            headers["x-vercel-trusted-oidc-idp-token"] = token
         if body is not None:
             headers["Content-Type"] = "application/json"
         request = Request(origin + path, method=method, headers=headers,
@@ -86,7 +88,7 @@ def versions():
                     print(port, data.get("mode"), data.get("source") or "未知版本")
         except (OSError, ValueError):
             pass
-    data = client(ORIGINS[0], identity())("/health")
+    data = client(PRODUCTION, None)("/health")
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     dirty = bool(subprocess.check_output(["git", "status", "--porcelain"]))
     print("当前源码", head, "有未提交改动" if dirty else "")
@@ -140,9 +142,9 @@ def reader(send):
         expect("enabled" in send("/api/bulletin/settings"), "Missing /api/bulletin/settings enabled")
         usage = send("/api/ai/usage")
         if usage["upper_yuan"] >= usage["limit_yuan"] * 0.8:
-            print("::warning::Shared Preview budget has reached 80% of its cap.")
+            print("::warning::Shared invitation budget has reached 80% of its cap.")
         if usage["uncertain"]:
-            print("::warning::Preview has reserved or unsettled requests. Check the ledger before retrying.")
+            print("::warning::Invitation budget has reserved or unsettled requests. Check the ledger before retrying.")
         visit = send("/initial-visit.html", raw=True)
         expect(b"__READER_CARDS__" not in visit, "Unrendered questionnaire")
         expect(b'data-setup="save"' in visit, "Missing questionnaire save action")
@@ -157,25 +159,20 @@ def reader(send):
     send("/api/library", expected=401, phase="signed out")
 
 
-def verify():
+def verify(*, production=False):
     source, package = os.environ["EXPECTED_SOURCE"], os.environ["DEPLOYED"]
     require(all(re.fullmatch("[a-f0-9]{40}", x) for x in (source, package)), "Missing version")
-    token = identity()
-    deployment = None
-    for origin in ORIGINS:
-        send = client(origin, token)
-        data = send("/health")
-        require(data.get("mode") == "preview" and data.get("source") == source
-                and data.get("package") == package and data.get("deployment"), "Unexpected live version")
-        require(deployment is None or deployment == data["deployment"], "Aliases have different deployments")
-        deployment = data["deployment"]
+    mode, origin, commit = (("production", PRODUCTION, source) if production
+                            else ("preview", PREVIEW, package))
+    send = client(origin, None if production else identity())
+    data = send("/health")
+    require(data.get("mode") == mode and data.get("source") == source
+            and data.get("package") == commit and data.get("deployment"), "Unexpected live version")
+    deployment = data["deployment"]
     try:
-        for origin in ORIGINS:
-            send = client(origin, token)
-            assets(send, package)
-            print(origin, deployment, "source", source, "package", package, "assets verified")
-        origin = ORIGINS[0]
-        reader(client(origin, token))
+        assets(send, package)
+        print(origin, deployment, "source", source, "package", commit, "assets verified")
+        reader(send)
     except Regression as error:
         error.deployment = (deployment, origin)
         raise
@@ -202,8 +199,10 @@ def candidate():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--versions", action="store_true")
-    parser.add_argument("--candidate", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--versions", action="store_true")
+    modes.add_argument("--candidate", action="store_true")
+    modes.add_argument("--production", action="store_true")
     args = parser.parse_args()
     try:
         if args.versions:
@@ -211,9 +210,9 @@ if __name__ == "__main__":
         elif args.candidate:
             candidate()
         else:
-            verify()
+            verify(production=args.production)
     except Regression as error:
-        raise SystemExit(f"Preview contract failed: {error}") from None
+        raise SystemExit(f"Cloud contract failed: {error}") from None
     except Exception as error:
         # Third-party exceptions can include credential-bearing URLs or response fragments.
-        raise SystemExit("Preview verification failed: " + type(error).__name__) from None
+        raise SystemExit("Cloud verification failed: " + type(error).__name__) from None

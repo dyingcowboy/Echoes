@@ -86,7 +86,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEPLOYED: ${{ needs.select.outputs.previous }}
         run: bash deploy/phase4/receipt.sh baseline
-      - name: Verify both aliases, assets and a guest session
+      - name: Verify Preview assets and a guest session
         id: probe
         env:
           DEPLOYED: ${{ needs.select.outputs.previous }}
@@ -152,7 +152,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DEPLOYED: ${{ needs.publish.outputs.commit }}
         run: bash deploy/phase4/receipt.sh candidate
-      - name: Verify both aliases, assets and a guest session
+      - name: Verify Preview assets and a guest session
         id: probe
         env:
           DEPLOYED: ${{ needs.publish.outputs.commit }}
@@ -161,6 +161,16 @@ jobs:
         run: |
           set -eo pipefail
           python3 -I deploy/phase4/verify.py --candidate | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify Production independently of Preview rollback
+        if: "!cancelled() && steps.receipt.outputs.production == 'true'"
+        env:
+          DEPLOYED: ${{ needs.publish.outputs.commit }}
+          EXPECTED_SOURCE: ${{ steps.receipt.outputs.source }}
+          ECHOES_QA_READER: ${{ secrets.ECHOES_QA_READER }}
+        run: |
+          set -eo pipefail
+          python3 -I deploy/phase4/verify.py --production | tee -a "$GITHUB_STEP_SUMMARY"
 
   rollback:
     needs: [select, baseline, publish, verify]
@@ -213,7 +223,7 @@ jobs:
           DEPLOYED: ${{ needs.rollback.outputs.commit }}
           PREVIOUS_SOURCE: ${{ needs.baseline.outputs.source }}
         run: bash deploy/phase4/receipt.sh restored
-      - name: Verify both aliases, assets and a guest session
+      - name: Verify Preview assets and a guest session
         id: probe
         env:
           DEPLOYED: ${{ needs.rollback.outputs.commit }}
