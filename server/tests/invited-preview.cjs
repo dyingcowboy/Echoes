@@ -29,7 +29,7 @@ async function api(page,method,path,data,status=200) {
     slow.setDefaultTimeout(12000);
     await slow.route(/\.(js|css)$/,r=>r.abort());
     await slow.goto(guestUrl);
-    const tryGuest=slow.getByRole('button',{name:/游客尝鲜/});
+    const tryGuest=slow.getByRole('button',{name:/免注册进入问卷/});
     await tryGuest.waitFor();
     assert.equal(await slow.locator('.login-spread').evaluate(el=>getComputedStyle(el).display),'grid');
     for (const endpoint of ['library','guest']) {
@@ -52,8 +52,11 @@ async function api(page,method,path,data,status=200) {
     step='guest';
     const [visitor,other]=await Promise.all([open(guestUrl),open()]);
     await api(visitor,'GET','library',undefined,401);
-    const enter=p=>p.getByRole('button',{name:/游客尝鲜/}).click();
+    const enter=p=>p.getByRole('button',{name:/免注册进入问卷/}).click();
     const question=p=>p.frameLocator('iframe.survey').locator('.pair-screen');
+    await other.getByRole('button',{name:'用邀请码注册'}).click();
+    await other.getByRole('button',{name:'免注册进入问卷'}).waitFor();
+    await other.getByRole('button',{name:/已有账号/}).click();
     await Promise.all([enter(visitor),enter(other)]);
     await Promise.all([question(visitor).waitFor(),question(other).waitFor()]);
     assert.equal(await visitor.locator('input[name=username]').count(),0);
@@ -105,6 +108,17 @@ async function api(page,method,path,data,status=200) {
     await visitor.locator('#roam-query').waitFor();
     assert((await me()).is_guest);
     assert((await visitor.context().cookies()).some(c=>c.name==='echoes_reader' && c.value===session.value));
+    step='guest questionnaire replay';
+    const originalProfile=(await me()).profile;
+    await visitor.goto(guestUrl);
+    await visitor.getByText('本次不保存').waitFor();
+    await enter(visitor);
+    for(let i=1;i<=12;i++) await draw(survey,i);
+    await survey.getByRole('button',{name:'揭开我的文艺卡'}).click();
+    await survey.locator('.culture-flip').click();
+    await survey.getByText('开始漫游 →',{exact:true}).click();
+    await visitor.locator('#roam-query').waitFor();
+    assert.deepEqual((await me()).profile,originalProfile);
     step='guest issue and dialogue';
     await visitor.locator('#roam-query').fill('雨天');
     await visitor.locator('#topic-form button').click();
@@ -157,7 +171,7 @@ async function api(page,method,path,data,status=200) {
     for(let i=3;i<12;i++)await draw(survey,i);
     await api(visitor,'DELETE','session');
     await draw(survey,12);
-    await visitor.getByRole('button',{name:/游客尝鲜/}).waitFor();
+    await visitor.getByRole('button',{name:/免注册进入问卷/}).waitFor();
     assert((await api(other,'GET','library')).profile.onboarding_complete);
     await api(other,'DELETE','session');
     await Promise.all([visitor.close(),other.close()]);

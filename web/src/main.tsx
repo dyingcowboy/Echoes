@@ -90,7 +90,7 @@ function App() {
 
   function content() {
     if (signedOut || guestLanding || (page==='guest' && !library)) return <Login registration={registration} guest={guestEntry}
-      connecting={!signedOut && !library} failed={!!error}
+      completed={!!library?.profile?.onboarding_complete} connecting={!signedOut && !library} failed={!!error}
       active={library ? library.is_guest ? 'guest' : 'reader' : undefined} onLogin={async () => {
       tab.current?.postMessage('login'); setError(''); await refresh();
       if (page==='guest') location.hash = '#/roam';

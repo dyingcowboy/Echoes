@@ -70,7 +70,7 @@ async function sealTrail() {
   try {
     const [first,...additional] = [...draft.openings,draft].map(({first,detail})=>
       ({subject:first.id,detail:detail.id}));
-    const result = await postVisit('setup',{
+    const result = await postVisit(data.replay ? 'setup?replay=true' : 'setup',{
       ...first, additional,
       trail:draft.trail.map(({work,trait})=>({work,trait}))
     },controller.signal);

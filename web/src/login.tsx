@@ -34,13 +34,14 @@ function WelcomeStudy() {
   </div>;
 }
 
-export function Login({ onLogin, registration, guest, active, connecting, failed }: {
-  connecting:boolean; failed:boolean;
+export function Login({ onLogin, registration, guest, active, completed, connecting, failed }: {
+  completed:boolean; connecting:boolean; failed:boolean;
   registration:boolean; guest:boolean; active?:'guest'|'reader'; onLogin: () => Promise<void>;
 }) {
   const [step, setStep] = useState<Step>('hello');
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<'guest'|'account'|null>(null);
+  const busy = pending !== null;
   const [slow, setSlow] = useState(false);
   const [visible, setVisible] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -69,9 +70,9 @@ export function Login({ onLogin, registration, guest, active, connecting, failed
 
   async function visit() {
     if (busy) return;
-    if (active==='guest') { location.hash = '#/roam'; return; }
+    if (active==='guest') { location.hash = '#/welcome'; return; }
     if (active==='reader' && !window.confirm('切换到游客体验会退出当前账号，原书房内容会保留。继续吗？')) return;
-    setBusy(true);
+    setPending('guest');
     setError('');
     try {
       await api('guest', 'POST', active==='reader' ? {switch_reader:true} : undefined);
@@ -81,7 +82,7 @@ export function Login({ onLogin, registration, guest, active, connecting, failed
       setError(reason instanceof Error && !(reason instanceof TypeError)
         ? reason.message : '暂时连不上书房，请刷新后再试。');
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   }
 
@@ -103,7 +104,7 @@ export function Login({ onLogin, registration, guest, active, connecting, failed
       return invalid('username', '账号请用 3 至 32 位英文字母、数字或下划线。');
     if (register && ([...password.trim()].length < 10 || new TextEncoder().encode(password).length > 72))
       return invalid('password', '密码至少 10 个字符，最多 72 字节。');
-    setBusy(true);
+    setPending('account');
     setVisible(false);
     setError('');
     let created = false;
@@ -123,9 +124,15 @@ export function Login({ onLogin, registration, guest, active, connecting, failed
           ? reason.message : '暂时连不上书房，请再试一次。');
       }
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   }
+
+  const questionnaire = guest && !opening && <button type="button"
+    className={step==='hello' ? 'visit-primary' : 'login-switch'} disabled={busy} onClick={visit}>
+    {pending==='guest' ? '正在打开问卷…' : '免注册进入问卷'} <Glyph name="arrow"/>
+    {active==='guest' && completed && <span>本次不保存</span>}
+  </button>;
 
   return <section className="login-spread" data-step={step} aria-labelledby="login-heading">
     <WelcomeStudy/>
@@ -139,13 +146,13 @@ export function Login({ onLogin, registration, guest, active, connecting, failed
         {opening && <button className="visit-primary" disabled={!canReconnect} onClick={()=>location.reload()}>
           {canReconnect ? '重新连接书房' : '正在打开书房…'}
         </button>}
-        {guest && !opening && <button className="visit-primary" onClick={visit}>
-          {active==='guest' ? '继续游客体验' : '游客尝鲜'} <Glyph name="arrow"/>
-          {active!=='guest' && <span>免注册</span>}
-        </button>}
+        {questionnaire}
         {connecting ? null : active ? <div className="guest-links">
           {active==='reader' ? <button disabled={busy} onClick={()=>{location.hash='#/roam';}}>回到我的回响</button>
-            : <button onClick={()=>leaveGuest().catch(()=>setError('退出失败，请刷新后再试。'))}>退出体验并清空书房</button>}
+            : <>
+              <button onClick={()=>{location.hash='#/roam';}}>继续游客体验</button>
+              <button onClick={()=>leaveGuest().catch(()=>setError('退出失败，请刷新后再试。'))}>退出体验并清空书房</button>
+            </>}
         </div> : <div className={guest?'guest-links':'login-links'}>
           <button className={guest?'':'visit-primary'} disabled={busy} onClick={() => show(registration ? 'register' : 'login')}>
             {registration ? '用邀请码注册' : '登录书房'} {!guest && <Glyph name="arrow"/>}
@@ -158,6 +165,7 @@ export function Login({ onLogin, registration, guest, active, connecting, failed
           <img src="/ulysses-listening.webp" alt="" width="108" height="55" />
         </div>
         <h1 id="login-heading" ref={heading} tabIndex={-1}>{register ? '创建你的书房' : '欢迎回来。'}</h1>
+        {questionnaire}
         <form className="book-login" onSubmit={submit} aria-busy={busy}>
           {register && <div>
             <label htmlFor="invitation">邀请码</label>
@@ -181,7 +189,7 @@ export function Login({ onLogin, registration, guest, active, connecting, failed
           </div>
           {error && <p role="alert">{error}</p>}
           <button className="visit-primary" disabled={busy}>
-            {busy ? (register ? '正在创建…' : '正在登录…') : (register ? '注册并挑卡片' : '登录回响')} <Glyph name="arrow"/>
+            {pending==='account' ? (register ? '正在创建…' : '正在登录…') : (register ? '注册并挑卡片' : '登录回响')} <Glyph name="arrow"/>
           </button>
         </form>
         {registration && <button className="login-switch" disabled={busy} onClick={() => show(register ? 'login' : 'register')}>

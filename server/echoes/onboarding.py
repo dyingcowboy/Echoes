@@ -293,8 +293,12 @@ def initial_taste(initial):
 
 
 @router.post("/api/onboarding/setup")
-def save_setup(body: FirstSetup):
+def save_setup(body: FirstSetup, replay: bool = False):
     initial = body.preferences()
+    if replay:
+        if not isinstance(db.room.get(), db.Guest) or not body.trail:
+            raise db.Problem("请从游客问卷重新进入。", 400)
+        return {"initial": initial, "card": trail_card(initial)}
     with db.transaction() as c:
         saved = c.execute("""INSERT INTO profile(id,taste,initial_preferences,onboarding_complete)
             VALUES(1,%s,%s::jsonb,true)
@@ -544,7 +548,10 @@ def survey_template():
     source = source[:start] + "function showReview(){}" + source[end:]
     start = source.index("const initialVisit14=")
     source = source[:start] + """
-    const revisit=!data.needsSetup && new URLSearchParams(location.search).get('start')==='portrait';
+    const startMode=new URLSearchParams(location.search).get('start');
+    data.replay=data.guest && !data.needsSetup && startMode==='onboarding';
+    if (data.replay) data.needsSetup=true;
+    const revisit=!data.needsSetup && startMode==='portrait';
     const stage=data.initial && !data.portrait ? 'saved' : revisit ? (data.portrait?'result':'emptyProfile') : 'works';
     const state={page:'meet',welcome21:!revisit,stage,depth:0};
     history.replaceState(state,'');
