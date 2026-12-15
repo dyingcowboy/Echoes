@@ -38,12 +38,12 @@ function VisitRoom() {
   </div>;
 }
 
-export function Masthead({active,navigate,visiting,endGuest}:{endGuest?:()=>void;active:string;navigate:boolean;visiting?:boolean}) {
+export function Masthead({active,navigate,visiting,endGuest,replaying}:{endGuest?:()=>void;replaying?:boolean;active:string;navigate:boolean;visiting?:boolean}) {
   return <header className="masthead">
     {navigate ? <a className="cat-link" href="#/talk" aria-label="找尤利西斯">{visiting ? <span className="cat-print"/> : <img src="/ulysses.png" alt=""/>}</a>
       : <img className="cat-stamp" src="/ulysses.png" alt=""/>}
     <a className="brand" href="#/roam" aria-label="回响 · 漫游">回响 <i lang="en">Echoes</i></a>
-    {endGuest && <button type="button" className="guest-leave" onClick={endGuest}>退出体验</button>}
+    {replaying ? <a className="guest-leave" href="#/guest">退出问卷</a> : endGuest && <button type="button" className="guest-leave" onClick={endGuest}>退出体验</button>}
     {navigate && <>
       <nav aria-label="一级导航">
         {tabs.map(([route,label]) => <a href={'#/' + route} aria-current={active === route ? 'page' : undefined}

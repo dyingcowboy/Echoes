@@ -117,7 +117,9 @@ function App() {
   const reader = Boolean(library && !survey && page==='read');
   const navigation = Boolean(library && !guestLanding && !firstVisit && !reader);
   return <div className={navigation ? 'journal with-tabs' : 'journal'}>
-    {!reader && <Masthead active={active} navigate={navigation} endGuest={firstVisit && library?.is_guest ? ()=>run(leaveGuest) : undefined} visiting={!isPreview && page==='roam'}/>}
+    {!reader && <Masthead active={active} navigate={navigation}
+      replaying={firstVisit && library?.is_guest && library.profile?.onboarding_complete}
+      endGuest={firstVisit && library?.is_guest ? ()=>run(leaveGuest) : undefined} visiting={!isPreview && page==='roam'}/>}
     {isPreview && !reader && <p style={{textAlign:'center',fontSize:13,color:'#805332'}}>回响试读版 · 仅供浏览，未连接私人书房与 AI 服务</p>}
     <main className={survey ? 'page survey-page' : 'page'}>{error && !signedOut && (library || page!=='guest') && <p role="alert">{error}</p>}<OpenIssue.Provider value={catalog}>{content()}</OpenIssue.Provider></main>
   </div>;

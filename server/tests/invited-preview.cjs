@@ -57,6 +57,7 @@ async function api(page,method,path,data,status=200) {
     await other.getByRole('button',{name:'用邀请码注册'}).click();
     await other.getByRole('button',{name:'免注册进入问卷'}).waitFor();
     await other.getByRole('button',{name:/已有账号/}).click();
+    await visitor.getByRole('button',{name:'用邀请码注册'}).click();
     await Promise.all([enter(visitor),enter(other)]);
     await Promise.all([question(visitor).waitFor(),question(other).waitFor()]);
     assert.equal(await visitor.locator('input[name=username]').count(),0);
@@ -112,6 +113,11 @@ async function api(page,method,path,data,status=200) {
     const originalProfile=(await me()).profile;
     await visitor.goto(guestUrl);
     await visitor.getByText('本次不保存').waitFor();
+    await enter(visitor);
+    await draw(survey,1);
+    await visitor.getByRole('link',{name:'退出问卷'}).click();
+    await visitor.getByText('本次不保存').waitFor();
+    assert.deepEqual((await me()).profile,originalProfile);
     await enter(visitor);
     for(let i=1;i<=12;i++) await draw(survey,i);
     await survey.getByRole('button',{name:'揭开我的文艺卡'}).click();
