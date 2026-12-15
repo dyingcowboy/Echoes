@@ -48,3 +48,17 @@ class IntegrationTests(unittest.TestCase):
         self.check_candidate(0)
         (self.root / "pending").touch()
         self.assertIn("未提交", self.check_candidate(1))
+
+    def test_shared_router_prints_exact_review_range(self):
+        self.git("switch", "candidate")
+        self.git("merge", "--no-edit", "main")
+        module = "server/echoes/superagent.py"
+        (self.root / module).parent.mkdir(parents=True)
+        (self.root / module).touch()
+        self.git("add", module)
+        self.git("commit", "-m", "agent")
+        base = self.git("rev-parse", "origin/main").decode().strip()
+        head = self.git("rev-parse", "HEAD").decode().strip()
+        output = self.check_candidate(0)
+        self.assertIn(f"基线 {base}，候选 {head}", output)
+        self.assertIn(module, output)

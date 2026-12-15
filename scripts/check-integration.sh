@@ -36,9 +36,9 @@ if [[ "$base" == *$'\n'* ]]; then
   base=origin/main
 fi
 risk=$(git diff --name-only "$base" HEAD -- .github/workflows deploy vercel.json app.py .vercelignore \
-  'server/echoes/*.sql' server/echoes/{api,auth,rooms,db,provider,bulletin,preread,memory,source_checks}.py)
+  'server/echoes/*.sql' server/echoes/{api,auth,rooms,db,provider,bulletin,preread,memory,source_checks,runtime,superagent,research}.py)
 if [[ -n "$risk" ]]; then
-  echo "合入前独立审查，基线 $base，候选 $(git rev-parse HEAD)"
+  echo "合入前独立审查，基线 ${base}，候选 $(git rev-parse HEAD)"
   printf '%s\n' "$risk"
 fi
 echo '已按提交合入的任务工作树，交给原会话确认是否仍在使用'
