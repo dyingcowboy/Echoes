@@ -27,7 +27,7 @@
 
 [Echoes runtime checks](../.github/workflows/runtime.yml) 启用后每三小时运行一次，推送 `main` 和手动触发也会检查。只有主线运行。发现异常只在 Actions 报告，不重跑任务、不改数据、不触发回滚。与 [Echoes CI](../.github/workflows/ci.yml) 的发布结果分开判断。
 
-- [每日选读](../.github/workflows/bulletin.yml) 每轮预留 90 分钟。检查最近一个已过宽限期的时点以来是否有成功的主线定时运行。夜间沿用前一晚 22:19，手动补跑不计入。记录缺失或无法读取时检查失败。
+- [每日选读](../.github/workflows/bulletin.yml) 每轮预留 90 分钟。检查最近一个已过宽限期的时点以来是否有成功的主线定时运行。夜间沿用前一晚 22:19。单独手动触发（`workflow_dispatch`）不计入。重试原定时任务时按原创建时间和最新结果判断。记录缺失或无法读取时检查失败。
 - 在 [运行历史](https://github.com/dyingcowboy/Echoes/actions/workflows/bulletin.yml) 核对触发方式、排队与失败步骤。定时成功只证明任务执行完毕。两个工作流若同时停调，只能等下次主线推送或手动运行 `gh workflow run runtime.yml --ref main` 再检查。
 
 [数据库巡检](../deploy/phase4/check_runtime.py)与调度历史检查并行。只读邀请库的汇总视图，覆盖共享这个库的正式站和预览。公开日志只报告异常类别和总数，无法取数时单独报错。启用顺序见[邀请库部署说明](../deploy/phase4/README.md#运行巡检)。
