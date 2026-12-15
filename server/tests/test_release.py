@@ -74,6 +74,16 @@ class ReleaseTests(unittest.TestCase):
         self.assertIsInstance(error.exception.__cause__, TimeoutError)
         self.assertFalse(self.output.exists())
 
+    def test_anonymous_access_and_failed_logout_are_distinct(self):
+        with patch.object(verify, "build_opener") as build:
+            build.return_value.open.return_value.status = 200
+            send = self.client(verify.ORIGINS[0], "synthetic")
+            phases = iter(["anonymous", "signed out"])
+            self.reader.side_effect = lambda _: send("/api/library", expected=401, phase=next(phases))
+            with self.assertRaisesRegex(verify.Regression, "signed out"):
+                verify.candidate()
+        self.assertFalse(self.output.exists())
+
     def test_transport_errors_are_not_product_failures(self):
         with patch.object(verify, "build_opener") as build:
             response = build.return_value.open.return_value

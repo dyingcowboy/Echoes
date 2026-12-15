@@ -50,7 +50,7 @@ def client(origin, token):
     require(origin in ORIGINS, "Unexpected target")
     opener = build_opener(NoRedirect, HTTPCookieProcessor(CookieJar()))
 
-    def send(path, method="GET", body=None, expected=200, raw=False):
+    def send(path, method="GET", body=None, expected=200, raw=False, phase=""):
         headers = {"x-vercel-trusted-oidc-idp-token": token, "Origin": origin}
         if body is not None:
             headers["Content-Type"] = "application/json"
@@ -62,6 +62,8 @@ def client(origin, token):
             response = error
         with response:
             route = "/api/notes" if path.startswith("/api/notes/") else path
+            if phase:
+                route += f" ({phase})"
             if response.status != expected and path != "/health" and response.status in (200, 201, 202, 204, 404, 405, 422):
                 # Suppress dynamic paths and never use a provider response body as a failure reason.
                 raise Regression(f"{method} {route} expected {expected}, got {response.status}")
@@ -126,11 +128,11 @@ def remove_after(send, path):
 
 
 def reader(send):
-    expect(send("/api/library", expected=401)["registration"], "Invitation not available")
+    expect(send("/api/library", expected=401, phase="anonymous")["registration"], "Invitation not available")
     credentials = json.loads(os.environ["ECHOES_QA_READER"])
     require(send("/api/session", "POST", credentials)["signed_in"], "QA login failed")
     with remove_after(send, "/api/session"):
-        library = send("/api/library")
+        library = send("/api/library", phase="signed in")
         require(library["can_invite"] is False and library["capabilities"]["shared_budget"], "QA must be a guest")
         for field in ("issues", "visits", "notes", "turns"):
             expect(isinstance(library.get(field), list), f"Bad /api/library field {field}")
@@ -142,16 +144,17 @@ def reader(send):
         if usage["uncertain"]:
             print("::warning::Preview has reserved or unsettled requests. Check the ledger before retrying.")
         visit = send("/initial-visit.html", raw=True)
-        expect(b"__READER_CARDS__" not in visit and b'data-setup="save"' in visit, "Unrendered questionnaire")
+        expect(b"__READER_CARDS__" not in visit, "Unrendered questionnaire")
+        expect(b'data-setup="save"' in visit, "Missing questionnaire save action")
         send("/api/issues", "POST", {"question": "x"*501}, expected=422)
         key = str(uuid4())
         path = "/api/notes/" + key
         with remove_after(send, path):
             send(path, "PUT", {"body": "发布验收 " + key})
             expect(any(note["id"] == key and note["body"] == "发布验收 " + key
-                        for note in send("/api/library")["notes"]), "Note did not persist")
-        expect(all(note["id"] != key for note in send("/api/library")["notes"]), "Cleanup failed")
-    send("/api/library", expected=401)
+                        for note in send("/api/library", phase="saved")["notes"]), "Note did not persist")
+        expect(all(note["id"] != key for note in send("/api/library", phase="removed")["notes"]), "Cleanup failed")
+    send("/api/library", expected=401, phase="signed out")
 
 
 def verify():
