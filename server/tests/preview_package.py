@@ -101,7 +101,7 @@ def check_contract(app):
         assert package["components"]["schemas"][model] == schema, model
 
 
-async def check(root, phase4, production, wrong_ref):
+async def check(root, phase4, production, wrong_ref, git_root):
     if not sys.flags.isolated or not __debug__:
         raise SystemExit("Run with python -I -B to exclude the working tree.")
     os.environ.clear()
@@ -113,6 +113,8 @@ async def check(root, phase4, production, wrong_ref):
         assert phase4
         os.environ.update(VERCEL_ENV="production", VERCEL_GIT_COMMIT_REF="feature" if wrong_ref else "main")
     sys.path.insert(0, str(root))
+    if git_root:
+        sys.path.insert(0, str(git_root))
     from app import app
     from echoes import api
 
@@ -160,6 +162,11 @@ async def check(root, phase4, production, wrong_ref):
         assert await status("echoesroom.vercel.app", "/health") == 400
     else:
         hosts.append("echoesroom.vercel.app")
+    if git_root:
+        assert await status(deployment, "/") == 200
+        assert await status(deployment, "/" + entry[1]) == 200
+        assert await status(deployment, "/first-visit.css") == 200
+        assert await status(deployment, "/app.py") == 403
     for host in hosts:
         assert await status(host, "/health") == 200, host
         assert await status(host, "/api/library") == 401
@@ -200,5 +207,6 @@ if __name__ == "__main__":
     parser.add_argument("--phase4", action="store_true", help="Require the invitation build and first-visit assets.")
     parser.add_argument("--production", action="store_true")
     parser.add_argument("--wrong-ref", action="store_true")
+    parser.add_argument("--git-root", type=Path)
     args = parser.parse_args()
-    asyncio.run(check(args.package.resolve(), args.phase4, args.production, args.wrong_ref))
+    asyncio.run(check(args.package.resolve(), args.phase4, args.production, args.wrong_ref, args.git_root))

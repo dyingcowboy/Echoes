@@ -14,7 +14,9 @@ trap 'rm -rf "$stage"' EXIT
 pnpm --dir web install --frozen-lockfile
 bash deploy/phase4/build.sh "$stage"
 python3 -IB deploy/phase4/package.py "$stage" --release
-for item in public echoes cloud.py; do
+[[ ! -e reader_web ]]
+mv "$stage/public" reader_web
+for item in echoes cloud.py; do
   [[ ! -e "$item" ]]
   mv "$stage/$item" .
 done
