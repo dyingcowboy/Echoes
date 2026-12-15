@@ -5,8 +5,7 @@ import {PressArt,pressSources} from './pressArt';
 import {Glyph} from './print';
 import {youtubeId} from './links';
 import {isPreview} from './preview';
-import {bindingStyle,periodical} from './folio';
-import type {IssueSummary} from './data';
+import {periodical,VolumeRack} from './folio';
 
 type Format='text'|Medium;
 type Pick={medium:Format;url:string;title:string;reason:string;publisher:string;byline?:string};
@@ -51,53 +50,20 @@ export function ProgramArt({url,image,caption,medium}:{url:string;image?:string;
 
 const feature = {title:'夜航三帖',question:'同一轮月，怎么照见三条不同的船？'};
 
-function Recommendation({issues,open,busy}:{issues:IssueSummary[];open:(id?:string)=>void;busy:boolean}) {
-  const special=issues.find(x=>x.title===feature.title && x.question===feature.question);
-  const archive=issues.find(x=>x!==special && !x.saved && x.state==='ready' && x.lead_title);
-  const issue=archive || special;
-  const book=periodical(issue || {...feature,id:'',state:'ready'});
-  return <article className="roam-pick" aria-label="推荐阅读" style={bindingStyle(book)}>
-    <header><strong>{archive?'往期荐读':'AI 编选'}</strong><i lang="en">Echoes Review</i></header>
-    <button type="button" disabled={busy} onClick={()=>open(issue?.id)}>
-      <span className="pick-letter">
-        <small>回响文化杂志{issue && '　№ '+book.number}</small>
-        <strong>{book.title}</strong>
-        <span>{archive?'首篇 · '+archive.lead_title:<>李白、张继、王安石<br/>三条船上的月亮。</>}</span>
-        <b>{busy?'正在翻开…':'翻开本期'} <Glyph name="arrow"/></b>
-      </span>
-      <span className="folio-print" role="img" aria-label="本期主题版画"/>
-    </button>
-  </article>;
-}
-
 export function Daily({library,refresh,run}:{library:Library;refresh:()=>Promise<void>;run:Run}){
-  const [busy,setBusy]=useState(false);
   if(isPreview)return <PreviewEdition library={library}/>;
-  function open(id?:string){
-    if(id){go('issue/'+id);return;}
-    if(busy)return;
-    const start=location.hash;
-    setBusy(true);
-    run(async()=>{
-      try{
-        const result=await api<{id:string}>('issues','POST',{question:feature.title,featured:true});
-        if(location.hash===start)go('issue/'+result.id);
-        await refresh();
-      }finally{setBusy(false);}
-    });
-  }
   return <div className="roam-spread">
-    <DailyEdition bulletin={library.bulletin} scheduled={library.capabilities?.scheduled===true} run={run} refresh={refresh}>
-      <Recommendation issues={library.issues} busy={busy} open={open}/>
-    </DailyEdition>
+    <Recommendation key={library.bulletin?.feature?.day} library={library} refresh={refresh} run={run}/>
     <aside className="roam-index"><ReadingLinks library={library}/></aside>
   </div>;
 }
 
-function DailyEdition({bulletin,refresh,run,children,scheduled}:{scheduled:boolean;
-  bulletin:Library['bulletin'];refresh:()=>Promise<void>;run:Run;children?:React.ReactNode;
-}){
-  const busy=useRef(false);
+function Recommendation({library,refresh,run}:{library:Library;refresh:()=>Promise<void>;run:Run}){
+  const [selected,select]=useState('');
+  const [busy,setBusy]=useState(false);
+  const opening=useRef(false);
+  const {issues,bulletin}=library;
+  const scheduled=library.capabilities?.scheduled===true;
   const enabled=!!bulletin;
   useEffect(()=>{
     if(!enabled)return;
@@ -119,31 +85,45 @@ function DailyEdition({bulletin,refresh,run,children,scheduled}:{scheduled:boole
     window.addEventListener('focus',reload);
     return ()=>{window.clearInterval(timer);window.removeEventListener('focus',reload);};
   },[enabled,scheduled]);
-  const feature=bulletin?.feature;
-  if(!feature && children)return <>{children}</>;
-  function open(key:string){
-    if(busy.current)return;
-    busy.current=true;
+  const daily=bulletin?.feature;
+  const question=daily?'每日选读 · '+daily.day:'';
+  const published=daily && issues.find(x=>x.question===question && x.title===daily.title);
+  const special=issues.find(x=>x.title===feature.title && x.question===feature.question);
+  const archive=issues.filter(x=>x!==special && x!==published && !x.saved && x.state==='ready' && x.lead_title);
+  const books=archive.map(periodical);
+  if(daily)books.unshift(periodical(published || {id:daily.day,title:daily.title,question}));
+  if(!books.length)books.push(periodical(special || {...feature,id:'night-voyage'}));
+  const pos=Math.max(0,books.findIndex(book=>book.id===selected));
+  const book=books[pos];
+  const current=pos===0?daily:null;
+  const past=archive.find(issue=>issue.id===book.id);
+  const lead=past?.lead_title;
+  function open(){
+    if(opening.current)return;
+    if(!current && (past || special)){go('issue/'+book.id);return;}
     const start=location.hash;
+    opening.current=true;
+    setBusy(true);
     run(async()=>{
       try{
-        const result=await api<{id:string}>('bulletin/'+key+'/open','POST');
+        const result=current ? await api<{id:string}>('bulletin/'+current.key+'/open','POST')
+          : await api<{id:string}>('issues','POST',{question:feature.title,featured:true});
         if(location.hash===start)go('issue/'+result.id);
         await refresh();
-      }finally{busy.current=false;}
+      }finally{opening.current=false;setBusy(false);}
     });
   }
-  return <section className={feature?'daily-edition':'daily-edition daily-space'} aria-labelledby="daily-title">
-    <div className="edition-rule">
-      <h2 id="daily-title">{feature&&!feature.today?'往期荐读':'今日精选'}</h2>
-      {feature&&<time dateTime={feature.day}>{feature.day.replaceAll('-',' · ')}</time>}
-    </div>
-    {feature&&<button className="bulletin-cover" onClick={()=>open(feature.key)}>
-      <img src="/reading-vignette.jpg" alt=""/>
-      <strong>{feature.title}</strong>
-      {feature.intro&&<span>{feature.intro}</span>}
-      <span className="bulletin-credit">{feature.publisher}<b>翻开本期 · {feature.count} 则 →</b></span>
-    </button>}
+  return <section className={'roam-shelf '+(current?'daily-edition':'roam-pick')} aria-label="推荐阅读" aria-busy={busy}>
+    <header>
+      <h2>{current?.today?'今日精选':current || past?'往期荐读':'常设刊'}</h2>
+      {current?<time dateTime={current.day}>{current.day.replaceAll('-',' · ')}</time>:<i lang="en">Echoes Review</i>}
+    </header>
+    <VolumeRack books={books} pos={pos} onSelect={i=>{if(!opening.current)select(books[i].id);}} open={open}/>
+    <button className={current?'bulletin-cover':'pick-letter'} type="button" disabled={busy} onClick={open}>
+      <span>{current?<>{current.publisher}{current.intro && ' · '+current.intro}</>:
+        lead?'首篇 · '+lead:'李白、张继、王安石，三条船上的月亮。'}</span>
+      <b>{busy?'正在翻开…':'翻开本期'}{current && ' · '+current.count+' 则'} <Glyph name="arrow"/></b>
+    </button>
   </section>;
 }
 

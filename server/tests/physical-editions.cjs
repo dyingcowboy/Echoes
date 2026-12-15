@@ -60,9 +60,36 @@ async function swipe(page,x,y,delta) {
       const el=s=>p.locator(s);
       const active=id=>el('.folio-current[data-binding="'+id+'"]').waitFor();
       const fit=async()=>assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
-      library.issues=[];
       visits.length=0;
+      const past=n=>({...volume(n),saved:false,lead_title:'第 '+n+' 期首篇'});
+      library.issues=[volume(4),{...past(5),state:'failed'},past(3),past(2),past(1)];
+      await p.goto(origin+'/#/roam');
+      await active('v3');
+      assert.equal(await el('.roam-shelf .folio-volume').count(),3);
+      await fit();
+      await el('#roam-query').focus();
+      await p.keyboard.press('ArrowLeft');
+      await active('v3');
+      if(mobile){
+        const box=await el('.folio-current').boundingBox();
+        await swipe(p,box.x+box.width/2,box.y+box.height/2,-100);
+      }else{
+        await el('.folio-current button').focus();
+        await p.keyboard.press('ArrowRight');
+      }
+      await active('v2');
+      assert.equal(await el('.rack-index strong').textContent(),'城市与河流 · 2');
+      assert.match(await el('.pick-letter').textContent(),/第 2 期首篇/);
+      assert.equal(p.url(),origin+'/#/roam');
+      assert.deepEqual(visits,[]);
+      if(mobile)await el('.folio-current button').tap();
+      else await p.keyboard.press('Enter');
+      await el('.magazine-contents').waitFor();
+      assert.equal(p.url(),origin+'/#/issue/v2');
+      assert.deepEqual(visits,[]);
+      library.issues=[];
       await p.goto(origin+'/#/study/reunion');
+      await p.reload();
       await el('.empty-shelf').waitFor();
       assert.equal(await el('.folio-volume').count(),0);
       library.issues=[volume(1)];

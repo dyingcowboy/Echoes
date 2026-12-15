@@ -1,6 +1,8 @@
 /* Physical bindings share one geometry from the issue desk to the shelf. */
-body:has(.saved-issues,.issue-opening,.folio-spread) {
+body:has(.saved-issues,.issue-opening,.folio-spread,.roam-shelf) {
   --grain:url("data:image/svg+xml,%3Csvg viewBox='0 0 170 170' width='170' height='170' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.77' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.27'/%3E%3C/svg%3E");
+}
+body:has(.saved-issues,.issue-opening,.folio-spread) {
   --paper:#f6f2e9;
   background:var(--paper);isolation:isolate;
 }
@@ -8,18 +10,19 @@ body:has(.saved-issues,.issue-opening,.folio-spread)::before {
   content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.32;filter:grayscale(.86);
   background:var(--grain),linear-gradient(118deg,#60492115,transparent 18%,#fffef2bb 45%,transparent 69%,#60492115);
 }
-:is(.saved-issues,.issue-binding,.folio-flight) {
+:is(.saved-issues,.issue-binding,.folio-flight,.roam-shelf) {
   --roman:"Baskerville","Times New Roman",var(--serif);
   --fine:"SFMono-Regular",Consolas,monospace;
   --ease:cubic-bezier(.2,.7,.19,1);
   font-family:var(--serif);
 }
-.saved-issues {
+.saved-issues,.roam-shelf {
   --h:min(59svh,102vw,800px); --w:calc(var(--h) * .695);
   --step:clamp(calc(var(--h)*.147),(100vw - var(--w) - 40px)/8,calc(var(--h)*.234));
   --thick:calc(var(--step)*.74); --g:calc(var(--h)*.037);
-  text-align:center; border-bottom:1px solid var(--line); padding-bottom:20px; margin-bottom:28px;
+  text-align:center;
 }
+.saved-issues {border-bottom:1px solid var(--line); padding-bottom:20px; margin-bottom:28px}
 .folio-stage { width:100vw; margin-inline:calc(50% - 50vw); padding:4svh 0 5svh; overflow-x:clip }
 .issue-rack {
   height:var(--h); position:relative; isolation:isolate; touch-action:pan-y pinch-zoom; user-select:none; -webkit-user-select:none;
@@ -137,7 +140,7 @@ body:has(.saved-issues,.issue-opening,.folio-spread)::before {
 .folio-spine em {bottom:12%}
 .folio-spine small,.folio-imprint small {color:inherit}
 .issue-rack:focus {outline:none}
-.issue-rack:focus-visible .folio-current>a {outline:2px solid var(--blue);outline-offset:4px}
+.issue-rack:focus-visible .folio-current>:is(a,button) {outline:2px solid var(--blue);outline-offset:4px}
 main.page:has(.saved-issues) {margin-top:0}
 .rack-index,.issue-tools,.shelf-control {display:flex;align-items:center;justify-content:center}
 .rack-index {gap:clamp(12px,4vw,66px)}
@@ -204,12 +207,14 @@ body:has(.folio-closing) .folio-current {opacity:0}
 }
 
 /* The room remains visible around the wooden shelves on wide screens. */
-.bookcase {
+.bookcase,.roam-shelf .folio-stage {
   --oak:repeating-linear-gradient(178deg,#ffe9b419 0 1px,transparent 2px 6px,#1d0f081a 7px 9px,transparent 10px 17px);
   --shelf:linear-gradient(#b8824a,#84502c 28%,#59321d 37%,#9d6137 44%,#754025 76%,#3c2115);
+  background:linear-gradient(100deg,#291708,#56351e 50%,#362014);
+}
+.bookcase {
   position:relative;isolation:isolate;width:min(100vw,930px);left:50%;transform:translateX(-50%);
   margin-bottom:36px;font-family:var(--serif);color:#fff3d5;
-  background:linear-gradient(100deg,#291708,#56351e 50%,#362014);
   box-shadow:0 10px 30px #1c10084d;
 }
 .bookcase a,.bookcase button {text-decoration:none;color:inherit}
@@ -220,14 +225,14 @@ body:has(.folio-closing) .folio-current {opacity:0}
 .bookcase header a {display:flex;align-items:center;min-height:44px;font-size:15px}
 .bookcase header a:last-child {justify-self:end}
 .bookcase header h1 {margin:0;font:500 22px var(--serif);letter-spacing:.2em}
-.bookcase>section {
+.bookcase>section,.roam-shelf .issue-rack {
   background:linear-gradient(115deg,#f2b26412,transparent 66%),var(--grain),var(--oak);
   background-blend-mode:normal,soft-light,overlay;
   box-shadow:inset 0 18px 30px -16px #120900,inset 10px 0 36px #21100547;
 }
 .bookcase .saved-issues {--h:min(41svh,84vw,440px);border:0;margin:0;padding:0}
 .bookcase .folio-stage {width:100%;margin:0;padding:clamp(18px,3.5svh,38px) 0 0}
-.bookcase .folio-stage::after,.bookcase .shelf-row::after,.bookcase .empty-shelf::after {
+.bookcase .folio-stage::after,.bookcase .shelf-row::after,.bookcase .empty-shelf::after,.roam-shelf .folio-stage::after {
   content:"";display:block;height:15px;background:var(--oak),var(--shelf);
   border-top:1px solid #dcab76;box-shadow:0 5px 9px #140a068c;
 }

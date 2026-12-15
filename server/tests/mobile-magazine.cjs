@@ -165,6 +165,8 @@ function typeText(selector,text){
   assert.equal(find('.roam-search + .roam-media'),find('.roam-media'));
   assert.ok(find('.visit-room'));
   assert.match(find('.roam-pick').textContent,/夜航三帖/);
+  assert.ok(find('.roam-pick .folio-current:only-child .folio-face .folio-print'));
+  assert.equal(find('.roam-pick .folio-imprint small,.roam-pick .rack-index button'),null);
   assert.doesNotMatch(d.body.textContent,/云端测试|检索节选编成|文化画像|初访问卷|阅读样文|我的藏刊|我的手记|我的摘录|影音收藏|账号与退出|邀请新读者/);
   if(invited)library.capabilities={registration:true,shared_budget:true,scheduled:true};
 if(invited){
@@ -400,8 +402,9 @@ if(invited)assert.equal(libraryReads,beforeReturn+1);
     await wait(()=>find('.bulletin-cover'));
   }
   assert.equal(opens,0);
-  const open=find('.bulletin-cover');
-  open.click();open.click();
+  assert.ok(find('.daily-edition .folio-face .folio-print'));
+  find('.daily-edition .folio-current button').click();
+  find('.bulletin-cover').click();
   await wait(()=>find('.magazine'));
   assert.equal(w.location.hash,'#/issue/morning');
   assert.match(find('.magazine').textContent,/节目简介.*和导演聊摄影/);

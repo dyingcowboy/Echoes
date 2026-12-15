@@ -275,9 +275,11 @@ async function api(page,method,path,data,status=200) {
     await fits();
     await page.goto(origin+'/#/roam');
     await page.reload();
-    await page.locator('.roam-pick button').waitFor();
+    const recommended=page.locator('.roam-pick .folio-current[data-binding="'+id+'"]');
+    await recommended.waitFor();
     assert.match(await page.locator('.roam-pick').textContent(),/往期荐读/);
-    await page.locator('.roam-pick button').tap();
+    assert.equal(await recommended.locator('.folio-print').evaluate(el=>getComputedStyle(el).backgroundPosition),print);
+    await recommended.locator('button').tap();
     await page.locator('.issue-front').waitFor();
     assert(page.url().endsWith('/'+id));
     assert.equal((await library()).issues.length,2);
@@ -285,7 +287,7 @@ async function api(page,method,path,data,status=200) {
     await page.getByText('已保存到书架',{exact:true}).waitFor();
     await page.goto(origin+'/#/roam');
     await page.reload();
-    await page.locator('.roam-pick button').tap();
+    await page.locator('.roam-pick .folio-current button').tap();
     await page.locator('.issue-front').waitFor();
     const featured=new URL(page.url()).hash.split('/').at(-1);
     const poems=await api(page,'GET','issues/'+featured);
@@ -341,15 +343,17 @@ async function api(page,method,path,data,status=200) {
       ['server/tests/invited_bulletins.py',process.argv[5],process.argv[3]],{stdio:'inherit'});
     await page.goto(origin+'/#/roam');
     await page.reload();
-    const cover=page.locator('.bulletin-cover');
+    const cover=page.locator('.daily-edition .folio-current');
     await cover.waitFor();
     assert.match(await cover.textContent(),/昆曲的身段/);
+    const dailyPrint=await cover.locator('.folio-print').evaluate(el=>getComputedStyle(el).backgroundPosition);
     const opened=page.waitForResponse(r=>r.url().endsWith('/open') && r.request().method()==='POST');
     await cover.tap();
     assert.equal((await opened).status(),200);
     await page.locator('.magazine').getByText('昆曲的身段',{exact:true}).first().waitFor();
     const daily=await api(page,'GET','issues/'+new URL(page.url()).hash.split('/').at(-1));
     assert(daily.from_subscription);
+    assert.equal(await page.locator('.issue-front .folio-print').evaluate(el=>getComputedStyle(el).backgroundPosition),dailyPrint);
     await fits();
     console.log(process.argv[3], 'edition, shelf, pre-read, learning, page turn, re-login, trail, archive, recommendations, removal passed.');
   } finally {await browser.close();}

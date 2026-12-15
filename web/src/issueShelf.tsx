@@ -144,7 +144,7 @@ export function IssueOpening({issue,from,refresh,children}:{issue:Issue;from:str
   const href=resumeUrl(issue,from);
   const book=periodical(issue);
   return <section className="issue-opening">
-    <div className="issue-binding"><Volume book={book} href="" solo/></div>
+    <div className="issue-binding"><Volume book={book} solo/></div>
     <div className="issue-blurb">
       <small>回响文化杂志　／　№ {book.number}</small>
       <h1>{book.title}</h1>
