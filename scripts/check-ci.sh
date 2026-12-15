@@ -13,4 +13,8 @@ docker exec "$pg" pg_isready -h 127.0.0.1 -U postgres
 addr=$(docker port "$pg" 5432/tcp)
 [[ "$addr" == 127.0.0.1:* ]]
 export DATABASE_URL="postgresql://postgres@$addr/postgres"
+if [[ ${1:-full} == backend ]]; then
+  PYTHONPATH=server .venv/bin/python -m unittest discover -s server/tests -v
+  exit 0
+fi
 ECHOES_CHECK_BROWSER=1 bash scripts/dev-local.sh check --use-installed

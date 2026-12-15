@@ -28,14 +28,29 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+          fetch-depth: ${{ github.ref == 'refs/heads/main' && 2 || 0 }}
+      - name: Select checks
+        id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" != refs/heads/main ]]; then
+            BASE=$(git merge-base origin/main HEAD || true)
+          fi
+          level=$(python3 scripts/ci_scope.py "$BASE")
+          echo "level=$level" >> "$GITHUB_OUTPUT"
+          echo "Checks: $level" >> "$GITHUB_STEP_SUMMARY"
+      - if: matrix.target == 'preview' || contains(fromJSON('["full","backend"]'), steps.scope.outputs.level)
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.13'
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - if: matrix.target == 'preview' || contains(fromJSON('["full","backend"]'), steps.scope.outputs.level)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
           package-manager-cache: false
-      - name: Install locked dependencies
+      - if: matrix.target == 'preview' || contains(fromJSON('["full","backend"]'), steps.scope.outputs.level)
+        name: Install locked dependencies
         run: |
           python -m pip install uv==0.11.7
           npm install --global pnpm@10.14.0
@@ -43,12 +58,15 @@ jobs:
           pnpm --dir web install --frozen-lockfile
           google-chrome --version
       - name: PostgreSQL, local Web and desktop and touch journeys
-        if: matrix.target == 'local'
-        run: bash scripts/check-ci.sh
+        if: matrix.target == 'local' && contains(fromJSON('["full","backend"]'), steps.scope.outputs.level)
+        env:
+          LEVEL: ${{ steps.scope.outputs.level }}
+        run: bash scripts/check-ci.sh "$LEVEL"
       - name: Build once, verify routes, migrate twice and exercise isolated readers
         if: matrix.target == 'preview'
-        run: |
-          bash deploy/phase4/test.sh "$RUNNER_TEMP/preview"
+        env:
+          LEVEL: ${{ steps.scope.outputs.level }}
+        run: bash deploy/phase4/test.sh "$RUNNER_TEMP/preview" "$LEVEL"
       - name: Keep the tested Web files for the Production check
         if: matrix.target == 'preview' && github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -61,9 +79,25 @@ jobs:
           if-no-files-found: error
           overwrite: true
 
+  ready:
+    name: Ready to try
+    if: github.repository == 'dyingcowboy/Echoes' && github.ref == 'refs/heads/main' && github.event_name == 'push' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check Vercel receipt and main revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash deploy/phase4/receipt.sh ready
   verify:
     name: Verify Production
-    needs: check
+    needs: [check, ready]
     if: github.repository == 'dyingcowboy/Echoes' && github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
