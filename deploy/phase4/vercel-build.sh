@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 [[ "$VERCEL_GIT_COMMIT_SHA" =~ ^[a-f0-9]{40}$ ]]
 if [[ "$VERCEL_ENV" == production ]]; then
-  [[ "$VERCEL_GIT_COMMIT_REF" == main ]]
+  [[ "$VERCEL_GIT_COMMIT_REF" == main ]] || { echo "Production requires main" >&2; exit 1; }
   : "${ECHOES_AI_DATABASE_URL:?}" "${ECHOES_TEST_READER:?}" "${DEEPSEEK_API_KEY:?}"
 else
   [[ "$VERCEL_ENV" == preview ]]

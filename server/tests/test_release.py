@@ -1,4 +1,6 @@
 """Verify the exact main build before allowing a synthetic reader session."""
+from contextlib import redirect_stdout
+from io import StringIO
 import os
 from pathlib import Path
 import tempfile
@@ -10,6 +12,7 @@ from deploy.phase4 import verify
 
 class ReleaseTests(unittest.TestCase):
     def setUp(self):
+        self.enterContext(redirect_stdout(StringIO()))
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.web = self.folder / "reader_web"
         (self.web / "assets").mkdir(parents=True)

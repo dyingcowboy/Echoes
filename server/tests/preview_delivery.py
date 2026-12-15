@@ -8,7 +8,7 @@ import tempfile
 
 def exercise(stage):
     def reject(reason):
-        result = subprocess.run([sys.executable, "-IB", "deploy/phase4/package.py", str(stage), "--release"],
+        result = subprocess.run([sys.executable, "-IB", "deploy/phase4/package.py", str(stage)],
                                 text=True, capture_output=True)
         assert result.returncode and reason in result.stderr, result.stderr
 

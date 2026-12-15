@@ -43,10 +43,12 @@ class RepositoryTests(unittest.TestCase):
         self.assertEqual(ignored, "")
 
     def test_production_requires_main(self):
-        result = subprocess.run(["bash", "deploy/phase4/vercel-build.sh"], cwd=ROOT,
-                                env=dict(VERCEL_ENV="production", VERCEL_GIT_COMMIT_REF="codex/task",
-                                         VERCEL_GIT_COMMIT_SHA="a"*40), capture_output=True)
-        self.assertNotEqual(result.returncode, 0)
+        for ref, reason in (("codex/task", "Production requires main"), ("main", "ECHOES_AI_DATABASE_URL")):
+            result = subprocess.run(["bash", "deploy/phase4/vercel-build.sh"], cwd=ROOT,
+                                    env=dict(VERCEL_ENV="production", VERCEL_GIT_COMMIT_REF=ref,
+                                             VERCEL_GIT_COMMIT_SHA="a"*40), text=True, capture_output=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(reason, result.stderr)
 
     def test_source_and_preview_deployment_targets(self):
         source = json.loads((ROOT / "vercel.json").read_text())

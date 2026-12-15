@@ -25,7 +25,7 @@ bash deploy/phase4/build.sh "$pkg"
 # Only the questionnaire artwork is served by Python instead of the local static directory.
 pnpm --dir web run build --outDir "$tmp/local"
 diff -qr -x initial-art "$tmp/local" "$pkg/reader_web"
-"$python_bin" -IB deploy/phase4/package.py "$pkg" --release
+"$python_bin" -IB deploy/phase4/package.py "$pkg"
 "$python_bin" -IB server/tests/preview_delivery.py "$pkg"
 "$python_bin" -IB server/tests/preview_package.py "$pkg"
 "$python_bin" -IB server/tests/preview_package.py "$pkg" --production
@@ -86,3 +86,5 @@ for runtime in preview local; do
   wait "$pid" || true
   pid=""
 done
+# Exercise migrations before requiring a reviewed schema digest.
+"$python_bin" -IB deploy/phase4/package.py "$pkg" --release
