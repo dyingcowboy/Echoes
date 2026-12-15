@@ -422,6 +422,7 @@ document.addEventListener('click', event => {
 
 async function postVisit(path, body, signal) {
   const response=await fetch('/api/onboarding/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});
+  if (response.status===401 && data.guest) window.parent.location.reload();
   const value=await response.json();
   if (!response.ok) throw new Error(typeof value.detail==='string'?value.detail:'这一步暂时没有完成，请再试一次。');
   return value;
