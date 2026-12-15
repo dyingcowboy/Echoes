@@ -3,6 +3,7 @@ import argparse
 import ast
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -13,12 +14,23 @@ BRANCH = "codex/echoes-preview"
 
 
 def source_sha():
+    if os.getenv("VERCEL") == "1":
+        sha = os.environ["VERCEL_GIT_COMMIT_SHA"]
+        if not re.fullmatch("[0-9a-f]{40}", sha):
+            raise ValueError("Missing Git revision")
+        return (sha + "\n").encode()
     return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT)
 
 
+def tracked_files(directory):
+    # The Vercel builder can receive a Git snapshot without the .git directory.
+    if os.getenv("VERCEL") == "1":
+        return [p.relative_to(ROOT).as_posix() for p in (ROOT / directory).rglob("*") if p.is_file()]
+    return subprocess.check_output(["git", "ls-files", "-z", directory], cwd=ROOT).decode().split("\0")
+
+
 def modules():
-    tracked = subprocess.check_output(["git", "ls-files", "-z", "server/echoes"], cwd=ROOT).decode()
-    for name in tracked.split("\0"):
+    for name in tracked_files("server/echoes"):
         if name.endswith(".py") and name != "server/echoes/feed_server.py":
             if not re.fullmatch(r"server/echoes/(?:[a-zA-Z_]\w*/)*[a-zA-Z_]\w*\.py", name):
                 raise ValueError(f"Unexpected Python module: {name!r}")
@@ -68,8 +80,7 @@ def validate(folder):
         raise ValueError("Expected a real package directory")
     copies = dict(COPIES)
     # Vite also copies web/public verbatim. Reject local files accidentally added there.
-    tracked = subprocess.check_output(["git", "ls-files", "-z", "web/public"], cwd=ROOT).decode()
-    for source in tracked.split("\0"):
+    for source in tracked_files("web/public"):
         if source:
             copies[source.removeprefix("web/")] = source
     files = set()
@@ -104,8 +115,9 @@ def validate(folder):
     config = json.loads((folder / "vercel.json").read_text())
     if config.get("git") != {"deploymentEnabled": {"**": False, BRANCH: True}}:
         raise ValueError("Unsafe Vercel Git target")
-    if json.loads((ROOT / "vercel.json").read_text())["git"]["deploymentEnabled"] is not False:
-        raise ValueError("Source must not deploy to Vercel")
+    source = json.loads((ROOT / "vercel.json").read_text())
+    if source["git"]["deploymentEnabled"] != {"**": False, "main": True, "codex/*": True}:
+        raise ValueError("Unexpected source deployment branches")
     return len(files)
 
 

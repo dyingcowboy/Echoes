@@ -80,7 +80,7 @@ async def same_origin(request:Request, call_next):
 def health():
     stamp = Path(__file__).with_name("source.sha")
     if db.invited():
-        return {"service": "echoes", "mode": "preview",
+        return {"service": "echoes", "mode": os.getenv("VERCEL_ENV", "preview"),
                 "source": stamp.read_text().strip() if stamp.exists() else None,
                 "package": os.getenv("VERCEL_GIT_COMMIT_SHA"), "deployment": os.getenv("VERCEL_URL")}
     return {"service": "echoes", "source": os.getenv("ECHOES_SOURCE"),

@@ -1,4 +1,4 @@
-"""Check only the two protected Preview aliases. Never follow redirects with credentials."""
+"""Verify Production and the protected Preview. Never follow redirects with credentials."""
 import argparse
 import json
 import os
@@ -39,7 +39,9 @@ def client(origin, token):
     opener = build_opener(NoRedirect, HTTPCookieProcessor(CookieJar()))
 
     def send(path, method="GET", body=None, expected=200, raw=False):
-        headers = {"x-vercel-trusted-oidc-idp-token": token, "Origin": origin}
+        headers = {"Origin": origin}
+        if origin == ORIGINS[1]:
+            headers["x-vercel-trusted-oidc-idp-token"] = token
         if body is not None:
             headers["Content-Type"] = "application/json"
         request = Request(origin + path, method=method, headers=headers,
@@ -68,7 +70,7 @@ def versions():
                     print(port, data.get("mode"), data.get("source") or "未知版本")
         except (OSError, ValueError):
             pass
-    data = client(ORIGINS[0], identity())("/health")
+    data = client(ORIGINS[0], None)("/health")
     head = subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip()
     dirty = bool(subprocess.check_output(["git", "status", "--porcelain"]))
     print("当前源码", head, "有未提交改动" if dirty else "")
@@ -125,14 +127,14 @@ def verify():
     source, package = os.environ["GITHUB_SHA"], os.environ["DEPLOYED"]
     require(all(re.fullmatch("[a-f0-9]{40}", x) for x in (source, package)), "Missing version")
     token = identity()
-    for origin in ORIGINS:
+    for origin, mode, commit in ((ORIGINS[0], "production", source), (ORIGINS[1], "preview", package)):
         send = client(origin, token)
         data = send("/health")
-        require(data.get("mode") == "preview" and data.get("source") == source
-                and data.get("package") == package and data.get("deployment"), "Unexpected live version")
+        require(data.get("mode") == mode and data.get("source") == source
+                and data.get("package") == commit and data.get("deployment"), "Unexpected live version")
         assets(send, package)
-        print(origin, data["deployment"], "source", source, "package", package, "assets verified")
-    reader(client(ORIGINS[0], token))
+        print(origin, data["deployment"], "source", source, "package", commit, "assets verified")
+        reader(send)
     print("QA guest login, library, first visit, reading settings, validation, note persistence, cleanup and logout OK")
 
 
@@ -143,4 +145,4 @@ if __name__ == "__main__":
         versions() if parser.parse_args().versions else verify()
     except Exception as error:
         # Third-party exceptions can include credential-bearing URLs or response fragments.
-        raise SystemExit("Preview verification failed: " + type(error).__name__) from None
+        raise SystemExit("Cloud verification failed: " + type(error).__name__) from None

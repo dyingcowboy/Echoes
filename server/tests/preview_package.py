@@ -101,7 +101,7 @@ def check_contract(app):
         assert package["components"]["schemas"][model] == schema, model
 
 
-async def check(root, phase4):
+async def check(root, phase4, production, wrong_ref):
     if not sys.flags.isolated or not __debug__:
         raise SystemExit("Run with python -I -B to exclude the working tree.")
     os.environ.clear()
@@ -109,6 +109,9 @@ async def check(root, phase4):
     branch = "echoes-git-codex-echoes-preview-echoes23.vercel.app"
     os.environ.update(VERCEL="1", VERCEL_ENV="preview", VERCEL_URL=deployment,
                       VERCEL_BRANCH_URL=branch)
+    if production or wrong_ref:
+        assert phase4
+        os.environ.update(VERCEL_ENV="production", VERCEL_GIT_COMMIT_REF="feature" if wrong_ref else "main")
     sys.path.insert(0, str(root))
     from app import app
     from echoes import api
@@ -145,7 +148,19 @@ async def check(root, phase4):
         await app(scope, receive, send)
         return sent[0]
 
-    for host in (deployment, branch, "echoesroom.vercel.app"):
+    if wrong_ref:
+        assert await status(deployment, "/health") == 403
+        return
+    hosts = [deployment, branch]
+    if production:
+        hosts = [deployment, "echoesroom.vercel.app", "echoes-three-xi.vercel.app"]
+        assert await status(branch, "/health") == 400
+        assert api.health()["mode"] == "production"
+    elif phase4:
+        assert await status("echoesroom.vercel.app", "/health") == 400
+    else:
+        hosts.append("echoesroom.vercel.app")
+    for host in hosts:
         assert await status(host, "/health") == 200, host
         assert await status(host, "/api/library") == 401
         assert await status(host, "/api/dialogue/stream", "POST") == 401
@@ -171,8 +186,9 @@ async def check(root, phase4):
             path = "/api/issues/" + "a"*32 + suffix
             assert await status(host, path, method) == (401 if phase4 else 403)
     assert await status("other.vercel.app", "/health") == 400
-    os.environ["VERCEL_ENV"] = "production"
-    assert await status(deployment, "/health") == 403
+    if not phase4:
+        os.environ["VERCEL_ENV"] = "production"
+        assert await status(deployment, "/health") == 403
     rules = json.loads((root / "vercel.json").read_text())["git"]["deploymentEnabled"]
     assert rules == {"**": False, "codex/echoes-preview": True}
     print("Phase 4" if phase4 else "Phase 3", "isolated package, routes, auth and Preview guard OK.")
@@ -182,5 +198,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("package", type=Path)
     parser.add_argument("--phase4", action="store_true", help="Require the invitation build and first-visit assets.")
+    parser.add_argument("--production", action="store_true")
+    parser.add_argument("--wrong-ref", action="store_true")
     args = parser.parse_args()
-    asyncio.run(check(args.package.resolve(), args.phase4))
+    asyncio.run(check(args.package.resolve(), args.phase4, args.production, args.wrong_ref))

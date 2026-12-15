@@ -26,6 +26,8 @@ bash deploy/phase4/build.sh "$pkg"
 pnpm --dir web run build --outDir "$tmp/local"
 diff -qr -x initial-art "$tmp/local" "$pkg/public"
 "$python_bin" -IB server/tests/preview_package.py "$pkg" --phase4
+"$python_bin" -IB server/tests/preview_package.py "$pkg" --phase4 --production
+"$python_bin" -IB server/tests/preview_package.py "$pkg" --phase4 --wrong-ref
 for suite in intro-transfer reader talk thought-flow issue-shelf; do
   NODE_PATH="$PWD/web/node_modules" node "server/tests/$suite.cjs" "$pkg/public"
 done

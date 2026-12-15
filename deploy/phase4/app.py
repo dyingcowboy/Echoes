@@ -1,4 +1,4 @@
-"""Entry point packaged only in the protected invitation Preview."""
+"""Entry point for the invitation-only cloud edition."""
 import os
 import re
 import ssl
@@ -12,10 +12,12 @@ os.environ["ECHOES_READING_TABLES"] = "1"
 os.environ["ECHOES_PHASE2"] = "1"
 hosts = [os.getenv("VERCEL_URL", "127.0.0.1")]
 branch_host = os.getenv("VERCEL_BRANCH_URL", "")
-if os.getenv("VERCEL_ENV") == "preview" and re.fullmatch(r"[a-z0-9-]+\.vercel\.app", branch_host):
+environment = os.getenv("VERCEL_ENV")
+production = environment == "production" and os.getenv("VERCEL_GIT_COMMIT_REF") == "main"
+if production:
+    hosts.extend(["echoesroom.vercel.app", "echoes-three-xi.vercel.app"])
+elif environment == "preview" and re.fullmatch(r"[a-z0-9-]+\.vercel\.app", branch_host):
     hosts.append(branch_host)
-    if branch_host == "echoes-git-codex-echoes-preview-echoes23.vercel.app":
-        hosts.append("echoesroom.vercel.app")
 os.environ["ECHOES_HOSTS"] = ",".join(hosts)
 dsn = os.getenv("ECHOES_AI_DATABASE_URL", "")
 if os.getenv("VERCEL"):
@@ -57,9 +59,9 @@ allowed["POST"] += r"|/api/(pre-read(/(source|feedback))?|bulletin/[a-f0-9]{32}/
 
 
 @app.middleware("http")
-async def test_scope(request: Request, call_next):
-    if os.getenv("VERCEL_ENV") != "preview":
-        return JSONResponse({"detail": "仅在 Preview 可用。"}, status_code=403)
+async def invitation_scope(request: Request, call_next):
+    if environment != "preview" and not production:
+        return JSONResponse({"detail": "此环境未开放。"}, status_code=403)
     if not re.fullmatch(allowed.get(request.method, ""), request.url.path):
         return JSONResponse({"detail": "测试书房未启用此功能。"}, status_code=403)
     return await call_next(request)

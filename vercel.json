@@ -1,9 +1,12 @@
 {
-  "framework": null,
+  "framework": "fastapi",
+  "regions": ["iad1"],
   "git": {
-    "deploymentEnabled": false
+    "deploymentEnabled": {
+      "**": false,
+      "main": true,
+      "codex/*": true
+    }
   },
-  "installCommand": "",
-  "buildCommand": "test \"$VERCEL_ENV\" = preview && test -f web/dist-preview/index.html",
-  "outputDirectory": "web/dist-preview"
+  "buildCommand": "npx --yes --package=pnpm@10.14.0 -- bash deploy/phase4/vercel-build.sh"
 }

@@ -122,7 +122,7 @@ jobs:
           [[ "$status" == success ]] || { echo "::error::No successful Vercel receipt"; exit 1; }
           current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/codex/echoes-preview" --jq '.object.sha')
           [[ "$current" == "$DEPLOYED" ]]
-          for target in "https://echoesroom.vercel.app/" "https://echoes-git-codex-echoes-preview-echoes23.vercel.app/"; do
+          for target in "https://echoes-git-codex-echoes-preview-echoes23.vercel.app/"; do
             code=$(curl -sS --max-time 20 --retry 2 -o /dev/null -w '%{http_code}' "$target")
             [[ "$code" == 302 ]] || { echo "::error::Unexpected anonymous status $code on $target"; exit 1; }
             echo "[Protected Preview]($target) · $DEPLOYED · Vercel success · anonymous $code" >> "$GITHUB_STEP_SUMMARY"
@@ -136,7 +136,7 @@ jobs:
         run: |
           git fetch --depth=1 origin refs/heads/codex/echoes-preview
           test "$(git rev-parse FETCH_HEAD)" = "$DEPLOYED"
-      - name: Verify both versions, assets and a signed-in guest journey
+      - name: Verify Production and Preview versions, assets and signed-in guest journeys
         env:
           DEPLOYED: ${{ needs.publish.outputs.commit }}
           ECHOES_QA_READER: ${{ secrets.ECHOES_QA_READER }}
