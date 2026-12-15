@@ -63,6 +63,8 @@ class Routing(unittest.TestCase):
         self.assertEqual(research.requested_count("十二篇评论"), 12)
         self.assertEqual(research.requested_count("请选3 篇"), 3)
         self.assertIsNone(research.requested_count("从第十二篇谈起"))
+        self.assertIsNone(research.requested_count("多篇影评，每一篇都要有中文翻译"))
+        self.assertEqual(research.requested_count("从第一篇开始选3篇"), 3)
         self.assertFalse(editorial.wants_collection("读1篇影评"))
 
     def test_primary_work_and_criticism_keep_per_step_checks(self):

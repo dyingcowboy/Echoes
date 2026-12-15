@@ -124,8 +124,9 @@ def consume(plan, index):
 
 
 def requested_count(question):
-    match = re.search(r"([一两二三四五六七八九十百\d]+)\s*篇", question)
-    if not match or question[:match.start()].rstrip().endswith("第"):
+    counts = re.finditer(r"([一两二三四五六七八九十百\d]+)\s*篇", question)
+    match = next((m for m in counts if not question[:m.start()].rstrip().endswith(("第", "每", "另"))), None)
+    if not match:
         return None
     n = match[1].replace("两", "二")
     if n.isdecimal():
