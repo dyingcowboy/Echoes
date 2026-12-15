@@ -324,12 +324,14 @@ function artCredits() {
 function reviewVisit(card) {
   const conversation = card.conversation;
   if (conversation?.initial?.trail && conversation.route==='cards') {
-    const {name,scene,focus,interest,trail,portrait} = conversation.initial;
+    const {subject,name,scene,focus,interest,trail,portrait} = conversation.initial;
     const picks = [{name,interest:scene},{name:focus,interest},...trail];
     const record = picks.map((pick,i)=>`<dt>0${i+1}　${esc(pick.name)}
       ${portrait.matches.includes(i+1)?'<small>✦ '+esc(portrait.title)+'</small>':''}</dt>
       <dd>${esc(pick.interest)}</dd>`).join('');
-    const sources = trail.map(({work})=>starterWorks[work]).filter(item=>item?.source && item.credit)
+    const works = trail.map(({work})=>starterWorks[work]);
+    if (subject?.startsWith('work:')) works.unshift(starterWorks[subject.slice(5)]);
+    const sources = works.filter(item=>item?.source && item.credit)
       .map(item=>`<li><a href="${esc(item.source)}" target="_blank" rel="noopener noreferrer">${esc(item.title)} · ${esc(item.credit)}</a></li>`).join('');
     return `<details class="visit-record trail-record"><summary>回看我的选择</summary>
       <p>${esc(traits18[portrait.trait][1])}</p>

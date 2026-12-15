@@ -209,22 +209,20 @@ async function api(page,method,path,data,status=200) {
     await api(first,'POST','profile/skip',undefined,403);
     assert.equal((await api(first,'GET','library')).profile.onboarding_complete,false);
     step='incomplete setup';
-    const subject=frame.locator('button[data-pick="0"]',{hasText:'重庆森林'});
-    async function pickChungking() {
-      for (let i=0;i<12 && !await subject.count();i++) await frame.locator('[data-setup=swap]').click();
-      assert.equal(await subject.count(),1);
-      await subject.click();
-    }
-    const detail=frame.locator('button[data-pick="0"]',{hasText:'那盘磁带'});
+    const subject=frame.locator('.pair-screen[data-step="1"] .pick').first();
+    const detail=frame.locator('.pair-screen[data-step="2"] .pick').first();
     assert.match(await frame.locator('.pair-intro').textContent(),/文艺人格卡.*01 \/ 08/s);
-    await pickChungking();
+    await subject.click();
     await detail.waitFor();
     await first.reload();
     await frame.locator('.pair-visit').waitFor();
     assert.equal(await first.locator('.masthead nav a[href="#/study"]').count(),0);
     assert.equal((await api(first,'GET','library')).profile.onboarding_complete,false);
     step='save trail';
-    await pickChungking();
+    const start=await subject.locator('strong').textContent();
+    await subject.click();
+    const focus=await detail.locator('strong').textContent();
+    const interest=await detail.locator('.pair-cue').textContent();
     await detail.click();
     for(let i=3;i<8;i++)await draw(frame,i);
     const setup=first.waitForResponse(r=>r.url().endsWith('/api/onboarding/setup'));
@@ -232,13 +230,13 @@ async function api(page,method,path,data,status=200) {
     const saved=await setup;
     assert.equal(saved.status(),200);
     const {initial,card}=await saved.json();
-    assert.equal(initial.interest,'听一首歌里的心事');
+    assert.deepEqual([initial.name,initial.focus,initial.interest],[start,focus,interest]);
     assert(!initial.mark && !initial.encore && !initial.tags);
     assert.equal(initial.trail.length,6);
     await api(first,'POST','onboarding/select',{mark:{title:'测试唱片',status:'想听'}},409);
     const issued=(await api(first,'GET','library')).profile;
     assert.equal(issued.onboarding_complete,true);
-    for(const clue of ['重庆森林','那盘磁带',initial.scene,initial.interest,...initial.trail.map(t=>t.interest)])assert(issued.taste.includes(clue),clue);
+    for(const clue of [start,focus,initial.scene,interest,...initial.trail.map(t=>t.interest)])assert(issued.taste.includes(clue),clue);
     assert.doesNotMatch(issued.taste,/sample_reader|未选的作品/);
     await frame.getByRole('button',{name:'揭开我的文艺卡'}).click();
     await frame.getByText('开始漫游 →',{exact:true}).click();

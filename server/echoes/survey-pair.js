@@ -26,6 +26,40 @@ function shuffled(values) {
   return deck;
 }
 
+function trailInks() {
+  const cool = shuffled(['teal','blue','plum','jade'])[0];
+  const warm = shuffled(['gold','peach','lime','red'])[0];
+  return shuffled([cool,warm]);
+}
+
+const focusPrints = {people:pairLeaves,echo:pairMoon,story:pairPen,form:pairRibbon,era:pairSun,
+  world:pairStar,roots:pairLeaves,live:pairSun,ethics:pairPen};
+
+function openingDeck() {
+  const media = {movie:'影视',book:'文学',music:'音乐',art:'绘画',place:'城市',event:'现场'};
+  const cards = new Map();
+  for (const scene of pairGroups.flat()) {
+    cards.set(scene.name,{...scene,medium:media[scene.medium],image:pairImages[scene.id],interest:scene.scene});
+  }
+  // One chance per title. Prefer the full set of angles for shared titles.
+  for (const [work,{title:name,medium,image,caption}] of Object.entries(starterWorks)) {
+    const inks = trailInks();
+    const options = shuffled(Object.entries(choices18[work])).slice(0,2).map(([trait,interest])=>
+      ({id:trait,trait,interest,name:trailFocus[trait],ink:inks.pop(),image}));
+    cards.set(name,{id:'work:'+work,work,name,medium,image,interest:caption,options,
+      question:'哪一点让你更想靠近？'});
+  }
+  const deck = shuffled([...cards.values()]);
+  // Pair the odd last card only after every title has had a turn.
+  if (deck.length%2) deck.push(deck[0]);
+  const pairs = [];
+  for (let i=0; i<deck.length; i+=2) {
+    const inks = trailInks();
+    pairs.push(deck.slice(i,i+2).map(card=>({...card,ink:inks.pop()})));
+  }
+  return pairs;
+}
+
 const trailPrompts = {
   people:'再走近一个人，你想听谁说话？', echo:'余音还在，你想跟去哪儿？',
   story:'顺着这条线，还想往哪儿走？', form:'再拆开一幕，你想看哪处巧思？',
@@ -39,7 +73,7 @@ function nextPair(draft, replacing=[]) {
   const votes = [draft.detail,...draft.trail].map(c=>c.trait);
   const previous = draft.trail.at(-1);
   const last = votes.at(-1);
-  const routes = routes18[previous?.work || draft.first.id] || [];
+  const routes = routes18[previous?.work || draft.first.work || draft.first.id] || [];
   const past = draft.rounds.slice(0,n).flat();
   const used = new Set([...draft.deck[draft.group],...past,...replacing].map(c=>c.name));
   const seen = new Set([draft.detail.trait,...past.map(c=>c.trait)]);
@@ -57,9 +91,9 @@ function nextPair(draft, replacing=[]) {
     angles = n%2 ? fresh.slice(0,2) : [last,fresh[0]];
   }
   const recent = new Set(draft.trail.map(c=>c.medium));
-  const previousMedium = previous?.medium || {movie:'影视',book:'文学',music:'音乐'}[draft.first.medium];
+  const previousMedium = previous?.medium || draft.first.medium;
   const pair = [];
-  const inks = shuffled(['teal','gold','peach','blue','plum','jade','lime','red']);
+  const inks = trailInks();
   for (const trait of shuffled(angles)) {
     const candidates = shuffled(Object.keys(choices18).filter(id=>
       choices18[id][trait] && !used.has(starterWorks[id].title)));
@@ -79,6 +113,7 @@ function nextPair(draft, replacing=[]) {
 
 function pairQuestion(group, first) {
   if (first) return first.question;
+  if (data.needsSetup) return '哪张卡让你多看了一眼？';
   return group[0].opening || '今晚，想看哪一部？';
 }
 
@@ -93,9 +128,9 @@ function pairArt(id) {
 }
 
 function pairCard(item, index) {
-  const [ink, emblem] = pairPrints[item.id];
+  const [ink, emblem] = item.image ? [item.ink,focusPrints[item.trait]] : pairPrints[item.id];
   const sketch = pairImages[item.id+'-sketch'];
-  return `<button type="button" class="pick" data-pick="${index}" data-ink="${ink}">
+  return `<button type="button" class="pick${item.image?' focus-pick':''}" data-pick="${index}" data-ink="${ink}" data-detail="${esc(item.id)}">
     <img class="pair-pencil" src="${esc(pairImages.paper)}" alt="">
     <span class="pair-copy">
       ${sketch ? `<img class="pair-scene" src="${esc(sketch)}" alt="">` : ''}
@@ -105,13 +140,13 @@ function pairCard(item, index) {
         <path d="M1 9C25 3 88 -1 119 5C94 5 48 7 39 10Q63 6 88 9L29 13L28 10L42 7L3 12Z"/>
       </svg>
       <span class="pair-cue">${esc(item.scene || item.interest)}</span>
-    </span>${pairArt(item.id)}
+    </span>${item.image?'':pairArt(item.id)}
   </button>`;
 }
 
 function trailCard(item,index) {
   const {work,trait,ink,name,medium,image,interest} = item;
-  return `<button type="button" class="pick trail-pick" data-pick="${index}" data-work-id="${esc(work)}" data-trait="${trait}" data-ink="${ink}">
+  return `<button type="button" class="pick trail-pick" data-pick="${index}" data-work-id="${esc(item.id || work)}" data-trait="${trait || ''}" data-ink="${ink}">
     <img class="pair-pencil" src="${esc(pairImages.paper)}" alt="">
     <span class="pair-copy">
       <small>${esc(medium)}</small>
@@ -136,14 +171,15 @@ function pairScreen(draft) {
     trailPrompts[last.trait],'要是今晚多一小时呢？','想从哪一幕接着走？','最后一张，想把什么带走？'];
   const question = detail ? prompts[trail.length] : pairQuestion(group,first);
   const choices = detail ? (rounds[trail.length] ??= nextPair(draft)) : first ? first.options : group;
-  return `<section class="pair-visit pair-screen${detail?' trail-screen':''}" data-step="${step}">
+  const showWorks = detail || (!first && data.needsSetup);
+  return `<section class="pair-visit pair-screen${showWorks || first?.work?' trail-screen':''}" data-step="${step}">
     <div class="pair-intro">
       <div class="pair-progress">${crumb}<span>0${step} / 0${total}</span></div>
       <div class="trail-ruler" aria-hidden="true">${Array.from({length:total},(_,i)=>
         `<i class="${i<step?'printed':''}"></i>`).join('')}</div>
       <h1 tabindex="-1">${esc(question)}</h1>
     </div>
-    <div class="pair-choices${choices[0].film ? ' pair-films' : ''}">${choices.map(detail?trailCard:pairCard).join('')}</div>
+    <div class="pair-choices${!showWorks && choices[0].film ? ' pair-films' : ''}">${choices.map(showWorks?trailCard:pairCard).join('')}</div>
     <div class="pair-actions">
       ${first?'<button type="button" data-setup="back">← 上一题</button>':'<span></span>'}
       ${!first || detail?'<button type="button" data-setup="swap">↻ 换一组</button>':''}

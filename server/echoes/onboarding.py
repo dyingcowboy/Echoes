@@ -145,6 +145,12 @@ class TrailPick(BaseModel):
     trait: ShortText
 
 
+TRAIL_FOCUS = {
+    "people": "人和人之间", "echo": "散场后的余韵", "story": "故事的下一页",
+    "form": "藏起来的巧思", "era": "那个年代", "world": "另一种可能",
+    "roots": "来时的路", "live": "置身现场", "ethics": "换个位置想想",
+}
+
 TRAIL_LEADS = {
     "people": "听听那个一直没开口的配角，想把话说给谁听。",
     "echo": "在片尾多坐一会儿，听最后一点声音慢慢散去。",
@@ -203,6 +209,18 @@ class FirstSetup(PairChoice):
     mark: Mark | None = None
     encore: PairChoice | None = None
     trail: list[TrailPick] | None = Field(default=None, min_length=6, max_length=6)
+
+    def resolve(self):
+        # Keep old scene/detail IDs valid, including the two overlapping film titles.
+        if not self.subject.startswith("work:"):
+            return super().resolve()
+        work = trail_catalogue().get(self.subject.removeprefix("work:"))
+        trait = self.detail
+        if not self.trail or not work or trait not in work["angles"]:
+            raise db.Problem("卡片与题库不符，请重新抽取。", 422)
+        return ({"name": work["name"], "scene": work["caption"]},
+                {"name": TRAIL_FOCUS[trait], "interest": work["angles"][trait],
+                 "trait": trait, "lead": TRAIL_LEADS[trait]})
 
     def preferences(self):
         subject, detail = self.resolve()
@@ -471,6 +489,7 @@ def survey_template():
     start = source.index("function doubanEntry19(){")
     end = source.index("function evidence19(", start)
     entry = "const pairGroups=" + json.dumps(pair_groups()) + ", pairImages=" + json.dumps(pair_images(images)) + ";\n"
+    entry += "const trailFocus=" + json.dumps(TRAIL_FOCUS) + ";\n"
     entry += "\n".join(Path(__file__).with_name(name).read_text()
                        for name in ("survey-questions.js", "survey-pair.js", "survey-setup.js", "survey-entry.js"))
     source = source[:start] + entry + "\n" + source[end:]

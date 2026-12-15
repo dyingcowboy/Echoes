@@ -1,6 +1,7 @@
 // The server resolves the chosen IDs and writes the card in one transaction.
 function setupScreen() {
-  const draft = view.setup ??= {deck:shuffled(pairGroups), group:0, first:null, detail:null, trail:[], rounds:[]};
+  const draft = view.setup ??= {deck:data.needsSetup ? openingDeck() : shuffled(pairGroups),
+    group:0, first:null, detail:null, trail:[], rounds:[]};
   shell(pairScreen(draft), 'narrow');
   // Fetch the shared print while the reader chooses, without delaying the first pair.
   if (draft.detail && !document.querySelector('link[href="/culture-characters.webp"]')) {
@@ -147,7 +148,10 @@ document.addEventListener('click',event=>{
     case 'swap': {
       const n = draft.trail.length;
       if (draft.detail) draft.rounds[n] = nextPair(draft,draft.rounds[n]);
-      else draft.group=(draft.group+1)%draft.deck.length;
+      else if (++draft.group===draft.deck.length) {
+        draft.group=0;
+        if (data.needsSetup) draft.deck=openingDeck();
+      }
       setupScreen(); break;
     }
     case 'back':

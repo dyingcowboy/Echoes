@@ -181,6 +181,9 @@ main.wrap.narrow:has(.setup-page) {width:min(91%,515px);max-width:none;margin:0 
 .trail-screen .pick .pair-art {aspect-ratio:1;background:#fffbee;box-shadow:1px 3px 3px #22180c55}
 .trail-screen .pair-art img {object-fit:contain;background:#fffbee}
 .trail-screen .pair-actions [role] {font:15px/1.5 var(--visit-serif);color:var(--visit-moss)}
+.pair-screen .pick.focus-pick {grid-template-columns:1fr;min-height:clamp(144px,25vh,214px)}
+.focus-pick .pair-copy {max-width:24em;justify-self:center;padding-inline:4%}
+.focus-pick .pair-cue {text-wrap:balance}
 .trail-record dt small {display:inline-block;font:14px/1.6 var(--visit-serif)}
 .trail-record ul {padding:0;list-style:none;font-size:14px}
 .trail-record li {margin:8px 0}

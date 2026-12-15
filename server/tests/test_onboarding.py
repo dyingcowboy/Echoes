@@ -11,6 +11,29 @@ from echoes import db, onboarding
 
 
 class SetupRules(unittest.TestCase):
+    def test_catalogue_opening_uses_only_the_selected_work_and_its_angle(self):
+        picks = [dict(work=k, trait=t) for k, t in [
+            ("bach", "echo"), ("tea", "form"), ("hamlet", "form"),
+            ("flatland", "world"), ("walden", "echo"), ("miles", "form")]]
+        for key, work in onboarding.trail_catalogue().items():
+            for trait, interest in work["angles"].items():
+                subject, detail = onboarding.FirstSetup(
+                    subject="work:"+key, detail=trait, trail=picks).resolve()
+                self.assertEqual(subject, {"name": work["name"], "scene": work["caption"]})
+                self.assertEqual(detail["interest"], interest)
+                self.assertEqual(detail["trait"], trait)
+        result = onboarding.FirstSetup(subject="work:blue", detail="echo", trail=picks).preferences()
+        self.assertEqual(result["name"], "Blue")
+        self.assertIn("人声靠近耳边", onboarding.initial_taste(result))
+        self.assertEqual(result["portrait"]["matches"], [4, 5, 8])
+        self.assertEqual(onboarding.trail_card(result)["title"], "形式玩家")
+        with patch.object(db, "transaction") as transaction:
+            for key, trait, trail in [("unknown", "echo", picks), ("blue", "era", picks),
+                                      ("blue", "echo", None), ("bach", "echo", picks)]:
+                with self.assertRaises(db.Problem):
+                    onboarding.save_setup(onboarding.FirstSetup(subject="work:"+key, detail=trait, trail=trail))
+            transaction.assert_not_called()
+
     def test_trail_uses_the_selected_angles_and_not_the_opening_scene(self):
         picks = [("bach", "echo"), ("tea", "form"), ("radio", "people"),
                  ("flatland", "world"), ("blue", "echo"), ("faye", "echo")]

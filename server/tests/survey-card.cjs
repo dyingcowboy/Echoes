@@ -44,9 +44,11 @@ async function checkSetup(browser,template) {
       if (cards[0].dataset.ink===cards[1].dataset.ink) throw Error('Identical card colors');
       for (const card of cards) {
         const cue = card.querySelector('.pair-cue').getBoundingClientRect();
-        const art = card.querySelector('.pair-art').getBoundingClientRect();
+        const art = card.querySelector('.pair-art')?.getBoundingClientRect();
+        const rect = card.getBoundingClientRect();
         const scene = card.querySelector('.pair-scene')?.getBoundingClientRect();
-        if (!cue.height || cue.right>art.left || (scene && cue.bottom>scene.top) || art.bottom>innerHeight)
+        if (!cue.height || cue.right>(art?.left ?? rect.right) || (scene && cue.bottom>scene.top) ||
+            cue.bottom>rect.bottom || (art && art.bottom>innerHeight) || cue.bottom>innerHeight)
           throw Error('Overlapping or clipped card: '+card.textContent.trim());
       }
     });
@@ -66,28 +68,32 @@ async function checkSetup(browser,template) {
     assert.equal(await phone.locator('.pair-screen .pick').count(),2);
 
     if (width===320 || width===390) {
-      const seen = new Set();
-      for (let group=0; group<12; group++) {
+      const seen=new Set();
+      for (let n=0;n<54;n++) {
         await checkLayout();
-        const id = await phone.locator('.pick .pair-art').first().getAttribute('data-photo');
-        seen.add(id);
-        if (width===390 && process.env.ECHOES_INTRO_SHOTS==='1') await snap('group-'+id);
-        for (const choice of [0,1]) {
-          await phone.locator('.pick').nth(choice).tap();
-          await phone.locator('.pair-crumb').waitFor();
+        const ids=await phone.locator('.pick').evaluateAll(nodes=>nodes.map(b=>b.dataset.workId));
+        assert.notEqual(ids[0],ids[1]);
+        for(const id of ids) seen.add(id);
+        // Every old illustrated detail and a sample of the longer catalogue prompts.
+        for (const [index,id] of ids.entries()) {
+          if (id.startsWith('work:') && n>4) continue;
+          await phone.locator('.pick').nth(index).click();
+          await phone.locator('.pair-screen[data-step="2"]').waitFor();
           await checkLayout();
-          await phone.locator('[data-setup=back]').tap();
+          await phone.locator('[data-setup=back]').click();
         }
-        await phone.locator('[data-setup=swap]').tap();
+        await phone.locator('[data-setup=swap]').click();
       }
-      assert.equal(seen.size,12);
+      assert.equal(seen.size,107);
     }
-    for(let i=0;i<12 && !await phone.locator('.pick [data-photo=chungking]').count();i++) {
-      await phone.locator('[data-setup=swap]').tap();
-    }
+    const opening=phone.locator('.pick[data-work-id^="work:"]').first();
+    for(let i=0;i<54 && !await opening.count();i++) await phone.locator('[data-setup=swap]').tap();
+    const subject=await opening.getAttribute('data-work-id');
     await snap('open-'+width);
-    await phone.locator('.pick').first().tap();
+    await opening.tap();
     await phone.locator('.pair-crumb').waitFor();
+    const detail=await phone.locator('.pick').first().getAttribute('data-detail');
+    await checkLayout();
     await snap('choice-'+width);
     if (width===320) assert.equal(printRequests,0);
     await phone.locator('.pick').first().tap();
@@ -111,8 +117,8 @@ async function checkSetup(browser,template) {
       await snap('ready-print');
     }
     assert.equal(requests.at(-1).trail.length,6);
-    assert.equal(requests.at(-1).subject,'chungking');
-    assert.equal(requests.at(-1).detail,'tape');
+    assert.equal(requests.at(-1).subject,subject);
+    assert.equal(requests.at(-1).detail,detail);
   }
   await phone.close();
 
@@ -123,12 +129,13 @@ async function checkSetup(browser,template) {
   await desktop.route('**/*',serve);
   await desktop.goto('https://echoes.test/initial-visit.html?start=onboarding');
   await desktop.locator('.pair-screen').waitFor();
-  const film=desktop.locator('.pick [data-photo=chungking]');
-  for (let i=0;i<12 && !await film.count();i++) await desktop.locator('[data-setup=swap]').click();
-  await film.click();
+  const opening=desktop.locator('.pair-screen[data-step="1"] .pick').first();
+  const subject=await opening.getAttribute('data-work-id');
+  await opening.click();
   await desktop.locator('[data-setup=back]').click();
-  await film.click();
-  await desktop.locator('.pick [data-photo=tape]').click();
+  assert.equal(await opening.getAttribute('data-work-id'),subject);
+  await opening.click();
+  await desktop.locator('.pair-screen[data-step="2"] .pick').first().click();
   for (let i=3;i<=8;i++) await desktop.locator('.pair-screen[data-step="'+i+'"] .pick').first().click();
   await desktop.locator('.culture-flip[data-face=sealed]').waitFor();
   assert.equal(requests.length,4);

@@ -331,13 +331,28 @@ async function cardTrail() {
     const shown=()=>[...doc.querySelectorAll('.pick')].map(b=>b.dataset.workId);
     const bank=JSON.parse(require('node:fs').readFileSync('server/echoes/card-trail.json','utf8'));
     const result=w.eval(`Object.fromEntries(Object.entries(starterWorks).map(([id,work])=>
-      [id,{name:work.title,medium:work.medium,angles:choices18[id]}]))`);
+      [id,{name:work.title,medium:work.medium,caption:work.caption,angles:choices18[id]}]))`);
     assert.deepEqual(JSON.parse(JSON.stringify(result)),bank);
+    const titles=new Set([...Object.values(bank).map(item=>item.name),...w.eval('pairGroups.flat().map(s=>s.name)')]);
+    const open=w.openingDeck();
+    assert.equal(titles.size,107);
+    assert.deepEqual(new Set(open.flat().slice(0,titles.size).map(c=>c.name)),titles);
+    assert(open.every(([a,b])=>a.name!==b.name && a.ink!==b.ink));
+    const partners=new Map(),angles=new Set();
     const seen=new Set(),roles=new Set(),starts=new Set();
     for(let i=0;i<960;i++){
-      const group=w.eval('shuffled(pairGroups)[0]');
+      const group=w.openingDeck()[0];
+      for (const card of group) {
+        starts.add(card.name);
+        if (!partners.has(card.id)) partners.set(card.id,new Set());
+        partners.get(card.id).add(group.find(c=>c!==card).id);
+        assert.equal(new Set(card.options.map(o=>o.trait)).size,2);
+        if (card.work) for (const option of card.options) {
+          assert.equal(bank[card.work].angles[option.trait],option.interest);
+          angles.add(card.work+':'+option.trait);
+        }
+      }
       const first=group[i%2],detail=first.options[i%3?0:1];
-      starts.add(first.id);
       const draft={deck:[group],group:0,first,detail,trail:[],rounds:[]},used=new Set(group.map(c=>c.name)),votes=[detail.trait];
       for(let n=0;n<6;n++){
         const pair=w.nextPair(draft);
@@ -357,7 +372,25 @@ async function cardTrail() {
       const high=Math.max(...votes.map(v=>votes.filter(k=>k===v).length));
       roles.add(votes.reverse().find(v=>votes.filter(k=>k===v).length===high));
     }
-    assert.equal(starts.size,24);assert.equal(roles.size,9);assert.equal(seen.size,305);
+    assert.deepEqual(starts,titles);
+    assert([...partners.values()].every(group=>group.size>1));
+    assert.equal(angles.size,305);assert.equal(roles.size,9);assert.equal(seen.size,305);
+    const firstPair=shown();
+    choose(0);
+    const focus=()=>[...doc.querySelectorAll('.pick')].map(b=>b.dataset.detail);
+    const options=focus();
+    click('back');
+    assert.deepEqual(shown(),firstPair);
+    choose(0);
+    assert.deepEqual(focus(),options);
+    choose(1);
+    const otherPrompt=get('h1').textContent;
+    click('back');
+    choose(0);
+    assert.notEqual(get('h1').textContent,otherPrompt);
+    click('back');click('back');click('swap');
+    assert(shown().every(id=>!firstPair.includes(id)));
+    const start=shown()[0];
     choose(0);choose(0);
     const third=shown();click('swap');
     assert(shown().every(id=>!third.includes(id)));
@@ -377,6 +410,7 @@ async function cardTrail() {
     await nextTurn();
     assert.match(get('[role=alert]').textContent,/选择还在/);
     assert.equal(calls.length,1);
+    assert.equal(calls[0].subject,start);
     assert.deepEqual(calls[0].trail,chosen);
     assert.deepEqual(Object.keys(calls[0]).sort(),['detail','subject','trail']);
     click('save');await nextTurn();
@@ -385,7 +419,7 @@ async function cardTrail() {
     assert(get('.visit-afterword').hidden);
     get('.culture-flip').click();
     assert.equal(get('.culture-flip').dataset.face,'front');
-    console.log('Passed eight choices, all 305 angles, nine characters, swap, back, private retry and seal.');
+    console.log('Passed 107 mixed starts, all 305 angles, nine characters, swap, back, private retry and seal.');
   } finally {w.close();}
 }
 
