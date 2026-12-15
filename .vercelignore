@@ -13,6 +13,12 @@
 /web/node_modules
 /web/dist
 /web/dist-preview
+!prototype
+/prototype/*
+!prototype/press
+!prototype/study-shelf
+/prototype/study-shelf/*
+!prototype/study-shelf/prints.jpg
 !releases
 /releases/*
 !releases/0.24

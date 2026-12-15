@@ -31,10 +31,15 @@ class RepositoryTests(unittest.TestCase):
             if file.name != "preview.ts":
                 self.assertNotRegex(file.read_text(), r"invitedPreview|cloudTest|phase4|import\.meta\.env\.MODE|\.vercel\.app", str(file))
 
-    def test_only_preview_package_allows_git_deployment(self):
+    def test_source_and_preview_deployment_targets(self):
         source = json.loads((ROOT / "vercel.json").read_text())
         preview = json.loads((ROOT / "deploy/phase2/vercel.json").read_text())
-        self.assertIs(source.get("git", {}).get("deploymentEnabled"), False)
+        self.assertEqual(source["git"]["deploymentEnabled"], {
+            "**": False, "main": True, "codex/*": True,
+        })
+        self.assertIn("deploy/phase4/vercel-build.sh", source["buildCommand"])
+        for name in ("uv.lock", "pyproject.toml"):
+            self.assertEqual((ROOT / name).read_bytes(), (ROOT / "server" / name).read_bytes())
         self.assertEqual(preview["git"]["deploymentEnabled"], {
             "**": False,
             "codex/echoes-preview": True,
