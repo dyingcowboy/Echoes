@@ -44,64 +44,29 @@
 
 ### 并行开发与集成
 
-**开工前**
+1. **核对现场。** 运行 `git fetch origin`、`bash scripts/check-integration.sh`、`git worktree list`。远端不可用时说明核对范围。用 `git log --left-right --oneline main...origin/main` 查清差异，保留本地领先的提交和未提交工作。
+2. **隔离任务。** 只读工作直接查看，续做沿用原目录。新任务从已验收的主线提交创建独立工作树。例如本地主线已验收时，运行 `git worktree add -b codex/reader-search ~/.codex/worktrees/reader-search/Echoes main`。根据任务换名，在该目录确认分支并阅读项目指引。
+3. **小步提交。** 先跑与改动相关的检查。用 `git status --short -uall` 检查漏掉的新文件，再用 `git diff --cached --check` 和 `git diff --cached` 核对准备公开的内容。只暂存本任务的文件。交接说明分支、提交、依赖、实测与跳过项。
+4. **依次合入。** 多个会话可分别开发和预览，由一个会话串行集成并负责共享发布配置。重新获取主线，检查新提交和部署触发条件。主线前进就先在任务工作树整合并复测。涉及权限、费用、迁移、共享架构或发布流程时按[发布安全约定](RELEASE_SAFETY.md)独立审查。通过后在干净的主目录用 `git merge --ff-only codex/reader-search` 合入，复测受影响的流程。禁止强推、重置他人分支或批量暂存。
+5. **收尾。** 先用 `git branch --merged main`、`git status --short -uall --ignored` 核对归属、未跟踪文件和私人配置。确认已合入、无人使用且可删除后，在主目录运行 `git worktree remove <路径>` 和 `git branch -d <任务分支>`。远端删除还要有授权、无打开的 PR 且提交号未变。未合入或用途不明就保留。
 
-在源码目录运行 `git fetch origin` 和 `bash scripts/check-integration.sh`。脚本只读本地 Git 记录，分别列出当前分支、本地主线、部署分支的提交差距，以及未按提交合入的工作树中有多少补丁已经存在。合并提交、同一功能经过改写的情况仍用 `git log` 与实际文件复核。脚本不会切换、删除或推送分支。
+### 从改动到上线
 
-先区分新任务、续做和只读工作。只读工作直接查阅相关版本。源码入口见[前端](../web/src/main.tsx)和[服务端](../server/echoes/api.py)。
+| 目标 | 操作与通过条件 |
+| --- | --- |
+| 本地迭代 | 启动下方开发模式。文字改动读回检查，页面改动试相应交互，类型检查用 `pnpm --dir web exec tsc --noEmit`。后端只跑相关用例，例如 `PYTHONPATH=server:. .venv/bin/python -m unittest server.tests.test_repository`。 |
+| 手机试用 | 检查 `git log --oneline origin/main..HEAD`、`git diff --stat origin/main..HEAD` 和中间提交。仓库公开，确认用户授权且分支为可信的 `codex/*` 后运行 `git push -u origin HEAD`。从该提交的 Vercel 状态取链接，核对版本、访问保护并走一遍修改的操作。 |
+| 正式发布 | 在干净候选上运行 `bash scripts/check-ci.sh` 和 `bash deploy/phase4/test.sh`，确认同一 SHA 的 GitHub 两项检查通过。已有同一干净提交的结果可以复用。合入后再次核对目标和授权，获准才执行 `git push origin main`。 |
+| 发布验收 | 推送即触发 Production，主线 CI 的 `Verify Production` 是发布后的验收。按[部署说明](../deploy/README.md)分别核实 CI、版本与登录读写。发生问题时先停止后续推送，按[恢复步骤](RELEASE_SAFETY.md)处理。 |
 
-1. 用 `git rev-parse --show-toplevel`、`git worktree list`、`git status -sb -uall` 和 `git log -1 --oneline` 核对目录、分支、提交和未提交文件。续做时确认原工作树归属，在原目录继续，保留未提交进度。依赖其他未合入功能时，先明确依赖分支、提交和合入顺序。
-2. 新开发任务先运行 `git fetch origin`，再用 `git log --left-right --oneline main...origin/main` 比较两端。若本地落后，优先选用远端已验收的最新主线提交。若本地领先或双方分叉，保留本地提交，查清差异再选基线，不重置主线或切换其他会话的分支。远端不可达时说明只核对了本地记录。记录选定的提交号，确认包含所需依赖。
-3. 为新开发任务从选定的提交创建分支和工作树。例如，本地 `main` 就是该基线时可执行 `git worktree add -b codex/reader-search ~/.codex/worktrees/reader-search/Echoes main`。按任务替换名称，基线不同则把末尾的 `main` 换成选定的提交号。进入新目录，复核分支与提交并重读该目录的项目指引。
-4. 并行时约定一个会话负责集成，明确谁改共享入口、数据结构和迁移脚本。若已共用目录，暂停重叠部分，按文件或代码块确认归属。其他工作可以继续。不要为腾空目录而批量暂存、贮藏、重置或清理他人的改动。
-
-**提交与交接**
-
-- 用 `git status --short -uall` 和 `git diff --cached` 核对新文件与暂存区。若已有其他会话的暂存内容，保留原状，先协调归属。用 `git add -p` 选择本次已跟踪改动，用 `git add -- 路径` 逐项纳入新增的模块、样式、测试或迁移。提交前运行 `git diff --cached --check`，再审阅暂存差异，确认不含凭据、私人资料和无关改动。
-- 跑相关测试后按功能提交。交接时列出工作树、分支、基线与提交号、依赖、通过和跳过的检查。尚未提交时列出具体路径和原因，注明哪些文件仍由其他会话修改。
-
-**逐项集成**
-
-- 合入前重新获取远端记录并核对两端主线。主线有新提交时，先在任务或集成工作树中整合并复测，检查主线新增的配置和测试仍然保留。未通过验收的改动留在任务分支。
-- 负责集成的会话在干净的本地 `main` 工作树中，按依赖顺序逐个合入已验收的提交。每次合入后复测受影响的流程，尤其是跨模块接口和数据迁移。出现回归先定位本次差异，再继续合入。
-- 复测通过后，用 `git branch --merged main` 确认任务分支已合入。在任务目录用 `git status --short -uall --ignored` 检查未提交文件和被忽略的本地资料。仅在工作树干净、无人使用且无需保留时，从主目录用 `git worktree remove <路径>` 和 `git branch -d <任务分支>` 清理本任务的本地工作树和分支。检查不通过时保留现场，说明原因，不强制删除。
-- 整批功能交付前，将选定的提交检出到干净目录，按锁文件安装依赖并运行下表的完整检查。回响曾在本机成功构建，但只带上已跟踪文件的修改时，阅读、书房和对谈都因缺少 `thoughtTrail.tsx` 而构建失败。发现漏项时，将遗漏文件纳入提交再验证，不要手动补拷到验收目录。
-- 更新 Preview 时按[部署说明](../deploy/README.md#git-分支预览)在空目录构建并单独验证部署包，记录源码提交、部署提交和实际验收地址。`codex/echoes-preview` 只保存审核过的部署包，不合回源码分支。
-
-邀请版另按[第四阶段复测](../deploy/phase4/README.md#复测)做隔离验包、初访接续和云端检索回归。推送前核对远端分支的实际提交，若其他会话已更新，先检查差异并重新构建。推送后确认对应提交的 Vercel 部署状态，再区分部署成功和真实登录试用结果。
-
-**独立审查与维护**
-
-- 对照[发布安全约定](RELEASE_SAFETY.md)确定审查范围。`bash scripts/check-integration.sh` 按合并基点列出已提交的敏感改动和已合入的工作树。路径提示仅供初筛，产品架构变化仍需主动识别。审阅人只读检查，实施者逐项处理，再对变化的部分复审。
-- 每次集成后将已合入的工作树交给原会话确认。先检查未提交和被忽略的文件，保留仍在使用的目录、私人配置及归属不明的改动。不要批量删除。保留仍有兼容用途的入口，清理历史实现时更新调用方和复建说明。
-
-**GitHub Actions 检查与自动发布**
-
-构建和核对邀请包后运行 `bash scripts/check-integration.sh "$stage"`，其中 `stage` 是本次验过的完整包目录。发布前可查看预期差异。发布后再次获取远端记录，命令应以 0 退出。部署包内的 `echoes/source.sha` 绑定本次源码提交。同一次提交重跑可以复用相同的包。
-
-推送 `main` 默认直接触发 Vercel Production。主线两项检查通过就按[邀请版发布说明](../deploy/phase4/README.md#github-actions-发布)自动发布同一次检查的包。调整 CI 名称时同步更新发布触发器。仓库变量 `ECHOES_AUTO_PREVIEW=false` 仅暂停预览包发布。未授权正式发布时不要推送主线，除非用户明确授权[仅更新受保护的邀请预览](RELEASE_SAFETY.md#仅更新受保护的邀请预览)并推送主线。
-
-**暂停自动发布后的手动流程**
-
-- 在获准公开的源码分支推进提交。[CI](../.github/workflows/ci.yml) 自动运行 `Echoes / local` 和 `Echoes / preview`。等同一提交两项都通过，再按授权范围合入远端 `main`。主线前进后先在独立工作树集成新版本，重新推送分支并检查。同步前核对改动历史，公开仓库的 CI 无法阻止已经推送的敏感文件外泄。
-- 主线通过后，按[邀请版发布说明](../deploy/phase4/README.md#github-actions-发布)自动部署已验收的主线产物。变更工作流名称或任务名时同步核对 GitHub 规则集，保留只读测试和独立发布权限。
-
-**同步源码到 GitHub**
-
-1. 先核对授权、仓库可见性和远端分支。运行 `git ls-remote --symref origin HEAD refs/heads/main refs/heads/codex/echoes-preview`，确认远端默认分支和两端提交。记录当前预览和生产部署，核对目标提交中的[源码配置](../vercel.json)只允许 `main` 发布正式版，`codex/*` 发布预览。
-2. 获取最新远端记录后，用 `git log --oneline origin/main..HEAD` 检查将公开的历史，用 `git diff --stat origin/main..HEAD` 核对最终文件。包含合并提交时也要检查中间版本是否夹带凭据、私人资料或临时文件。只交付通过干净构建和回归的提交，保留其他会话的工作现场。
-3. 获准且两项检查通过后快进 `main`。若远端已前进，先集成并复测，禁止强推覆盖。再查远端，验证 `HEAD` 指向 `main` 且提交与验收版本一致。从 GitHub 默认页打开 README 和一处业务源码，核对邀请预览是否按预期更新，确认正式部署的源码提交与主线一致。仅预览发布则核对正式部署未变。分开报告本地通过、远端同步和实际发布情况。
-
-**变更默认分支或语言统计规则时**，另外按[源码与仓库展示](AI_NATIVE_ENGINEERING.md#10-源码与仓库展示)做两次核对。切换前记录原有语言字节数。切换后确认远端默认分支、业务文件和属性规则，再从 GitHub 读取统计结果。分别记录源码是否到位和统计是否刷新。
+变更默认分支或语言统计时另查[源码与仓库展示](AI_NATIVE_ENGINEERING.md#10-源码与仓库展示)。日常发布不需要重做这些检查。
 
 ### 本地开发和版本管理
 
 **一次实现。** 普通产品功能在 `web/src` 和 `server/echoes` 开发。只维护一种请求、响应和业务状态。新增 API 在[部署入口](../deploy/phase4/app.py)核准最小路径，在[共同旅程](../server/tests/product-journey.cjs)补场景。受 Git 跟踪的 Python 模块自动入包，新增资源要显式核准。账本、会话、调度等例外见[差异清单](PRODUCT_PARITY.md)。
 
 1. 在任务工作树运行 `bash scripts/dev-local.sh dev`，打开 http://127.0.0.1:5173 。前端由 Vite 提供，API 代理到本机 18765。Python 变更会重启服务。开发书房沿用本机账号与模型配置，模型调用仍可能花费，数据库只活到本次进程结束。日常阅读使用双击入口。
-2. 提交前运行 `bash scripts/check-ci.sh` 和 `bash deploy/phase4/test.sh`。后者逐字节比较前端，核对 OpenAPI 模型、路径授权、迁移、隔离和读者旅程。外部服务使用合成数据。只在需要时另行验证真实模型、跨日调度与真机。
-3. 按并行开发约定审阅、提交和集成。经授权推送主线后观察 Echoes CI 和 Publish invited Preview 的 verify 任务。已登录 Vercel CLI 时用 `bash scripts/versions.sh` 比对源码、运行服务、邀请版、部署提交和 Vercel 地址。开发态、脏工作树和未启动服务都不能证明正式版本一致。
-
+2. 用 `bash scripts/versions.sh` 比较当前源码、本地运行服务与正式站。未启动、开发态或有未提交改动时，不能仅凭提交号判断体验相同。
 
 首次使用时，可先运行 `bash scripts/dev-local.sh check`，无需模型密钥。登录私人书房前，按[认证模块](../server/echoes/auth.py)的约定准备 bcrypt 格式的 htpasswd 文件，默认路径为 `~/.config/echoes/mobile/reader.htpasswd`，也可用 `ECHOES_READER_AUTH` 指定。模型配置由[服务端](../server/echoes/provider.py)从环境变量或 `~/.config/echoes/server.env` 读取。凭据和私人资料留在仓库外。
 
@@ -113,7 +78,7 @@
 | 终端启动个人试用版 | `bash scripts/dev-local.sh`，看到 Uvicorn 的启动地址后打开 `http://127.0.0.1:8765` |
 | 验证服务和书房登录 | `curl -fsS http://127.0.0.1:8765/health` 检查进程。未登录的 `/api/library` 返回 401，登录后在书房验证数据库 |
 | 停止与续用 | 在服务终端按 Ctrl+C。需要停数据库时执行 `docker compose stop db`。下次用同一条启动命令继续 |
-| 提交前检查 | `bash scripts/dev-local.sh check` 同步锁定依赖，运行 TypeScript 检查、Web 构建、Python 编译、后端回归、当前漫游／阅读／整期上架与续读／对谈／思想轨迹／初访等交互检查和 0.24 的六套 DOM 回归。已有依赖时可用 `bash scripts/dev-local.sh check --use-installed` 跳过依赖同步。检查构建写入临时目录，运行中的网页继续使用现有资产。本机数据库已启动时，后端回归使用独立 schema 并回滚；未配置数据库时 unittest 显示跳过的项目 |
+| 本地完整检查 | `bash scripts/dev-local.sh check` 同步锁定依赖，运行 TypeScript 检查、Web 构建、Python 编译、后端回归、当前漫游／阅读／整期上架与续读／对谈／思想轨迹／初访等交互检查和 0.24 的六套 DOM 回归。已有依赖时可用 `bash scripts/dev-local.sh check --use-installed` 跳过依赖同步。检查构建写入临时目录，运行中的网页继续使用现有资产。本机数据库已启动时，后端回归使用独立 schema 并回滚；未配置数据库时 unittest 显示跳过的项目 |
 
 **并行验收** 开发模式使用一次性 PG17，固定端口被占用就停止。正式启动检查 `8765` 上的服务身份和源码，避免打开其他工作树或旧版。Compose 项目 `echoes-local`、数据库端口 `55432` 和数据卷也由各目录共用。默认由一个工作树运行个人版，验收前核对启动目录和构建版本，不擅自停止其他会话的服务。
 

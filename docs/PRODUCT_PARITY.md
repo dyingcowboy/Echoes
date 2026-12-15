@@ -18,6 +18,5 @@
 ## 如何判断一次修改会同时生效
 
 - 运行 `bash deploy/phase4/test.sh`。两次构建的正式 Web 文件必须逐字节相同。初访插画分别走本地资源接口和预生成静态资源，浏览器检查实际解码。共同旅程连接两个独立临时数据库，覆盖初访、编刊、原刊、上架续读、流式对谈、手记、回查、预读反馈、每日选读与重新登录。邀请环境另验注册竞争、隔离与函数中断续跑。
-- 单处改动实验曾只改 `server/echoes/editorial.py` 中《夜航三帖》的问题，两次实际回读都得到新问题。实验文本已还原。[发布演练](../server/tests/preview_delivery.py)还会在一次性仓库加入新业务模块，确认漏打包时发布失败。
-- [本地开发](WORKFLOW.md#本地开发和版本管理)使用框架自己的开发服务。[Vercel 开发说明](https://vercel.com/docs/cli/dev)和[环境划分](https://vercel.com/docs/deployments/environments)说明了本地开发与 Preview 的边界。个人配置不传到 Vercel，开发模式只用临时数据。
-- [Git 集成](https://vercel.com/docs/git/vercel-for-github)为主线构建 Production，为 `codex/*` 构建受保护 Preview。源码 SHA 写入包，部署包提交和部署地址来自 [Vercel 系统变量](https://vercel.com/docs/environment-variables/system-environment-variables)。主线发布使用 [Trusted Sources](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/trusted-sources) 和[分支受限环境](https://docs.github.com/en/rest/deployments/environments)。实际流程见[发布与回退](../deploy/phase4/README.md#github-actions-发布)。
+- [构建检查](../server/tests/preview_delivery.py)在临时副本里删除模块、改写内容并放入未许可文件，确保异常包被拒绝。两个云端环境都从根目录 `app.py` 启动，使用同一静态文件目录。测试直接请求首页、脚本、样式和每张初访插画。
+- [Vercel Git 集成](https://vercel.com/docs/git)按开发分支与主线构建。个人书房独立运行，云端 Preview 和 Production 共用邀请库和预算。验收范围见[部署说明](../deploy/README.md)。

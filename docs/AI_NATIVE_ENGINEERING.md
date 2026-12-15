@@ -77,7 +77,7 @@
 
 **案例。** Harness [白屏复盘](https://github.com/deepseek-ai/deepseek-harness/blob/39163dd30f703a79079e2d2446545cff3c453738/docs/postmortem/0003-web-agent-gui-feedback-loop.zh.md)里，裸 Vite 返回 HTTP 200，浏览器却是白屏。Agent 又换到另一端口验收，结果无法证明用户打开的页面已更新。[cd88a339fa](https://github.com/deepseek-ai/deepseek-harness/commit/cd88a339fa885be82194e1881f49bf8be46190fe) 将验证推进到当前界面的真实操作。
 
-**回响。** 先对照[部署说明](../deploy/README.md)，记录浏览器实际 URL、构建版本、数据环境和目标交互。[第三阶段构建脚本](../deploy/phase3/build.sh)逐个复制后端模块。若新模块只存在于源码树，本地导入可以成功，交付包仍可能缺文件。
+**回响。** 先对照[部署说明](../deploy/README.md)，记录浏览器实际 URL、构建版本、数据环境和目标交互。[云端构建清单](../deploy/phase4/package.py)收集已跟踪的业务模块和获准资源。若新模块只存在于源码树，本地导入可以成功，交付包仍可能缺文件。
 
 **验证。** 在空目录生成目标包，隔离源码路径检查导入，再从目标地址完成一次操作并刷新回读。用合成资料核对目标环境允许和禁止的功能。若只验证了本地构建，报告里就保留这层范围。构建不需要发布。
 

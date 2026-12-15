@@ -1,6 +1,6 @@
 # 回响的架构如何随产品一起生长
 
-2026-12-13 · 架构评审与工程研究笔记 · 适用于个人试用版和第三阶段 Preview
+2026-12-13 · 架构评审与工程研究笔记 · 历史研究，描述当时的个人试用版和第三阶段 Preview。现行交付以[部署说明](../deploy/README.md)为准。
 
 **建议保留第三阶段 Preview，先用一个读者故事检验架构，再扩大部署范围。** 一位读者纠正了尤利西斯对自己的理解。几天后回来，日常推荐能否体现这次更正？主动回顾时，他还能否找回旧判断？这个故事同时检验书房、记忆、推荐、模型调用和版本升级。
 
@@ -47,7 +47,7 @@
 | 漫游专题 | [api.py](../server/echoes/api.py) 启动任务，[editorial.py](../server/echoes/editorial.py) 生成最多三步计划，检索、核对、选句、补查、发布 | 模型选编号，程序从原刊取句。任务暂停、接续与选材逻辑可以分开测试 |
 | 每日选荐 | [daily.py](../server/echoes/daily.py) 读取初访偏好、近期篇名和标记，按上海日期缓存 | 当天更正偏好后，旧结果和仍在运行的旧任务可能继续生效 |
 | 费用与执行 | [provider.py](../server/echoes/provider.py) 与 [cloud.py](../deploy/phase3/cloud.py) 分别处理服务调用和用量边界 | 预算上限、失败结算、是否能重试，需要独立于模型判断 |
-| 前端与交付 | [main.tsx](../web/src/main.tsx) 读书房汇总，[preview.ts](../web/src/preview.ts) 划分模式，[构建脚本](../deploy/phase3/build.sh) 选取部署文件 | 新模块要进入相应构建。前端显示与后端开放能力需一起验收 |
+| 前端与交付 | [main.tsx](../web/src/main.tsx) 读书房汇总，[preview.ts](../web/src/preview.ts) 划分模式，[构建脚本](https://github.com/dyingcowboy/Echoes/blob/4767dfe5a89973283a3639c44f0a352c6adcfbb4/deploy/phase3/build.sh) 选取部署文件 | 新模块要进入相应构建。前端显示与后端开放能力需一起验收 |
 
 **现有代码里值得保留的设计。** [文章版本与段落 ID](../server/echoes/schema.sql) 使译文、手记和原文可以回到同一位置。专题选句时只让模型在已取得的候选中选择，尤里卡也核对两处原话。这样即使更换模型，原句仍由程序从来源中取得。引文准确和解读恰当需要分别评价。
 
@@ -190,7 +190,7 @@ git show 035a99f922 --stat
 ## 7. 本次评审的证据与范围
 
 - **源码快照。** 回响开发分支 `codex/reader-first-visit` 的 HEAD 为 `cd411c9`，评审包含当时尚未提交的工作区。第三阶段的 `59507ab` 保存了部署包。`daily.py`、`media.py`、`deploy/phase3/` 及部分前端文件当时仍未在开发分支跟踪。只检出该 HEAD 无法重建当前工作区的全部能力。
-- **构建。** 在临时空目录用 [第三阶段构建脚本](../deploy/phase3/build.sh) 重建，将结果与 `git archive 59507ab` 展开后逐文件比较，36 个文件内容一致。这只证明当前工作区能重建已留存的包，不证明远端此刻可用，也不证明一个干净检出的开发分支能重建它。
+- **构建。** 在临时空目录用 [第三阶段构建脚本](https://github.com/dyingcowboy/Echoes/blob/4767dfe5a89973283a3639c44f0a352c6adcfbb4/deploy/phase3/build.sh) 重建，将结果与 `git archive 59507ab` 展开后逐文件比较，36 个文件内容一致。这只证明当前工作区能重建已留存的包，不证明远端此刻可用，也不证明一个干净检出的开发分支能重建它。
 - **回归。** 本地完整前端构建通过。`mobile-magazine.cjs`、`reader.cjs`、`talk.cjs`、`survey-modes.cjs` 四个模拟交互脚本通过。Python 发现 60 项，42 项通过，18 项依赖 PostgreSQL 的测试跳过。本次无法访问 Docker 服务，未连接私人数据库。第三阶段 Chrome 回归在浏览器启动时退出，未完成页面验收。
 - **范围。** 检索与上下文检查使用合成数据。未调用真实模型、迁移数据库、部署或修改运行时代码。D-114 是新增需求，仍待实现。文中课程与工程资料查阅于 2026-12-13，提交证据以所列本地快照为准。
 

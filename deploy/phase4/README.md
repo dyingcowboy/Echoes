@@ -1,24 +1,8 @@
-# 邀请制书房、立体刊物与初访
+# 邀请书房的运行与验收
 
-2026-12-15 · 0.116.0 · [固定入口](https://echoesroom.vercel.app/) · [书房](https://echoesroom.vercel.app/#/study) · [原分支网址](https://echoes-git-codex-echoes-preview-echoes23.vercel.app/)。固定入口跟随主线，原分支网址保留受保护的 Preview，切换域名需重新登录。
+[正式入口](https://echoesroom.vercel.app/) · [开发与发布](../README.md) · [初访图像来源](../../prototype/literary-intro/SOURCES.md)
 
-## 0.116 邀请版变更
-
-在「漫游」写下主题，直接点「成刊」或先聊一句。先检索网址，再核对原刊全文、使用许可和相关性。只有节选或无法读取时继续找，仍无合适全文就说明缺口。按问题编选的新刊只编文章，旧刊保留原样。打开目录选篇，从首段开始读，点引文可到对应段落。点「保存到书架」原地确认。进「书房」点场景中的「书架」，切换封面、续读、合上归位。取下后仍能从「往期专题」找回。「重逢」也能打开同一座书架。手记、摘录、影音和往期专题各占一层。点栏名或右上角「设置 → 阅读档案」，可按分类挑选。房间内的暂停键可同时停止动效和猫咪短句。
-
-提问框下方优先展示每日选读。没有可用选读或暂停时，回到最近一期可读、未上架的专题。没有合适往期时，可打开 AI 编选的《夜航三帖》。三首诗按维基文库所载版本转为简体，依次是[李白《峨眉山月歌》](https://zh.wikisource.org/wiki/峨眉山月歌)、[张继《枫桥夜泊》](https://zh.wikisource.org/wiki/楓橋夜泊)、[王安石《泊船瓜洲》](https://zh.wikisource.org/wiki/泊船瓜洲)。该期随应用提供，打开时只在当前书房建刊，不调用外部服务。右上角「逛逛」仅展示预告。
-
-「阅读档案 → 思想」可翻开布面手记、续写、回查出处和接着聊。主动从手记发起对谈时附上相关思想轨迹。对谈暂只保留文字输入。文艺卡可分享或保存正面图片，不含初访回答和背面私信。
-
-## 文艺 MBTI 初访
-
-本地与邀请版新用户先做两次手绘卡选择，保存即得到文艺 MBTI 初始画像。可直接进入书房或继续领取文艺卡。旧用户的完成状态、历史兴趣和已领卡片保留。取消手填标签，只保留豆瓣 ID 选填。点击读取才查询公开标记，ID 不入库、不传模型。`profile.initial_preferences` 分开保存两次点选的内容、选中的一部作品及其状态，以及 `portrait` 中回响的暂定判断和探索方向。提前选中的豆瓣标记会影响出题顺序。若自愿加映一题，`encore` 记录系统提供的场景和读者选中的细节，旧画像和仅答两题时不需要此字段。邀请版普通搜索仍按输入检索。`bash deploy/phase4/test.sh` 用合成资料替代真实豆瓣读取和模型响应。
-
-2026-12-15 的源码新增 `POST /api/onboarding/select`，只允许已登录、未完成初访的读者请求。选择 AI 开场时提供已选作品和状态。选择 AI 加映时提供两次选择及可选标记。两个入口共用原有模型预算，选题不写画像。前端 3 秒后回到本地题库，已经发出的上游请求仍可能计费。验包时对全部开场和加映输入模拟额度不足，并用合成模型编号检查选题、保存、重登及初访完成后的访问限制。
-
-[初访图像来源](../../prototype/literary-intro/SOURCES.md)列出主题插画、实拍图与绘画的出处。站点使用本地图片。发布前核对已有书房的新增字段与授权，再更新发布摘要。
-
-## 使用方式（当前线上 0.116）
+## 使用方式
 
 1. 正式入口直接登录，预览入口先通过 Vercel 访问保护。书房主人在「右上角设置 → 邀请新读者」生成一次性邀请码。请单独保管，只交给受邀人。邀请码仅在生成时显示，24 小时后失效。
 2. 受邀人在相同网址的登录页点「有邀请码？注册书房」。已登录的人可从「右上角设置 → 账号与退出」退出，或使用独立浏览器会话。注册成功自动登录，打开「初次见面」。
@@ -27,14 +11,14 @@
 
 ## 数据边界
 
-- 邀请版编选按书房运行。已完成的步骤、候选网址和检索条件写入数据库，未入选正文不保存。任务每轮约 100 秒后在步骤间交接，异常退出后最长 240 秒可重新领取。关闭页面后若任务尚未完成，重开本期可继续。旧库用 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate --editorial-only` 补齐任务占用时间和编选所需的列权限，再核对各书房的权限与记录数。
+- 邀请版编选按书房运行。已完成的步骤、候选网址和检索条件写入数据库，未入选正文不保存。任务每轮约 100 秒后在步骤间交接，异常退出后最长 240 秒可重新领取。关闭页面后若任务尚未完成，重开本期可继续。经授权并建立恢复点后，旧库用 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate --editorial-only` 补齐任务占用时间和编选所需的列权限，再核对各书房的权限与记录数。
 
-- 主人仍用仅限 Preview 的 `ECHOES_TEST_READER` 账号名和 bcrypt 摘要。旧的固定版本地址可能接受之前的凭据。既有不可变部署没有删除，旧版会话不受新版认可。
+- 两个环境都使用 `ECHOES_TEST_READER` 账号名和 bcrypt 摘要。旧的固定版本地址可能接受之前的凭据。既有不可变部署没有删除，旧版会话不受新版认可。
 - 在 `phase3-ai` 分支上新增 `echoes_access`，保存邀请摘要、账号名、bcrypt 密码摘要、会话摘要和登录限流。邀请领取、账号绑定、会话创建使用同一事务。主人使用原有 `public` 书房，另预留 6 间独立书房。已注册的账号长期占用名额。未使用的邀请码过期后可重新发放。
 - 每次请求从服务端会话确认书房，每个业务事务只查该书房的 PostgreSQL schema。未设置身份时拒绝业务查询。所有人共用受限数据库角色，隔离依赖应用绑定事务，数据库没有按用户分配独立角色。登录、限流与 AI 记账走共享表。仅用于小规模邀请测试。
 - 每间书房在原有刊物和阅读表上增加 `saved_editions`、`edition_progress` 和 `thought_entries`。新版入口启用这些表，旧版仍可读取旧表。数据库结构更新先于新版部署，不会把本机刊物带到云端。
 - 手记、收藏、对谈和问卷属于各自的书房。浏览器字号、阅读模式和段落位置仍是本机偏好。同一浏览器的标签页共用登录状态。不同人请用不同浏览器配置文件或设备。
-- Production 和受保护的 Preview 共用邀请库、书房主人配置、模型密钥和累计预算，预览中的写入同样生效。定时选读使用单独的受限连接。回退到第三阶段单人版时受邀人将无法登录。代码回退不会清除他们的数据。
+- Production 和受保护的 Preview 共用邀请库、书房主人配置、模型密钥和累计预算，预览中的写入同样生效。定时选读使用单独的受限连接。代码回退不会清除他们的数据。
 
 ## 每日选读与藏刊预读
 
@@ -42,66 +26,33 @@
 
 **调度。** [工作流](../../.github/workflows/bulletin.yml)在上海时间 07:19、10:19、13:19、16:19、19:19、22:19 计划唤醒。运行可能延迟。一次唤醒检查已注册的书房，每间书房同日最多出一期。只取公开摘要与节目资料，不调用付费模型。登录与否不影响定时任务。当前有固定入口与读者通过标记、收藏等行为提供的新线索，尚未主动搜索整个互联网。
 
-**部署顺序。** 对已有邀请库，先建立恢复点，再使用直连执行 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate --agent-only`。该迁移核对目标分支并在同一事务内增加每间书房的六张表、已注册书房的视图和权限。验证行数与摘要时按 schema 和表名配对，不能依赖 SQL 返回次序。核对无误后再记录结构摘要并发布。构建与验包共用 [COPIES](package.py) 清单，定时任务从主线运行，不把调度程序、迁移脚本和 MCP 服务端复制进网页部署包。
+**部署顺序。** 对已有邀请库，经授权先建立恢复点，再使用直连执行 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate --agent-only`。该迁移核对目标分支并在同一事务内增加每间书房的六张表、已注册书房的视图和权限。验证行数与摘要时按 schema 和表名配对，不能依赖 SQL 返回次序。核对无误后再记录结构摘要并发布。构建与验包共用 [COPIES](package.py) 清单，定时任务从主线运行，不把调度程序、迁移脚本和 MCP 服务端复制进网页部署包。
 
 **定时任务凭据。** 专用角色 `echoes_bulletin` 在云端首次迁移时禁止登录。管理员通过安全连接启用该角色，生成独立随机密码，将启用证书校验的池化地址保存为 GitHub 的 `invited-bulletin` 环境密钥 `ECHOES_BULLETIN_URL`。环境只允许 `main` 分支。禁止使用管理员、网页账号或模型密钥代替。角色只能读取筛选所需列、写任务回执与候选封面，不能读手记、登录表、对谈或文章正文。MCP 子进程只接收单个获准来源。运行日志不打印读者、地址或连接信息。
 
 **验证与暂停。** 用 `gh workflow run bulletin.yml --ref main` 唤醒一轮，不会越过当日和时段检查。无人访问时确认[调度记录](https://github.com/dyingcowboy/Echoes/actions/workflows/bulletin.yml)，再从固定入口检查封面。回滚网页前，若需要暂停整批取材，先停用对应的定时工作流并确认没有运行中的任务。保留已打开的刊物与反馈记录。
 
-**2026-12-15 验收。** 源码 [b05dd30](https://github.com/dyingcowboy/Echoes/commit/b05dd30) 对应部署包 [65d9191](https://github.com/dyingcowboy/Echoes/commit/65d9191)。七间书房新增 42 张表，迁移前后原有 210 张业务表逐表行数及内容摘要相同。[发布](https://github.com/dyingcowboy/Echoes/actions/runs/49348171453)与[非出刊时段唤醒](https://github.com/dyingcowboy/Echoes/actions/runs/49347522796)通过。线上合成账号登录、书房索引、订阅设置、预读设置与退出均返回 200。两间书房选不同主题、拒绝互开、暂停及预读反馈以一次性数据库和模拟材料验证。自然跨日、真实预读效果和真机体验待验证。
-
 ## GitHub Actions 发布
 
-[同源交付清单](../../docs/PRODUCT_PARITY.md) · `bash scripts/versions.sh` 查看个人版和邀请版实际版本。部署包由 [package.py](package.py) 从已跟踪的 Python 模块和明确允许的资源构成。仅排除本机独立的 feed_server 进程。新路由必须通过路径和契约检查。
+[工作流](../../.github/workflows/ci.yml)只负责检查。开发分支和主线复用[云端构建脚本](vercel-build.sh)，从源码生成 `reader_web`、后端模块和版本戳。[构建检查](package.py)拒绝遗漏模块、未声明文件、私密内容、意外链接和未核验迁移。阶段二、三的迁移与计费适配仍有调用方，保留在原目录。
+
+主线推送后的验收任务使用仅允许 `main` 的 GitHub 环境 `invited-verification`。合成受邀读者的环境密钥 `ECHOES_QA_READER` 仅交给最后的[验收步骤](verify.py)。检查 Vercel 回执、当前主线、正式站版本和静态文件后才发起登录。生产验收不需要 Preview 身份，不跟随重定向，不向任务分支发放读者凭据。验收中断时核实临时手记是否清理。
+
+## 数据库迁移
+
+CI 仅迁移一次性数据库。线上结构或权限变更先确认目标、兼容性和恢复点，另行授权执行并核对数据和角色权限。用 `python3 deploy/phase4/package.py --schema-digest` 取得结构摘要。确认演练和目标环境验证通过后才更新 `schema.sha256`，不得只为消除报错重写摘要。
 
 **权限迁移。** 已有完整邀请库缺少业务授权时，先核对目标分支并在 Neon 建立恢复点。经授权使用环境变量传入直连，执行 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate --product-only`。仅向邀请应用角色补充所需权限。用受限角色运行 `PYTHONPATH=server:. .venv/bin/python server/tests/invited_access.py` 复核七间书房和调度限制。生产、私人库和发布工作流均不持有该迁移身份。
 
-
-1. 在获准公开的源码分支上提交并推送，经 [Echoes CI](../../.github/workflows/ci.yml) 两项检查通过后按授权合入 `main`。测试使用临时 PG17、Chrome 和模拟上游。主线的邀请版包保留 7 天，PR 和功能分支不上传可发布包。
-2. 推送到 `main` 后，Vercel 默认运行 [构建脚本](vercel-build.sh)，校验迁移摘要后发布 Production。主线两项检查都成功再自动更新邀请预览。预览自动发布只接受本仓库当前主线的推送检查，核对触发运行编号。PR、其他分支和手动启动的 CI 不自动发布。重跑主线推送产生的 CI 仍会触发自动发布。
-3. [发布工作流](../../.github/workflows/preview.yml) 只使用当前仓库、主线和精确源码提交匹配的成功运行。验证归档摘要和文件清单，在独立索引中生成树。检测到分支变化就停止，内容相同跳过推送。仅发布和有条件的预览恢复任务有 Git 写权限，仅快进 `codex/echoes-preview`。不执行下载包中的程序或云端迁移。发布任务无需持有 Vercel、Neon、读者或模型凭据。只有每日选读的独立环境保存受限的后台连接。
-4. 在任务摘要查看源码、前一版提交、包树和新部署提交。验证任务核对指定提交的 Vercel 回执、部署分支和预览入口的匿名保护。[受保护检查](verify.py)再验证两个入口实际返回的源码、包提交及 JS/CSS 字节，用普通合成读者分别登录正式与预览入口，检查初访、书房、预读、订阅、非法请求、临时手记的写入、回读、清理和退出。验收不调用模型。回执超时先查 [Vercel 项目](https://vercel.com/echoes23/echoes) 和实际分支。推送已成功时可重跑验证。登录后的界面与真实 AI 效果仍需用合成账号复查。
-
-**仅发布预览**　仅在已获准推送主线且明确排除 Production 时，按[发布安全约定](../../docs/RELEASE_SAFETY.md)使用 `[preview-only]`。此时只验收受保护的预览分支，不登录或恢复 Production。
-
-**验收身份**　Vercel Trusted Sources 只允许本仓库 main 的 `Publish invited Preview` 工作流访问 Preview。仅 baseline、verify、recheck 三项只读验收可申请短期 GitHub OIDC 身份。GitHub 的 `invited-verification` 环境只允许 main 分支，环境密钥 `ECHOES_QA_READER` 只保存合成受邀读者的登录 JSON。凭据仅传给核验步骤，不进入产物或 PR。工作流改名要同步修改受信规则和身份校验。
-
-**暂停和手动发布预览**　此开关不影响 Production。准备暂停预览时，先将 GitHub 仓库 Actions 变量 `ECHOES_AUTO_PREVIEW` 设为 `false`，检查[发布队列](https://github.com/dyingcowboy/Echoes/actions/workflows/preview.yml)中已启动的任务。删除该变量后，下次主线推送恢复自动发布。手动预演用 `gh workflow run preview.yml --ref main -f dry_run=true`，手动发布用 `gh workflow run preview.yml --ref main`。包过期时先用 `gh workflow run ci.yml --ref main` 重跑检查。
-
-**结构变更**　改动建表或迁移文件后发布会停止。先在一次性数据库测试，核对目标、备份和兼容性。完成云端迁移或确认变更无需迁移后，执行 `python3 deploy/phase4/package.py --schema-digest > deploy/phase4/schema.sha256`，审查并提交记录后重跑 CI。不要仅为通过发布而刷新摘要。
-
-**主线保护**　规则集要求 GitHub Actions 的 `Echoes / local` 和 `Echoes / preview` 通过，并禁止删除或强推。要改名时先并行运行新检查，再切换必过项。外部贡献使用只读 `pull_request`，审核工作流和构建脚本后再合入。不要把部署分支合回源码。
-
-**自动恢复**　发布前先验上一包，验收异常仍允许修复性发布，但停用本轮自动恢复。正常发布后仅在同一部署出现两次相同的可确认业务回归时，快进到上一棵已验收的文件树。核验旧源码、分支顶端和迁移摘要，再对恢复提交重新验收。原失败保持可见。暂停自动恢复可将仓库变量 `ECHOES_AUTO_ROLLBACK` 设为 `false`。详见[适用边界与质量检查](../../docs/RELEASE_SAFETY.md)。
-
-**正式回退**　在 Vercel 回滚到上一次已验收的 Production 部署，并在源码中以反向提交修复。首次发布没有可用的旧正式版时，把固定域名重新绑定到已验收的受保护预览分支，并停用异常的正式部署。
-
-**预览回退**　先检查是否已自动恢复。在发布摘要中找到前一版部署提交。单独检出最新 `codex/echoes-preview`，确认分支顶端就是待回退版本，用 `git revert --no-edit HEAD` 新增反向提交。核对 `git rev-parse 'HEAD^{tree}'` 与前一版树一致后，按发布授权只快进该分支，并重新验证 Vercel 和预览入口。验收失败时别把新地址视为可用，先暂停自动发布。优先在源码主线以反向提交修复并重走完整交付。紧急回退包后，先对照已验收的旧源码和新包提交核验预览入口，再修复或回退源码。数据库授权与迁移单独核对，不能通过回滚应用恢复数据，未经批准不得覆盖书房。
-
 ## 复测
 
-从通过本地检查的干净源码提交构建。要求项目的 Python 虚拟环境、前端依赖、Docker 的 `postgres:17-alpine`、Chrome 及前端锁文件指定的 Playwright。脚本为每个测试服务分别绑定本机随机端口，使用一次性 PostgreSQL、合成账号和模拟模型，不连接云端。
+需要项目锁定依赖、Docker、PostgreSQL 17 镜像和 Chrome。新工作树首次运行用 `bash scripts/dev-local.sh check` 准备依赖。以下两条命令使用临时数据库、合成账号和模拟模型，无需线上凭据。
 
 ```bash
 bash scripts/check-ci.sh
-stage=$(mktemp -d)
-bash deploy/phase4/test.sh "$stage"
-python3 deploy/phase4/package.py "$stage" --release
-python3 -IB server/tests/preview_delivery.py "$stage"
-(cd "$stage" && vercel deploy --dry --environment preview --project echoes --scope echoes23)
+bash deploy/phase4/test.sh
 ```
 
-数据库迁移使用本机临时直连，运行 `PYTHONPATH=server:. .venv/bin/python -m deploy.phase4.migrate`。脚本会核对 PG17、目标分支与样文。云端使用原有池化连接。不要把包含环境变量、私人内容、原始原型或迁移脚本的目录推送至部署分支。
+第二条命令会比较两端的网页文件，从实际云端入口逐张读取初访插画，检查前后端契约、授权、跨书房隔离和迁移重复执行，再跑双端读者旅程。需要保留构建时传入一个空目录。
 
-### 立体刊物版本核验
-
-[部署包 de65c84](https://github.com/dyingcowboy/Echoes/commit/de65c8425472c93387c4e064442ca56f67a85e3d) · [不可变地址](https://echoes-oyww2fvmc-echoes23.vercel.app/) · [部署详情](https://vercel.com/echoes23/echoes/8mm6N4uHMiGQjdKeuVTMz9gXCEG7)。以下结果来自启用短网址前的原分支网址。
-
-- 源码 `1e277f3`，基于立体刊物 `f9655be`。PG17 本地回归 91 项、前端回归 12 组通过。在一次性 PG17 连续执行两次迁移。模拟上游下验证邀请竞争、注册、跨账号隔离、未读上架、翻页、重登续读、思想续写与对谈、取下后仍保留进度、摘录和手记。独立验包、初访接续、手机检索和 Vercel 试构建通过。
-- Neon `phase3-ai` 7 个 schema 新增 21 张表，迁移前后 56 张业务表行数一致。部署包 132 个文件，Git 树 `7d1f83f24c0e26b5cbc64c529a91261affbc9f1c`。固定入口的 HTML、JS、CSS、版画与构建结果逐字节一致。匿名访问 302，书房未登录 401，后台编选 403。
-- 云端合成读者在 Chrome 390×844 下用两个公开主题各得到 5 则可读节选，未读上架没有新增足迹。另一期翻到第二则，刷新切刊后续读、归位，重新登录后两期仍在。1440×960 下验证方向键和点书脊切刊，减少动态效果时无飞行动画。临时手记已验证续写、重载和打开，并已清理。主人读取受邀人的刊物、正文均返回 404。未在真机 Safari 验收。
-- 这次真实检索新增 2 笔请求，费用上界增加 ¥0.010000。共享账本累计 4,405 tokens、¥0.043004，待结算或不明 0 笔。继续复用合成账号，复测前先查看用量。
-
-### 0.116 历史回退示例
-
-保留上一版 [d251856](https://echoes-6vvd57p68-echoes23.vercel.app/)。切换域名需重新登录。恢复固定入口时，单独检出部署分支，核对远端仍为 `de65c84`，运行 `git revert --no-edit de65c84` 新增逆向提交。确认树为 `8cbe03dfe72610623654e4a56f6db03b631ea448` 后只快进推送 `codex/echoes-preview`。若已有更新，先重新审查差异。等待 Preview 完成并复验固定入口、登录和回读。旧版会隐藏新增的藏刊和思想轨迹。保留新增表和数据，不重置账本。
+旧部署包和历史验收记录见[迁移前版本](https://github.com/dyingcowboy/Echoes/blob/9a2bb4fd1258a04b19675c7aeddca6a513e7b0ae/deploy/phase4/README.md)。
