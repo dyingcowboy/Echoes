@@ -7,9 +7,9 @@ source_sha=${2:?source SHA}
 previous=${3:?previous Preview SHA}
 mode=${4:---dry-run}
 target=refs/heads/codex/echoes-preview
-[[ "$source_sha" =~ ^[0-9a-f]{40}$ && "$previous" =~ ^[0-9a-f]{40}$ ]]
-[[ "$mode" == --dry-run || "$mode" == --publish ]]
-[[ "$(git rev-parse HEAD)" == "$source_sha" ]]
+[[ "$source_sha" =~ ^[0-9a-f]{40}$ && "$previous" =~ ^[0-9a-f]{40}$ ]] || { echo "Invalid release precondition (line $LINENO)" >&2; exit 1; }
+[[ "$mode" == --dry-run || "$mode" == --publish ]] || { echo "Invalid release precondition (line $LINENO)" >&2; exit 1; }
+[[ "$(git rev-parse HEAD)" == "$source_sha" ]] || { echo "Invalid release precondition (line $LINENO)" >&2; exit 1; }
 python3 -I deploy/phase4/package.py "$pkg" --release
 
 # Build the Git tree without checking out the deployment branch or modifying the source index.

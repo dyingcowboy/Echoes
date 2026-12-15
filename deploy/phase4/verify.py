@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import time
 from http.cookiejar import CookieJar
 from urllib.error import HTTPError
 from urllib.request import Request, HTTPRedirectHandler, HTTPCookieProcessor, build_opener, ProxyHandler
@@ -20,6 +21,16 @@ class NoRedirect(HTTPRedirectHandler):
 def require(ok, message):
     if not ok:
         raise SystemExit(message)
+
+
+class Regression(Exception):
+    """A deterministic product mismatch on a version we have already identified."""
+    deployment = None
+
+
+def expect(ok, reason):
+    if not ok:
+        raise Regression(reason)
 
 
 def identity():
@@ -49,9 +60,13 @@ def client(origin, token):
         except HTTPError as error:
             response = error
         with response:
+            if response.status != expected and path != "/health" and response.status in (200, 201, 202, 204, 404, 405, 422):
+                # Suppress dynamic paths and never use a provider response body as a failure reason.
+                route = "/api/notes" if path.startswith("/api/notes/") else path
+                raise Regression(f"{method} {route} expected {expected}, got {response.status}")
             require(response.status == expected, f"{method} {path} returned HTTP {response.status}")
             if path.startswith("/api/"):
-                require("no-store" in response.headers.get("Cache-Control", ""), "Missing private cache guard")
+                expect("no-store" in response.headers.get("Cache-Control", ""), "Missing private cache guard")
             return response.read() if raw else json.load(response)
     return send
 
@@ -88,59 +103,95 @@ def assets(send, commit):
 
     pattern = rb'(?:src|href)="(/assets/[a-zA-Z0-9_.-]+\.(?:js|css))"'
     paths = re.findall(pattern, file("/index.html"))
-    require(paths and re.findall(pattern, send("/", raw=True)) == paths, "Different Web entry")
+    expect(paths and re.findall(pattern, send("/", raw=True)) == paths, "Different Web entry")
     for path in paths:
         name = path.decode()
-        require(send(name, raw=True) == file(name), f"Asset mismatch {name}")
+        expect(send(name, raw=True) == file(name), f"Asset mismatch {name}")
 
 
 def reader(send):
-    require(send("/api/library", expected=401)["registration"], "Invitation not available")
+    expect(send("/api/library", expected=401)["registration"], "Invitation not available")
     credentials = json.loads(os.environ["ECHOES_QA_READER"])
     require(send("/api/session", "POST", credentials)["signed_in"], "QA login failed")
     try:
         library = send("/api/library")
         require(library["can_invite"] is False and library["capabilities"]["shared_budget"], "QA must be a guest")
-        require(all(isinstance(library[k], list) for k in ("issues", "visits", "notes", "turns")), "Bad library")
-        require("has_examples" in send("/api/pre-read") and "enabled" in send("/api/bulletin/settings"),
+        expect(all(isinstance(library.get(k), list) for k in ("issues", "visits", "notes", "turns")), "Bad library")
+        expect("has_examples" in send("/api/pre-read") and "enabled" in send("/api/bulletin/settings"),
                 "Reading services unavailable")
         visit = send("/initial-visit.html", raw=True)
-        require(b"__READER_CARDS__" not in visit and b'data-setup="save"' in visit, "Unrendered questionnaire")
+        expect(b"__READER_CARDS__" not in visit and b'data-setup="save"' in visit, "Unrendered questionnaire")
         send("/api/issues", "POST", {"question": "x"*501}, expected=422)
         key = str(uuid4())
         path = "/api/notes/" + key
         try:
             send(path, "PUT", {"body": "发布验收 " + key})
-            require(any(note["id"] == key and note["body"] == "发布验收 " + key
+            expect(any(note["id"] == key and note["body"] == "发布验收 " + key
                         for note in send("/api/library")["notes"]), "Note did not persist")
         finally:
             send(path, "DELETE")
-        require(all(note["id"] != key for note in send("/api/library")["notes"]), "Cleanup failed")
+        expect(all(note["id"] != key for note in send("/api/library")["notes"]), "Cleanup failed")
     finally:
         send("/api/session", "DELETE")
     send("/api/library", expected=401)
 
 
 def verify():
-    source, package = os.environ["GITHUB_SHA"], os.environ["DEPLOYED"]
+    source, package = os.environ["EXPECTED_SOURCE"], os.environ["DEPLOYED"]
     require(all(re.fullmatch("[a-f0-9]{40}", x) for x in (source, package)), "Missing version")
     token = identity()
+    deployment = None
     for origin in ORIGINS:
         send = client(origin, token)
         data = send("/health")
         require(data.get("mode") == "preview" and data.get("source") == source
                 and data.get("package") == package and data.get("deployment"), "Unexpected live version")
-        assets(send, package)
-        print(origin, data["deployment"], "source", source, "package", package, "assets verified")
-    reader(client(ORIGINS[0], token))
+        require(deployment is None or deployment == data["deployment"], "Aliases have different deployments")
+        deployment = data["deployment"]
+    try:
+        for origin in ORIGINS:
+            send = client(origin, token)
+            assets(send, package)
+            print(origin, deployment, "source", source, "package", package, "assets verified")
+        reader(client(ORIGINS[0], token))
+    except Regression as error:
+        error.deployment = deployment
+        raise
     print("QA guest login, library, first visit, reading settings, validation, note persistence, cleanup and logout OK")
+
+
+def candidate():
+    # Only two matching failures on the same freshly verified deployment qualify.
+    try:
+        verify()
+        return
+    except Regression as error:
+        first = (error.deployment, str(error))
+    print("::warning::Checking the candidate again after a product mismatch.")
+    time.sleep(12)
+    try:
+        verify()
+    except Regression as error:
+        if error.deployment and (error.deployment, str(error)) == first:
+            with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+                print("regression=true", file=output)
+        raise
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--versions", action="store_true")
+    parser.add_argument("--candidate", action="store_true")
+    args = parser.parse_args()
     try:
-        versions() if parser.parse_args().versions else verify()
+        if args.versions:
+            versions()
+        elif args.candidate:
+            candidate()
+        else:
+            verify()
+    except Regression as error:
+        raise SystemExit(f"Preview contract failed: {error}") from None
     except Exception as error:
         # Third-party exceptions can include credential-bearing URLs or response fragments.
         raise SystemExit("Preview verification failed: " + type(error).__name__) from None

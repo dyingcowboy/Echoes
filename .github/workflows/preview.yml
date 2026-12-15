@@ -62,8 +62,45 @@ jobs:
           echo "run=$run" >> "$GITHUB_OUTPUT"
           echo "[Verified CI](https://github.com/$GITHUB_REPOSITORY/actions/runs/$run) for $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
 
-  publish:
+  baseline:
     needs: select
+    if: inputs.dry_run != true && vars.ECHOES_AUTO_ROLLBACK != 'false'
+    # An unhealthy previous version must never prevent a corrective release.
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    environment: invited-verification
+    permissions:
+      id-token: write
+      statuses: read
+      contents: read
+    outputs:
+      source: ${{ steps.probe.outcome == 'success' && steps.receipt.outputs.source || '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify deployed commit, Vercel receipt and anonymous protection
+        id: receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOYED: ${{ needs.select.outputs.previous }}
+        run: bash deploy/phase4/receipt.sh baseline
+      - name: Verify both aliases, assets and a guest session
+        id: probe
+        env:
+          DEPLOYED: ${{ needs.select.outputs.previous }}
+          EXPECTED_SOURCE: ${{ steps.receipt.outputs.source }}
+          ECHOES_QA_READER: ${{ secrets.ECHOES_QA_READER }}
+        run: |
+          set -eo pipefail
+          python3 -I deploy/phase4/verify.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: failure()
+        run: echo "::warning::Previous Preview could not be verified. Automatic rollback unavailable."
+
+  publish:
+    needs: [select, baseline]
+    if: "!cancelled() && needs.select.result == 'success'"
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -95,7 +132,69 @@ jobs:
 
   verify:
     needs: publish
-    if: needs.publish.outputs.commit != ''
+    if: needs.publish.outputs.commit != '' && inputs.dry_run != true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    environment: invited-verification
+    permissions:
+      id-token: write
+      statuses: read
+      contents: read
+    outputs:
+      regression: ${{ steps.probe.outputs.regression }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify deployed commit, Vercel receipt and anonymous protection
+        id: receipt
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOYED: ${{ needs.publish.outputs.commit }}
+        run: bash deploy/phase4/receipt.sh candidate
+      - name: Verify both aliases, assets and a guest session
+        id: probe
+        env:
+          DEPLOYED: ${{ needs.publish.outputs.commit }}
+          EXPECTED_SOURCE: ${{ steps.receipt.outputs.source }}
+          ECHOES_QA_READER: ${{ secrets.ECHOES_QA_READER }}
+        run: |
+          set -eo pipefail
+          python3 -I deploy/phase4/verify.py --candidate | tee -a "$GITHUB_STEP_SUMMARY"
+
+  rollback:
+    needs: [select, baseline, publish, verify]
+    if: >-
+      !cancelled() && needs.verify.result == 'failure' && needs.verify.outputs.regression == 'true' &&
+      needs.baseline.outputs.source != '' && needs.publish.result == 'success' &&
+      needs.publish.outputs.commit != needs.select.outputs.previous &&
+      inputs.dry_run != true && vars.ECHOES_AUTO_ROLLBACK != 'false'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      commit: ${{ steps.restore.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Restore verified package without rewinding either branch
+        id: restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOYED: ${{ needs.publish.outputs.commit }}
+          PREVIOUS: ${{ needs.select.outputs.previous }}
+          PREVIOUS_SOURCE: ${{ needs.baseline.outputs.source }}
+        run: |
+          set -eo pipefail
+          gh auth setup-git
+          bash deploy/phase4/rollback.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+  recheck:
+    needs: [rollback, baseline]
+    if: "!cancelled() && needs.rollback.result == 'success' && needs.rollback.outputs.commit != ''"
     runs-on: ubuntu-24.04
     timeout-minutes: 9
     environment: invited-verification
@@ -104,41 +203,21 @@ jobs:
       statuses: read
       contents: read
     steps:
-      - name: Check Vercel on the exact commit and confirm anonymous access is protected
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEPLOYED: ${{ needs.publish.outputs.commit }}
-        run: |
-          set -euo pipefail
-          for attempt in {1..36}; do
-            status=$(gh api "repos/$GITHUB_REPOSITORY/commits/$DEPLOYED/statuses" --jq \
-              '[.[] | select(.context == "Vercel" and .creator.login == "vercel[bot]" and (.target_url | startswith("https://vercel.com/echoes23/echoes/")))] | first | .state // "pending"')
-            case "$status" in
-              success) break ;;
-              error|failure) echo "::error::Vercel rejected $DEPLOYED"; exit 1 ;;
-            esac
-            sleep 8
-          done
-          [[ "$status" == success ]] || { echo "::error::No successful Vercel receipt"; exit 1; }
-          current=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/codex/echoes-preview" --jq '.object.sha')
-          [[ "$current" == "$DEPLOYED" ]]
-          for target in "https://echoesroom.vercel.app/" "https://echoes-git-codex-echoes-preview-echoes23.vercel.app/"; do
-            code=$(curl -sS --max-time 20 --retry 2 -o /dev/null -w '%{http_code}' "$target")
-            [[ "$code" == 302 ]] || { echo "::error::Unexpected anonymous status $code on $target"; exit 1; }
-            echo "[Protected Preview]($target) · $DEPLOYED · Vercel success · anonymous $code" >> "$GITHUB_STEP_SUMMARY"
-          done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Read the exact published Web files
+      - name: Verify deployed commit, Vercel receipt and anonymous protection
+        id: receipt
         env:
-          DEPLOYED: ${{ needs.publish.outputs.commit }}
-        run: |
-          git fetch --depth=1 origin refs/heads/codex/echoes-preview
-          test "$(git rev-parse FETCH_HEAD)" = "$DEPLOYED"
-      - name: Verify both versions, assets and a signed-in guest journey
+          GH_TOKEN: ${{ github.token }}
+          DEPLOYED: ${{ needs.rollback.outputs.commit }}
+          PREVIOUS_SOURCE: ${{ needs.baseline.outputs.source }}
+        run: bash deploy/phase4/receipt.sh restored
+      - name: Verify both aliases, assets and a guest session
+        id: probe
         env:
-          DEPLOYED: ${{ needs.publish.outputs.commit }}
+          DEPLOYED: ${{ needs.rollback.outputs.commit }}
+          EXPECTED_SOURCE: ${{ steps.receipt.outputs.source }}
           ECHOES_QA_READER: ${{ secrets.ECHOES_QA_READER }}
         run: |
           set -eo pipefail

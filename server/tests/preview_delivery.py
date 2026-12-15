@@ -112,7 +112,44 @@ def exercise(root, package):
     (stage / "echoes/source.sha").write_text(main + "\n")
     run(first)
     assert tip() != first and output.read_text().strip() == f"commit={tip()}"
-    print("Preview delivery: fast-forward, dry run, no-op, malformed package, schema and stale refs passed.")
+    current = tip()
+    old_source = git("rev-parse", "HEAD^")
+
+    def restore(*, succeeds=False, **values):
+        cfg = dict(env, GITHUB_SHA=main, DEPLOYED=current, PREVIOUS=first, PREVIOUS_SOURCE=old_source)
+        cfg.update(values)
+        previous_tip = tip()
+        result = subprocess.run(["bash", "deploy/phase4/rollback.sh"], cwd=repo, env=cfg,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        assert (result.returncode == 0) == succeeds, result.stdout
+        if not succeeds:
+            assert tip() == previous_tip
+        assert tip("refs/heads/main") == remote_main
+
+    remote_main = main
+    restore(PREVIOUS=current)
+    restore(PREVIOUS_SOURCE=main)
+    restore(DEPLOYED="bad")
+    restore(PREVIOUS=old_source)
+    restore(succeeds=True)
+    assert git("rev-parse", tip() + "^") == current
+    assert git("rev-parse", tip() + "^{tree}") == git("rev-parse", first + "^{tree}")
+    restore()  # A rerun cannot overwrite a newer Preview.
+    assert not git("status", "--porcelain")
+    # Restore must refuse a new schema even when the source and Preview tips are exact.
+    first = tip()
+    sql = repo / "server/echoes/schema.sql"
+    sql.write_text(sql.read_text() + "\n-- mock schema revision\n")
+    schema = subprocess.check_output(["python3", "deploy/phase4/package.py", "--schema-digest"], cwd=repo, env=env)
+    (repo / "deploy/phase4/schema.sha256").write_bytes(schema)
+    git("commit", "-qam", "schema revision")
+    remote_main = main = git("rev-parse", "HEAD")
+    git("push", "-q", "origin", "HEAD:main")
+    (stage / "echoes/source.sha").write_text(main + "\n")
+    run(first)
+    current = tip()
+    restore()
+    print("Preview delivery and recovery: stale refs, no-op, malformed packages, schema and exact restoration passed.")
 
 
 if __name__ == "__main__":
