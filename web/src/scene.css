@@ -1,7 +1,8 @@
 main.page:has(.room-stage){width:100%;max-width:1600px;margin:0 auto}
 .study-pages:has(.room-stage){max-width:none}
 .room-stage{position:relative;isolation:isolate;container-type:size;width:100%;height:calc(100svh - 76px);min-height:360px;overflow:hidden;background:#292a25}
-.room-world{position:absolute;width:max(100cqw,150cqh);aspect-ratio:1.5;left:50%;top:50%;transform:translate(-50%,-50%)}
+/* Crop around the desk so the print and its hotspots stay together in short windows. */
+.room-world{position:absolute;width:max(100cqw,150cqh);aspect-ratio:1.5;left:50%;top:70%;transform:translate(-50%,-70%)}
 .room-background{display:block;width:100%;height:100%;object-fit:cover}
 /* The eye centres are coordinates on each print, independent of the viewport crop. */
 .cat-blink{position:absolute;inset:0;pointer-events:none}
@@ -43,7 +44,7 @@ main.page:has(.room-stage){width:100%;max-width:1600px;margin:0 auto}
 .furniture span{position:absolute;top:calc(50% + 12px);background:#24261fe8;color:#fff0cf;padding:.1em .65em;border-radius:1em;font:500 .85rem/1.55 var(--serif);opacity:0}
 .furniture:is(:hover,:focus-visible,.show-label) span{opacity:1}
 .target-shelf{left:2%;top:52%;width:27%;height:31%}
-.target-desk{left:50%;top:74%;width:41%;height:16%}
+.target-desk{left:56%;top:70%;width:26%;height:12%}
 .target-cat{left:70%;top:43%;width:16%;height:27%}
 .placed-page,.framed-print{position:absolute;transform:translate(-50%,-50%) rotate(-4deg);box-shadow:2px 3px 5px #21180f75}
 .placed-page{z-index:2;display:grid;place-items:center;width:clamp(35px,4%,64px);height:clamp(23px,2.5vw,42px);background:linear-gradient(100deg,#b8a37d,#fff0c9);border:1px solid #8e7246;color:#345e49;text-decoration:none}
@@ -75,7 +76,7 @@ main.page:has(.room-stage){width:100%;max-width:1600px;margin:0 auto}
 .room-panel .room-columns{display:block}
 @media(orientation:portrait){
  .room-stage{height:calc(100svh - 60px);min-height:360px}
- .room-world{width:max(100cqw,66.667cqh);aspect-ratio:2/3;left:35%;transform:translate(-35%,-50%)}
+ .room-world{width:max(100cqw,66.667cqh);aspect-ratio:2/3;left:35%;top:75%;transform:translate(-35%,-75%)}
  .cat-blink::before,.cat-blink::after{left:71.8%;top:42.2%;width:2.3%;height:1.3%;background:linear-gradient(#231c18 50%,#141412 70%,#30261e 85%)}
  .cat-blink::after{left:75.7%;top:41.6%}
  .cat-aside{right:34.5%;bottom:59%;max-width:62cqw}
@@ -100,10 +101,10 @@ main.page:has(.room-stage){width:100%;max-width:1600px;margin:0 auto}
  .room-stage .room-sign{bottom:6px}
  .room-sign h1{position:absolute;clip-path:inset(50%)}
  .room-toolbar{top:5px;left:1rem;right:auto}
- .room-world{top:56%;transform:translate(-50%,-56%)}
- .target-desk{top:calc(56% + 26cqh);height:44px;left:42%;width:26%}
+ .cat-aside{bottom:min(53%,calc(30% + 70cqh - 44px))}
+ .target-desk{top:calc(74% - 22px);height:44px;left:53%;width:22%}
  .target-desk span,.target-shelf span{top:auto;bottom:calc(50% + 10px)}
- .page-desk{top:calc(56% + 24cqh);left:65%}
+ .page-desk{top:76%;left:73%}
 }
 .room-stage[data-paused=true] .room-world :is(.room-light,.tea-steam path),
 .room-stage[data-paused=true] :is(.window-air,.cat-blink)::before,

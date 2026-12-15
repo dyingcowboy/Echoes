@@ -154,7 +154,7 @@ export function IssueOpening({issue,from,refresh,children}:{issue:Issue;from:str
     contents?.focus({preventScroll:true});
     contents?.scrollIntoView?.({block:'start'});
   }
-  const cover=<div className="issue-binding"><Volume book={book} href="" choose={showContents} solo/></div>;
+  const cover=<div className="issue-binding"><Volume book={book} choose={showContents} solo/></div>;
   const title=<><small>回响文化杂志　／　№ {book.number}</small>
     <h1>{book.title}</h1>
     {issue.title && issue.title!==issue.question && <p className="issue-question">{issue.question}</p>}

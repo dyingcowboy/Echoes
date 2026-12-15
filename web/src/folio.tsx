@@ -9,10 +9,13 @@ const inks = [
 const subjects = [/海洋|航海|船|海岸|大海/, /火车|列车|铁路/, /山|森林|信鸽/, /民谣|吉他|音乐|爵士/, /帕特森|公交|巴士/, /灯塔/, /猫/, /窗|房间|霍普/, /星空|宇宙|天文/];
 const pad = (n:number)=>String(n).padStart(2,'0');
 
-export function periodical(issue:IssueSummary) {
-  const n=issue.number||1;
-  const art=subjects.findIndex(pattern=>pattern.test(issue.question));
-  return {id:issue.id, title:issue.title||issue.question, number:pad(n), art:art<0?(n-1)%9:art, notebook:false};
+export function periodical(issue:Pick<IssueSummary,'id'|'title'|'question'|'number'>) {
+  // A daily edition has a date before it has an issue number. Keep its print after opening.
+  const day=/^每日选读 · \d{4}-\d{2}-(\d{2})$/.exec(issue.question);
+  const n=day?Math.max(1,Number(day[1])):issue.number||1;
+  const title=issue.title||issue.question;
+  const art=subjects.findIndex(pattern=>pattern.test(day?title:issue.question));
+  return {id:issue.id,title,number:issue.number?pad(issue.number):'',art:art<0?(n-1)%inks.length:art,notebook:false};
 }
 
 export function notebook(note:Note, n:number) {
@@ -38,7 +41,7 @@ let departure:Snapshot|undefined;
 export function captureFolio() {
   if(reduced() || !Element.prototype.animate){departure=undefined;return;}
   document.querySelectorAll('.folio-flight').forEach(node=>node.remove());
-  const face=document.querySelector<HTMLElement>('.folio-current');
+  const face=document.querySelector<HTMLElement>('.saved-issues .folio-current, .issue-opening .folio-current');
   const spread=document.querySelector<HTMLElement>('[data-spread]');
   if(!/^#\/(?:read\/|media\b|issue\/|study\/(?:reunion|thoughts|issues|note)\b)/.test(location.hash)) {
     departure=undefined;
@@ -119,7 +122,8 @@ export function Spread({id,children,back,style}:{id:string;children:React.ReactN
   return <div ref={ref} className="folio-spread" data-spread={id} style={style}>{children}</div>;
 }
 
-export function Volume({book,d=0,href,choose,solo=false}:{book:Binding;d?:number;href:string;choose?:()=>void;solo?:boolean}) {
+type OpenVolume=string|(()=>void);
+export function Volume({book,d=0,open,choose,solo=false}:{book:Binding;d?:number;open?:OpenVolume;choose?:()=>void;solo?:boolean}) {
   const ref=useRef<HTMLDivElement>(null);
   const last=useRef(d);
   useLayoutEffect(()=>{
@@ -157,14 +161,15 @@ export function Volume({book,d=0,href,choose,solo=false}:{book:Binding;d?:number
       <span className="folio-spine"><b>{number}</b><strong style={{fontSize:Math.max(.034,Math.min(.054,.435/size))+'em'}}>{heading}</strong>{!book.face && size<=6 && <i>{notebook?'Journal':'Review'}</i>}
         <em>{notebook?'✳':['✧','❦','✳','✥','✦','✧','✴','✤','✦'][book.art]}</em><small>Echoes</small></span>
       <span className={'folio-face'+(!d?' issue-cover':'')}>
-        {book.face || <><span className="folio-imprint"><span>回响 <i>Echoes</i></span><small>{notebook?'手记':'№'} {number}</small></span>
+        {book.face || <><span className="folio-imprint"><span>回响 <i>Echoes</i></span>{number && <small>{notebook?'手记':'№'} {number}</small>}</span>
         <strong style={{fontSize:font+'em'}}>{heading}</strong>
         <i>{subtitle}</i><span className="folio-print"/></>}
       </span>
     </span>
     {d ? <button type="button" tabIndex={-1} aria-label={'选中《'+title+'》'} onClick={choose}/> :
       solo && choose ? <button type="button" aria-label={'查看《'+title+'》目录'} onClick={choose}/> :
-      href && <a href={href} aria-label={'翻开《'+title+'》'} draggable={false}/>}
+      typeof open==='function' ? <button type="button" aria-label={'翻开《'+title+'》'} onClick={open}/> :
+      open && <a href={open} aria-label={'翻开《'+title+'》'} draggable={false}/>}
   </div>;
 }
 
@@ -172,29 +177,46 @@ export function Rack({books,selected,link,actions,label,param}:{books:Binding[];
   label?:string;param?:string;
   actions:(id:string)=>React.ReactNode}) {
   const [current,setCurrent]=useState(selected);
-  const rack=useRef<HTMLDivElement>(null);
-  const grip=useRef<{x:number;y:number;drag:boolean}|null>(null);
-  const suppress=useRef(false);
   useEffect(()=>setCurrent(selected),[selected]);
-  const n=books.length, pos=Math.max(0,books.findIndex(book=>book.id===current));
+  const pos=Math.max(0,books.findIndex(book=>book.id===current));
   const item=books[pos];
+  if(!item)return null;
   function select(index:number) {
-    const next=books[(index+n)%n];
+    const next=books[index];
     const params=new URLSearchParams(location.hash.split('?')[1]);
     params.set(param || (item.notebook?'note':'issue'),next.id);
     history.replaceState(history.state,'',location.hash.split('?')[0]+'?'+params);
     setCurrent(next.id);
+  }
+  return <>
+    <VolumeRack books={books} pos={pos} onSelect={select} open={link(item.id)} pageKeys label={label || (item.notebook?'思想手记':'我的藏刊')}/>
+    <div className="issue-tools">{actions(item.id)}</div>
+  </>;
+}
+
+export function VolumeRack({books,pos,onSelect,open,label,pageKeys=false}:{books:Binding[];pos:number;onSelect:(index:number)=>void;
+  open:OpenVolume;label?:React.ReactNode;pageKeys?:boolean}) {
+  const rack=useRef<HTMLDivElement>(null);
+  const grip=useRef<{x:number;y:number;drag:boolean}|null>(null);
+  const suppress=useRef(false);
+  const n=books.length,item=books[pos];
+  function select(index:number) {
+    onSelect((index+n)%n);
   }
   useEffect(()=>{
     function key(e:KeyboardEvent) {
       if(e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented || !item ||
          (e.target as HTMLElement)?.closest?.('input,textarea,select,dialog,[contenteditable]'))return;
       const stage=rack.current!;
+      if(!pageKeys && !(e.target instanceof Node && stage.contains(e.target)))return;
       if(stage.getBoundingClientRect().bottom<0 || document.querySelector('dialog[open]'))return;
       if(n>1 && (e.key==='ArrowRight'||e.key==='ArrowLeft')){
         e.preventDefault();select(pos+(e.key==='ArrowRight'?1:-1));
         stage.focus({preventScroll:true});
-      } else if(e.key==='Enter' && (e.target===stage || e.target===document.body))location.hash=link(item.id);
+      } else if(e.key==='Enter' && (e.target===stage || e.target===document.body)){
+        if(typeof open==='function')open();
+        else location.hash=open;
+      }
     }
     window.addEventListener('keydown',key);
     return ()=>window.removeEventListener('keydown',key);
@@ -229,15 +251,14 @@ export function Rack({books,selected,link,actions,label,param}:{books:Binding[];
         {books.map((book,i)=>{
           const half=Math.floor(n/2);
           const d=(i-pos+n+half)%n-half;
-          return Math.abs(d)<=7 && <Volume key={book.id} book={book} d={d} href={d?'':link(item.id)} choose={()=>select(i)}/>;
+          return Math.abs(d)<=7 && <Volume key={book.id} book={book} d={d} open={open} choose={()=>select(i)}/>;
         })}
       </div>
     </div>
     <div className="rack-index">
       {n>1 && <button type="button" aria-label={item.notebook?'上一本':item.face?'上一条':'上一期'} onClick={()=>select(pos-1)}>←</button>}
-      <div aria-live="polite"><span>{label || (item.notebook?'思想手记':'我的藏刊')}　{pad(pos+1)} / {pad(n)}</span><strong>{item.title}</strong></div>
+      <div aria-live="polite">{label && <span>{label}　{pad(pos+1)} / {pad(n)}</span>}<strong>{item.title}</strong></div>
       {n>1 && <button type="button" aria-label={item.notebook?'下一本':item.face?'下一条':'下一期'} onClick={()=>select(pos+1)}>→</button>}
     </div>
-    <div className="issue-tools">{actions(item.id)}</div>
   </>;
 }

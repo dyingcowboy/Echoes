@@ -30,11 +30,22 @@ diff -qr -x initial-art "$tmp/local" "$pkg/reader_web"
 "$python_bin" -IB server/tests/preview_package.py "$pkg"
 "$python_bin" -IB server/tests/preview_package.py "$pkg" --production
 "$python_bin" -IB server/tests/preview_package.py "$pkg" --wrong-ref
+case "${2:-full}" in
+  visual|backend)
+    NODE_PATH="$PWD/web/node_modules" node server/tests/reader.cjs "$pkg/reader_web"
+    exit 0 ;;
+esac
 for suite in intro-transfer reader talk thought-flow issue-shelf; do
   NODE_PATH="$PWD/web/node_modules" node "server/tests/$suite.cjs" "$pkg/reader_web"
 done
 NODE_PATH="$PWD/web/node_modules" node server/tests/mobile-magazine.cjs "$pkg/reader_web" --invited
 NODE_PATH="$PWD/web/node_modules" node server/tests/preread.cjs "$pkg/reader_web" --cloud
+if [[ ${2:-full} == web ]]; then
+  for suite in physical-editions living-study; do
+    NODE_PATH="$PWD/web/node_modules" node "server/tests/$suite.cjs" "$tmp/local"
+  done
+  exit 0
+fi
 pg=$(docker run -d --rm -e POSTGRES_DB=echoes_phase2 -e POSTGRES_HOST_AUTH_METHOD=trust \
     -p 127.0.0.1::5432 postgres:17-alpine)
 for i in {1..40}; do
