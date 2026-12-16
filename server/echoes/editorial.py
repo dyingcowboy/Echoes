@@ -21,41 +21,62 @@ def clipped(value, limit):
     return value.strip()[:limit] if isinstance(value, str) else ""
 
 
-# A public-domain issue, stored only when opened in the current reader's room.
-NIGHT_VOYAGE = [
-    ("峨眉山月歌", "峨眉山月歌", "李白", "峨眉山月半轮秋，影入平羌江水流。", "夜发清溪向三峡，思君不见下渝州。",
-     "先跟着地名读一遍。清溪、三峡、渝州，一句比一句走得远，只有水里的半轮月亮始终跟着船。"),
-    ("楓橋夜泊", "枫桥夜泊", "张继", "月落乌啼霜满天，江枫渔火对愁眠。", "姑苏城外寒山寺，夜半钟声到客船。",
-     "船停了，月也落了。读到结尾，留心那个「到」字。还在赶路的，只剩一阵钟声。"),
-    ("泊船瓜洲", "泊船瓜洲", "王安石", "京口瓜洲一水间，钟山只隔数重山。", "春风自绿江南岸，明月何时照我还。",
-     "「一水」「只隔」，归途听来近在咫尺。可最后一句问起归期，眼前这段水路忽然变长了。"),
-]
+# This issue is written to the reader's room only when opened. No search or model calls.
+FEATURED_TITLE = "醉乡民谣"
+LLEWYN_REVIEWS = (
+    {
+        "title": "谁来唱迈克的那一部分？",
+        "reason": "从唱片到饭桌，再到煤气灯咖啡馆，听三遍《Fare Thee Well》。",
+        "url": "https://www.criterion.com/current/posts/7033-the-valedictory-anthem-that-takes-us-inside-inside-llewyn-davis",
+        "reference": {"byline": "Nate Chinen", "publisher": "Criterion"},
+        "blocks": [
+            "第一次听《Fare Thee Well》，唱针落下，勒维恩和迈克还在一起唱歌。唱片有一种奇怪的本事。迈克已经不在人世了。只要把唱针挪回去，他每次都能准时进来。",
+            "第二次在饭桌边。勒维恩唱到副歌，莉莲自然地接过迈克的声部。他一下子停了。她还记得迈克的声部，连什么时候进来都记得。偏偏是这份熟悉，让这顿饭吃不下去了。",
+            "到了煤气灯咖啡馆，勒维恩独自唱完了这首歌。我听到副歌，竟也在心里替他接了一句。原来饭桌上那件惹他发火的事，电影已经教会我做了。",
+        ],
+    },
+    {
+        "title": "唱片封面上，原来就有一只猫",
+        "reason": "科恩兄弟讲了一个连他们自己也没料到的巧合。",
+        "url": "https://freshairarchive.org/segments/coen-bros-writing-lebowski-and-literally-herding-cats",
+        "reference": {"byline": "Terry Gross", "publisher": "Fresh Air"},
+        "blocks": [
+            "把戴夫·范·朗克的唱片《Inside Dave Van Ronk》翻到正面。先看站在门口的歌手，再把视线往下移一点。门口还有一只猫。",
+            "特里·格罗斯在访谈里问科恩兄弟，勒维恩抱着的猫是不是从这里来的。兄弟俩说，拍片时他们连相似的门廊都去找过，却一直没留意那只猫。直到后期制作，美术指导指给他们看，他们才吓了一跳。",
+            "我喜欢这个看漏了的细节。知道电影里有只叫尤利西斯的猫，再看那张老唱片，几乎一眼就能找到它。我们以为自己认出了电影的来处，其实是电影改变了我们看一张旧照片的顺序。",
+        ],
+    },
+    {
+        "title": "那句「再见」说给谁听？",
+        "reason": "再走一遍后巷，留心那辆开走的出租车。",
+        "url": "https://www.bostonreview.net/articles/alan-stone-coen-inside-llewyn-davis/",
+        "reference": {"byline": "Alan A. Stone", "publisher": "Boston Review"},
+        "blocks": [
+            "第一次走进后巷，我们刚听勒维恩唱完歌。一个穿西装的男人等在那里，动手打了他。只隔着一道门，一个值得满屋子人安静下来听的人，怎么就挨了这顿打？",
+            "第二次走进后巷，我们已经听过勒维恩在台下起哄。台上那位女歌手想把歌唱完，台下偏有个声音不肯放过她。等在后巷的是她丈夫。再看这一拳，我想起的是她站在台上的那几分钟。",
+            "男人坐上出租车。勒维恩望着车子，说了句「Au revoir」。对方已经走了，听得最清楚的是我们。电影到这里才肯放人，偏偏留下一句下回见。",
+        ],
+    },
+)
 
 
 def featured_edition():
-    rows = [dict(url="https://zh.wikisource.org/wiki/" + slug, title=title, byline=author,
-                 publisher="维基文库", date="", excerpt=first, lines=[first, last], reason=reason)
-            for slug, title, author, first, last, reason in NIGHT_VOYAGE]
-    issue = db.stable_id("night-voyage-v1")[:32]
-    title = "夜航三帖"
-    query = "同一轮月，怎么照见三条不同的船？"
-    intro = "AI 编选 · 从李白的江水，到张继的钟声，再到王安石的归期。三首诗依维基文库所录版本转为简体。"
+    issue = db.stable_id("inside-llewyn-davis-v1")[:32]
+    query = "《醉乡民谣》回到开头时，什么变了？"
+    intro = "跟着勒维恩走一星期，再回到煤气灯咖啡馆。听一首歌，看一张唱片封面，等一句迟来的告别。"
     with db.transaction() as c:
         inserted = c.execute("""INSERT INTO editions(id,question,title,introduction,created_at)
                      VALUES(%s,%s,%s,%s,%s) ON CONFLICT(id) DO NOTHING RETURNING id""",
-                     (issue, query, title, intro, db.now())).fetchone()
+                     (issue, query, FEATURED_TITLE, intro, db.now())).fetchone()
         if not inserted:
             return {"id": issue}
         c.execute("""INSERT INTO jobs(id,state,run,taste,error)
                      VALUES(%s,'ready',%s,'','')""", (issue, uuid4().hex))
-        for n, row in enumerate(rows):
-            rev = db.store_article(c, row["url"], row["title"], row["lines"], "full", row)
-            paragraph = db.stable_id(rev, 0)
-            c.execute("""INSERT INTO edition_sources(edition_id,ordinal,url,title,excerpt,reason,
-                         publisher,source_date,kind,paragraph_id,byline)
-                         VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
-                      (issue, n, row["url"], row["title"], row["excerpt"], row["reason"],
-                       row["publisher"], row["date"], "古诗", paragraph, row["byline"]))
+        for review in LLEWYN_REVIEWS:
+            ref = review["reference"]
+            publish(c, issue, dict(review, kind="编者影评", byline="尤利西斯", publisher="回响",
+                            quote=review["blocks"][0], excerpt="", image="", caption="", date="",
+                            notice=f"参考原刊 · {ref['byline']} · {ref['publisher']}"))
     return {"id": issue}
 
 

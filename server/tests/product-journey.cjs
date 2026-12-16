@@ -182,7 +182,7 @@ async function api(page,method,path,data,status=200) {
     assert.equal(await page.locator('.roam-cat').count(),0);
     await page.getByLabel('逛逛别人的书房').tap();
     assert.equal(await page.locator('.visit-room [role=status]').textContent(),'敬请期待');
-    assert.match(await page.locator('.roam-pick').textContent(),/夜航三帖/);
+    assert.match(await page.locator('.roam-pick').textContent(),/醉乡民谣/);
     await fits();
     const question='火车经过站台时，诗人想起的都是哪些地方？';
     await page.locator('#roam-query').fill(question);
@@ -368,21 +368,29 @@ async function api(page,method,path,data,status=200) {
     await page.locator('.roam-pick .folio-current button').tap();
     await page.locator('.issue-opening').waitFor();
     const featured=new URL(page.url()).hash.split('/').at(-1);
-    const poems=await api(page,'GET','issues/'+featured);
-    assert.equal(poems.title,'夜航三帖');
-    assert.equal(poems.sources.length,3);
-    assert.equal(poems.saved,false);
+    const film=await api(page,'GET','issues/'+featured);
+    assert.equal(film.title,'醉乡民谣');
+    assert.deepEqual(film.sources.map(s=>s.title),['谁来唱迈克的那一部分？','唱片封面上，原来就有一只猫','那句「再见」说给谁听？']);
+    for(const source of film.sources){
+      assert.equal(source.coverage,'editorial');
+      assert.equal(source.kind,'编者影评');
+      const article=await api(page,'GET','articles/'+source.revision);
+      assert.equal(article.paragraphs[0].id,source.first_paragraph);
+      assert.equal(article.paragraphs.length,3);
+      assert.match(article.notice,/参考原刊/);
+    }
+    assert.equal(film.saved,false);
     assert.equal(await page.locator('.issue-opening .folio-volume').count(),1);
     assert.doesNotMatch(await page.locator('.issue-progress').textContent(),/检索节选/);
     if(invited)await api(host,'GET','issues/'+featured,undefined,404);
-    const again=await api(page,'POST','roam/search',{query:'夜航三帖',edition:true,featured:true});
+    const again=await api(page,'POST','roam/search',{query:'醉乡民谣',edition:true,featured:true});
     assert.equal(again.id,featured);
     assert.equal((await library()).issues.length,3);
     const contents=page.locator('.magazine-contents a');
-    assert.equal(await contents.count(),poems.sources.length);
+    assert.equal(await contents.count(),film.sources.length);
     await contents.nth(1).tap();
     await page.locator('.reader-issue .shelf-control button').tap();
-    assert(page.url().includes(poems.sources[1].first_paragraph));
+    assert(page.url().includes(film.sources[1].first_paragraph));
     await page.getByText('已保存到书架',{exact:true}).waitFor();
     assert((await library()).issues.find(i=>i.id===featured).saved);
     const missing=await api(page,'POST','roam/search',{query:'只有摘要',edition:true});

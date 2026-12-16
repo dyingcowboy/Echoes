@@ -48,7 +48,9 @@ export function ProgramArt({url,image,caption,medium}:{url:string;image?:string;
   </span>;
 }
 
-const feature = {title:'夜航三帖',question:'同一轮月，怎么照见三条不同的船？'};
+const feature = {title:'醉乡民谣',question:'《醉乡民谣》回到开头时，什么变了？'};
+// Retired standing issues remain in the study, outside the pool of past recommendations.
+const previousFeature = {title:'夜航三帖',question:'同一轮月，怎么照见三条不同的船？'};
 
 export function Daily({library,refresh,run}:{library:Library;refresh:()=>Promise<void>;run:Run}){
   if(isPreview)return <PreviewEdition library={library}/>;
@@ -89,10 +91,12 @@ function Recommendation({library,refresh,run}:{library:Library;refresh:()=>Promi
   const question=daily?'每日选读 · '+daily.day:'';
   const published=daily && issues.find(x=>x.question===question && x.title===daily.title);
   const special=issues.find(x=>x.title===feature.title && x.question===feature.question);
-  const archive=issues.filter(x=>x!==special && x!==published && !x.saved && x.state==='ready' && x.shelf_readable && x.lead_title);
+  const archive=issues.filter(x=>x!==special && x!==published &&
+    !(x.title===previousFeature.title && x.question===previousFeature.question) &&
+    !x.saved && x.state==='ready' && x.shelf_readable && x.lead_title);
   const books=archive.map(periodical);
   if(daily)books.unshift(periodical(published || {id:daily.day,title:daily.title,question}));
-  if(!books.length)books.push(periodical(special || {...feature,id:'night-voyage'}));
+  if(!books.length)books.push(periodical(special || {...feature,id:'inside-llewyn-davis'}));
   const pos=Math.max(0,books.findIndex(book=>book.id===selected));
   const book=books[pos];
   const current=pos===0?daily:null;
@@ -121,7 +125,7 @@ function Recommendation({library,refresh,run}:{library:Library;refresh:()=>Promi
     <VolumeRack books={books} pos={pos} onSelect={i=>{if(!opening.current)select(books[i].id);}} open={open}/>
     <button className={current?'bulletin-cover':'pick-letter'} type="button" disabled={busy} onClick={open}>
       <span>{current?current.intro || current.publisher:
-        lead?'首篇 · '+lead:'李白、张继、王安石，三条船上的月亮。'}</span>
+        lead?'首篇 · '+lead:'一首歌，一只猫，一句「再见」。'}</span>
       <b>{busy?'正在翻开…':'翻开本期'}{current && ' · '+current.count+' 则'} <Glyph name="arrow"/></b>
     </button>
   </section>;

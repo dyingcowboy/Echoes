@@ -26,6 +26,9 @@ w.setTimeout=(callback,ms,...args)=>{
 const automatic=[{name:'放映室',url:'https://film.example.org/feed'},{name:'剧场',url:'https://stage.example.org/feed'}];
 let subscriptions={enabled:true,feeds:[],topics:[],muted:[],version:0};
 library.bulletin={feature:null};
+// A returning reader opened the old standing issue but never saved it.
+library.issues.push({id:'voyage',title:'夜航三帖',question:'同一轮月，怎么照见三条不同的船？',
+  state:'ready',shelf_readable:true,lead_title:'峨眉山月歌',saved:false});
 const invited=process.argv[3]==='--invited';
 if(invited)library.capabilities={registration:true,shared_budget:true,scheduled:true};
 if(invited)library.can_invite=false;
@@ -159,7 +162,11 @@ function typeText(selector,text){
   assert.equal(find('.roam-media').hash,'#/media');
   assert.equal(find('.roam-search + .roam-media'),find('.roam-media'));
   assert.ok(find('.visit-room'));
-  assert.match(find('.roam-pick').textContent,/夜航三帖/);
+  assert.match(find('.roam-pick').textContent,/醉乡民谣/);
+  assert.doesNotMatch(find('.roam-pick').textContent,/夜航三帖|峨眉山月歌/);
+  assert.match(find('.pick-letter').textContent,/一首歌，一只猫，一句「再见」/);
+  assert.equal(find('.roam-pick .folio-current').style.getPropertyValue('--cloth'),'#d7a347');
+  library.issues.pop();
   assert.ok(find('.roam-pick .folio-current:only-child .folio-face .folio-print'));
   assert.equal(find('.roam-pick .folio-imprint small,.roam-pick .rack-index button'),null);
   assert.doesNotMatch(d.body.textContent,/云端测试|检索节选编成|文化画像|初访问卷|阅读样文|我的藏刊|我的手记|我的摘录|影音收藏|账号与退出|邀请新读者/);

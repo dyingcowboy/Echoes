@@ -201,7 +201,7 @@ def create_issue(body:IssueQuestion,tasks:BackgroundTasks):
     _require_editions()
     query=body.question.strip()
     if body.featured:
-        if query != "夜航三帖" or body.origin or body.previous_question:
+        if query != editorial.FEATURED_TITLE or body.origin or body.previous_question:
             raise db.Problem("这期推荐暂不可用。",404)
         return editorial.featured_edition()
     if not query:

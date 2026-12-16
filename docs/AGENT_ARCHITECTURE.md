@@ -39,7 +39,7 @@
 | --- | --- | --- |
 | [对谈](../server/echoes/dialogue.py)统一召回、组装模型输入和保存 | 一次更正可能从另一个入口或历史摘要再次出现 | 先统一哪些证据可用，保留共用的流式传输、[引文核对](../server/echoes/dialogue.py#L252)和保存逻辑 |
 | [手动编刊](../server/echoes/editorial.py)已有选材计划、进度、批次检查和分段写入 | 读者主动提问和定时选读有不同的来源与费用边界 | 手动编刊保留[当前批次检查](../server/echoes/editorial.py)。每日选读在读者翻开时复用[刊物写入](../server/echoes/editorial.py) |
-| 两版的[每日选读](../server/echoes/bulletin.py)都可在浏览器关闭时运行 | 自然跨日送达与长期选材质量仍待观察 | [漫游](../web/src/daily.tsx#L58)只读已备好的封面。两端没有封面时沿用往期荐读或《夜航三帖》 |
+| 两版的[每日选读](../server/echoes/bulletin.py)都可在浏览器关闭时运行 | 自然跨日送达与长期选材质量仍待观察 | [漫游](../web/src/daily.tsx#L58)只读已备好的封面。两端没有封面时沿用往期荐读或常设刊《醉乡民谣》 |
 | 已有[书房选择](../server/echoes/db.py#L63)、[费用预留与结算](../server/echoes/db.py#L197)、[阅读和收藏记录](../server/echoes/schema.sql#L26) | 后台无法继承用户会话，迟到结果可能过期 | 每次事务重新绑定书房，复核订阅版本。付费请求沿用各环境账本 |
 
 ## 模块分工
