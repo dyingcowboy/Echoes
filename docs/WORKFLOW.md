@@ -62,14 +62,19 @@
 | --- | --- |
 | 本地迭代 | 启动下方开发模式。文字改动读回检查，页面改动试相应交互，类型检查用 `pnpm --dir web exec tsc --noEmit`。后端只跑相关用例，例如 `PYTHONPATH=server:. .venv/bin/python -m unittest server.tests.test_repository`。 |
 | 手机试用 | 检查 `git log --oneline origin/main..HEAD`、`git diff --stat origin/main..HEAD` 和中间提交。仓库公开，确认用户授权且分支为可信的 `codex/*` 后运行 `git push -u origin HEAD`。从该提交的 Vercel 状态取链接，核对版本、访问保护并走一遍修改的操作。 |
-| 正式发布 | 在干净候选上运行 `python3 scripts/ci_scope.py "$(git merge-base origin/main HEAD)"`，按下方分级验收，确认同一 SHA 的 GitHub 检查通过。已有同一干净提交的结果可以复用。合入后再次核对目标和授权，获准才执行 `git push origin main`。 |
+| 正式发布 | 按下方分级验收干净候选。复用同一提交的有效结果，无需为了跑 CI 推送分支。合入后核对目标和授权，获准才执行 `git push origin main`。 |
 | 发布验收 | 推送即触发 Production，主线 CI 的 `Verify Production` 是发布后的验收。按[部署说明](../deploy/README.md)分别核实 CI、版本与登录读写。发生问题时先停止后续推送，按[恢复步骤](RELEASE_SAFETY.md)处理。 |
 
 变更默认分支或语言统计时另查[源码与仓库展示](AI_NATIVE_ENGINEERING.md#10-源码与仓库展示)。日常发布不需要重做这些检查。
 
 ### 分级验收
 
-在锁定依赖已安装的干净工作树中，令 `level=$(python3 scripts/ci_scope.py "$(git merge-base origin/main HEAD)")`。所有级别运行 `bash deploy/phase4/test.sh "$(mktemp -d)" "$level"`。visual 覆盖指定文档和 CSS，检查双端构建、路由与阅读冒烟。web 增加页面交互回归。backend 另跑 `bash scripts/check-ci.sh backend`，用临时数据库验证 Python 用例。full 另跑 `bash scripts/check-ci.sh`，覆盖双端真实数据库和浏览器流程。跨前后端、权限、迁移、发布、未知范围和手动 CI 均用 full。开发分支对比与主线的共同祖先，主线对比推送前版本，历史不足时全量。
+普通改动按实际影响选择检查。文案和样式直接预览，页面交互跑 `pnpm --dir web run build` 并实测改动路径，后端跑相关用例，提示词和选稿逻辑再用代表性样例核对结果。开发分支推送与 PR 不自动跑 Echoes CI。
+
+用 `git diff --stat origin/main...HEAD` 核对完整范围，可用 `python3 scripts/ci_scope.py "$(git merge-base origin/main HEAD)"` 辅助判断。权限、数据隔离、迁移、计费、共享架构、发布流程、跨端联动和无法判断影响的改动，合入前完成一次完整回归。按[发布安全约定](RELEASE_SAFETY.md)安排独立审查。
+
+- 本地已安装锁定依赖时，运行 `bash scripts/check-ci.sh` 和 `bash deploy/phase4/test.sh`，可并行。
+- 也可在已推送且包含新版工作流的可信分支手动运行 `gh workflow run ci.yml --ref "$(git branch --show-current)"`，确认两项通过且运行提交与候选一致。手动检查不调用正式站验收。
 
 发布时用 `gh run view RUN_ID --json headSha,jobs` 跟进对应提交。Ready to try 成功且仍为当前主线时立即在聊天发送 https://echoesroom.vercel.app/ 和检查状态，继续用 `gh run watch RUN_ID --exit-status` 跟进并报告最终结果。仅有部署回执不能确认线上版本。
 

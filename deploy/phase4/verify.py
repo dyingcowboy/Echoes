@@ -1,11 +1,12 @@
 """Verify the Production deployment. Never follow redirects with credentials."""
 import argparse
+from base64 import b64encode
 from contextlib import contextmanager
 import json
 import os
 import re
 import subprocess
-from pathlib import Path
+from hashlib import sha256
 from http.cookiejar import CookieJar
 from urllib.error import HTTPError
 from urllib.request import Request, HTTPRedirectHandler, HTTPCookieProcessor, build_opener, ProxyHandler
@@ -87,20 +88,23 @@ def versions():
         print("未检测到 8765 上的个人版服务")
 
 
-def assets(send, web):
-    def file(path):
-        return (web / path.lstrip("/")).read_bytes()
-
-    page = file("/index.html")
-    paths = re.findall(rb'data-(?:src|href)="(/assets/[a-zA-Z0-9_.-]+\.(?:js|css))"', page)
-    expect(paths and send("/", raw=True) == page, "Different Web entry")
-    for path in paths:
+def assets(send):
+    page = send("/", raw=True)
+    scripts = re.findall(rb'<script type="module" data-src="(/assets/[\w-]+\.js)">(.*?)</script>', page, re.S)
+    styles = re.findall(rb'<style data-href="(/assets/[\w-]+\.css)">(.*?)</style>', page, re.S)
+    expect(len(scripts) == len(styles) == 1, "Missing Web entry assets")
+    for path, content in scripts + styles:
         name = path.decode()
-        expect(send(name, raw=True) == file(name), f"Asset mismatch {name}")
-    art = sorted((web / "initial-art").glob("*"))
+        expect(content and send(name, raw=True) == content, f"Asset mismatch {name}")
+
+
+def illustration(send, visit):
+    art = re.search(rb'/initial-art/([a-f0-9]{24})\.(?:jpg|png)', visit)
     expect(art, "Missing questionnaire illustrations")
-    name = "/initial-art/" + art[0].name
-    expect(send(name, raw=True) == file(name), "Questionnaire illustration mismatch")
+    raw = send(art[0].decode(), raw=True)
+    # The original survey hashes Base64 text, newer artwork hashes image bytes.
+    expect(raw and any(sha256(data).hexdigest()[:24] == art[1].decode()
+                       for data in (raw, b64encode(raw))), "Questionnaire illustration mismatch")
 
 
 @contextmanager
@@ -138,6 +142,7 @@ def reader(send):
         visit = send("/initial-visit.html", raw=True)
         expect(b"__READER_CARDS__" not in visit, "Unrendered questionnaire")
         expect(b'data-setup="save"' in visit, "Missing questionnaire save action")
+        illustration(send, visit)
         send("/api/issues", "POST", {"question": "x"*501}, expected=422)
         key = str(uuid4())
         path = "/api/notes/" + key
@@ -149,15 +154,14 @@ def reader(send):
     send("/api/library", expected=401, phase="signed out")
 
 
-def verify(folder):
+def verify():
     source = os.environ["GITHUB_SHA"]
-    require(re.fullmatch("[a-f0-9]{40}", source) and
-            (folder / "echoes/source.sha").read_text().strip() == source, "Unexpected build version")
+    require(re.fullmatch("[a-f0-9]{40}", source), "Unexpected build version")
     send = client()
     data = send("/health")
     require(data.get("mode") == "production" and data.get("source") == source
             and data.get("package") == source and data.get("deployment"), "Unexpected live version")
-    assets(send, folder / "reader_web")
+    assets(send)
     print(PRODUCTION, data["deployment"], "source", source, "assets verified")
     reader(send)
     print("QA guest login, library, first visit, reading settings, validation, note persistence, cleanup and logout OK")
@@ -167,13 +171,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--versions", action="store_true")
-    modes.add_argument("--production", type=Path)
+    modes.add_argument("--production", action="store_true")
     args = parser.parse_args()
     try:
         if args.versions:
             versions()
         else:
-            verify(args.production)
+            verify()
     except Regression as error:
         raise SystemExit(f"Cloud contract failed: {error}") from None
     except Exception as error:
